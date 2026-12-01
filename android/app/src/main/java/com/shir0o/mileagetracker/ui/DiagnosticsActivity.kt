@@ -3,8 +3,10 @@
 package com.shir0o.mileagetracker.ui
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
 import android.companion.AssociationInfo
 import android.companion.AssociationRequest
 import android.companion.BluetoothDeviceFilter
@@ -31,11 +33,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -122,6 +127,11 @@ private data class PairingCandidate(
     val suggestedName: String,
 )
 
+private data class BondedDevice(
+    val macAddress: String,
+    val displayName: String,
+)
+
 private data class PermissionSnapshot(
     val fineLocation: Boolean,
     val backgroundLocation: Boolean,
@@ -182,6 +192,8 @@ private fun DiagnosticsScreen() {
     var ingestToken by remember { mutableStateOf("") }
     var configPresent by remember { mutableStateOf(false) }
     var namingCandidate by remember { mutableStateOf<PairingCandidate?>(null) }
+    var pairingTarget by remember { mutableStateOf<BondedDevice?>(null) }
+    var showDevicePicker by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -200,6 +212,8 @@ private fun DiagnosticsScreen() {
     val pairingLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult(),
     ) { result ->
+        val target = pairingTarget
+        pairingTarget = null
         if (result.resultCode != Activity.RESULT_OK) {
             Toast.makeText(context, "Pairing cancelled", Toast.LENGTH_SHORT).show()
             return@rememberLauncherForActivityResult
@@ -217,9 +231,11 @@ private fun DiagnosticsScreen() {
             context,
             Manifest.permission.BLUETOOTH_CONNECT,
         ) == PackageManager.PERMISSION_GRANTED
+        val deviceAddress = if (canReadBluetooth) device?.address else null
         val mac = info?.deviceMacAddress?.toString()
-            ?: if (canReadBluetooth) device?.address else null
-        val associationId = info?.id
+            ?: deviceAddress
+            ?: target?.macAddress
+        val associationId = info?.id ?: mac?.let { findAssociationId(context, it) }
         if (mac == null || associationId == null) {
             Toast.makeText(context, "Could not read the paired device", Toast.LENGTH_LONG).show()
             return@rememberLauncherForActivityResult
@@ -228,7 +244,8 @@ private fun DiagnosticsScreen() {
             macAddress = mac,
             associationId = associationId,
             suggestedName = info?.displayName?.toString()?.takeIf { it.isNotBlank() }
-                ?: (if (canReadBluetooth) device?.name else null)
+                ?: (if (canReadBluetooth) device?.name else null)?.takeIf { it.isNotBlank() }
+                ?: target?.displayName
                 ?: "Car",
         )
     }
@@ -423,9 +440,7 @@ private fun DiagnosticsScreen() {
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    Button(onClick = {
-                        requestPairing(context, pairingLauncher)
-                    }) {
+                    Button(onClick = { showDevicePicker = true }) {
                         Text("Pair car Bluetooth")
                     }
                 }
@@ -595,6 +610,40 @@ private fun DiagnosticsScreen() {
             },
         )
     }
+
+    if (showDevicePicker) {
+        val bluetoothEnabled = context.getSystemService(BluetoothManager::class.java)
+            ?.adapter
+            ?.isEnabled == true
+        val pairedMacs = remember(vehicles) { vehicles.map { it.macAddress }.toSet() }
+        val devices = remember(showDevicePicker, bluetoothEnabled, pairedMacs) {
+            bondedBluetoothDevices(context).filterNot { it.macAddress in pairedMacs }
+        }
+        PickBondedDeviceDialog(
+            devices = devices,
+            bluetoothEnabled = bluetoothEnabled,
+            onDismiss = { showDevicePicker = false },
+            onSelect = { device ->
+                showDevicePicker = false
+                val existingAssociation = findAssociationId(context, device.macAddress)
+                if (existingAssociation != null) {
+                    namingCandidate = PairingCandidate(
+                        macAddress = device.macAddress,
+                        associationId = existingAssociation,
+                        suggestedName = device.displayName,
+                    )
+                } else {
+                    pairingTarget = device
+                    requestPairing(context, pairingLauncher, device.macAddress)
+                }
+            },
+            onScan = {
+                showDevicePicker = false
+                pairingTarget = null
+                requestPairing(context, pairingLauncher)
+            },
+        )
+    }
 }
 
 @Composable
@@ -753,18 +802,130 @@ private fun NameVehicleDialog(
     )
 }
 
+@Composable
+private fun PickBondedDeviceDialog(
+    devices: List<BondedDevice>,
+    bluetoothEnabled: Boolean,
+    onDismiss: () -> Unit,
+    onSelect: (BondedDevice) -> Unit,
+    onScan: () -> Unit,
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Choose a paired car") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Text(
+                    "Pick the car head unit already paired in Bluetooth settings.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(8.dp))
+                if (!bluetoothEnabled) {
+                    Text(
+                        "Bluetooth is off. Turn it on, reopen this dialog, or scan instead.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                if (devices.isEmpty() && bluetoothEnabled) {
+                    Text(
+                        "No other paired devices found. Grant the Nearby devices permission, " +
+                            "pair the car in system Bluetooth settings, or scan for nearby devices.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                devices.forEach { device ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(device.displayName, fontWeight = FontWeight.Medium)
+                            Text(
+                                device.macAddress,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TextButton(onClick = { onSelect(device) }) {
+                            Text("Select")
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = onScan) {
+                    Text("Scan for nearby devices instead")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
+
+// BLUETOOTH_CONNECT is checked first and SecurityException is handled.
+@SuppressLint("MissingPermission")
+private fun bondedBluetoothDevices(context: Context): List<BondedDevice> {
+    if (ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.BLUETOOTH_CONNECT,
+        ) != PackageManager.PERMISSION_GRANTED
+    ) {
+        return emptyList()
+    }
+    val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return emptyList()
+    if (!adapter.isEnabled) return emptyList()
+    return try {
+        adapter.bondedDevices.orEmpty()
+            .map { device ->
+                BondedDevice(
+                    macAddress = device.address,
+                    displayName = device.name?.takeIf { it.isNotBlank() } ?: device.address,
+                )
+            }
+            .sortedBy { it.displayName.lowercase(Locale.US) }
+    } catch (_: SecurityException) {
+        emptyList()
+    }
+}
+
+// Reading the MAC requires BLUETOOTH_CONNECT; SecurityException is handled.
+@SuppressLint("MissingPermission")
+private fun findAssociationId(context: Context, macAddress: String): Int? {
+    val cdm = context.getSystemService(CompanionDeviceManager::class.java) ?: return null
+    return try {
+        cdm.myAssociations.firstOrNull { it.deviceMacAddress?.toString() == macAddress }?.id
+    } catch (_: SecurityException) {
+        null
+    }
+}
+
 private fun requestPairing(
     context: Context,
     launcher: androidx.activity.result.ActivityResultLauncher<IntentSenderRequest>,
+    targetMac: String? = null,
 ) {
     val cdm = context.getSystemService(CompanionDeviceManager::class.java)
     if (cdm == null) {
         showToast(context, "Companion Device Manager is unavailable")
         return
     }
+    val filter = targetMac?.let {
+        BluetoothDeviceFilter.Builder().setAddress(it).build()
+    } ?: BluetoothDeviceFilter.Builder().build()
     val request = AssociationRequest.Builder()
-        .addDeviceFilter(BluetoothDeviceFilter.Builder().build())
-        .setSingleDevice(false)
+        .addDeviceFilter(filter)
+        .setSingleDevice(targetMac != null)
         .build()
     val callback = object : CompanionDeviceManager.Callback() {
         override fun onAssociationPending(intentSender: android.content.IntentSender) {
