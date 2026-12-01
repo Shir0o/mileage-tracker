@@ -1,4 +1,4 @@
-package com.mileagetracker.capture
+package com.shir0o.mileagetracker.capture
 
 import android.Manifest
 import android.app.Service
@@ -19,12 +19,12 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
-import com.mileagetracker.data.ActivePointEntity
-import com.mileagetracker.data.DiagnosticEventEntity
-import com.mileagetracker.data.LocalTripEntity
-import com.mileagetracker.mileageApp
-import com.mileagetracker.notify.CaptureNotifications
-import com.mileagetracker.sync.TripSyncWorker
+import com.shir0o.mileagetracker.data.ActivePointEntity
+import com.shir0o.mileagetracker.data.DiagnosticEventEntity
+import com.shir0o.mileagetracker.data.LocalTripEntity
+import com.shir0o.mileagetracker.mileageApp
+import com.shir0o.mileagetracker.notify.CaptureNotifications
+import com.shir0o.mileagetracker.sync.TripSyncWorker
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -64,7 +64,7 @@ class TripForegroundService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val machine = TripStateMachine()
-    private lateinit var app: com.mileagetracker.MileageTrackerApp
+    private lateinit var app: com.shir0o.mileagetracker.MileageTrackerApp
     private lateinit var fusedLocationClient: FusedLocationProviderClient
 
     private var locationUpdatesActive = false
@@ -567,14 +567,14 @@ class TripForegroundService : Service() {
 
     companion object {
         private const val TAG = "TripService"
-        private const val EXTRA_MAC = "com.mileagetracker.extra.MAC"
-        private const val EXTRA_NAME = "com.mileagetracker.extra.NAME"
+        private const val EXTRA_MAC = "com.shir0o.mileagetracker.extra.MAC"
+        private const val EXTRA_NAME = "com.shir0o.mileagetracker.extra.NAME"
 
-        const val ACTION_CAR_CONNECTED = "com.mileagetracker.action.CAR_CONNECTED"
-        const val ACTION_CAR_DISCONNECTED = "com.mileagetracker.action.CAR_DISCONNECTED"
-        const val ACTION_FINALIZE = "com.mileagetracker.action.FINALIZE"
+        const val ACTION_CAR_CONNECTED = "com.shir0o.mileagetracker.action.CAR_CONNECTED"
+        const val ACTION_CAR_DISCONNECTED = "com.shir0o.mileagetracker.action.CAR_DISCONNECTED"
+        const val ACTION_FINALIZE = "com.shir0o.mileagetracker.action.FINALIZE"
 
-        private const val EXTRA_TRIGGER = "com.mileagetracker.extra.TRIGGER"
+        private const val EXTRA_TRIGGER = "com.shir0o.mileagetracker.extra.TRIGGER"
 
         private const val UPDATE_INTERVAL_MS = 4_000L
         private const val MIN_UPDATE_INTERVAL_MS = 3_000L

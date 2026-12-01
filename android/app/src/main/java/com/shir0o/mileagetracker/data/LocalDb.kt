@@ -1,4 +1,4 @@
-package com.mileagetracker.data
+package com.shir0o.mileagetracker.data
 
 import android.content.Context
 import androidx.room.ColumnInfo

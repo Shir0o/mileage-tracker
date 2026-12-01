@@ -1,11 +1,11 @@
-package com.mileagetracker.capture
+package com.shir0o.mileagetracker.capture
 
 import android.companion.CompanionDeviceManager
 import android.companion.ObservingDevicePresenceRequest
 import android.content.Context
 import android.os.Build
-import com.mileagetracker.data.DiagnosticEventEntity
-import com.mileagetracker.mileageApp
+import com.shir0o.mileagetracker.data.DiagnosticEventEntity
+import com.shir0o.mileagetracker.mileageApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

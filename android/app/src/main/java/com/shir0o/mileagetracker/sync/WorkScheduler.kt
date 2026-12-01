@@ -1,4 +1,4 @@
-package com.mileagetracker.sync
+package com.shir0o.mileagetracker.sync
 
 import android.content.Context
 import androidx.work.ExistingPeriodicWorkPolicy

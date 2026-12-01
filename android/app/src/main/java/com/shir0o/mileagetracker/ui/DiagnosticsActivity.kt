@@ -1,6 +1,6 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 
-package com.mileagetracker.ui
+package com.shir0o.mileagetracker.ui
 
 import android.Manifest
 import android.app.Activity
@@ -73,13 +73,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mileagetracker.capture.DevicePresenceRegistrar
-import com.mileagetracker.capture.TripForegroundService
-import com.mileagetracker.capture.TripState
-import com.mileagetracker.data.DiagnosticEventEntity
-import com.mileagetracker.data.PairedVehicleEntity
-import com.mileagetracker.mileageApp
-import com.mileagetracker.sync.WorkScheduler
+import com.shir0o.mileagetracker.capture.DevicePresenceRegistrar
+import com.shir0o.mileagetracker.capture.TripForegroundService
+import com.shir0o.mileagetracker.capture.TripState
+import com.shir0o.mileagetracker.data.DiagnosticEventEntity
+import com.shir0o.mileagetracker.data.PairedVehicleEntity
+import com.shir0o.mileagetracker.mileageApp
+import com.shir0o.mileagetracker.sync.WorkScheduler
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter

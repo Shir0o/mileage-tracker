@@ -1,4 +1,4 @@
-package com.mileagetracker.capture
+package com.shir0o.mileagetracker.capture
 
 import java.util.UUID
 import kotlin.math.asin
