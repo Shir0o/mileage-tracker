@@ -17,7 +17,13 @@ export default function App() {
       </header>
 
       <main className="app-main">
-        {tab === 'trips' ? <ReviewQueue /> : <SettingsView />}
+        {/* Both views stay mounted so switching tabs never discards typed drafts. */}
+        <div hidden={tab !== 'trips'}>
+          <ReviewQueue />
+        </div>
+        <div hidden={tab !== 'settings'}>
+          <SettingsView />
+        </div>
       </main>
 
       <nav className="tab-bar" aria-label="Primary">

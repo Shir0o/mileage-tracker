@@ -1,0 +1,267 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-01T20:06:10Z",
+  "title": "Design System: Mileage Tracker",
+  "extensions": {
+    "colorMeta": {
+      "forest": {
+        "role": "primary",
+        "displayName": "Deep Forest",
+        "canonical": "#14532d",
+        "tonalRamp": ["#001400", "#00320e", "#13522c", "#39754d", "#5d996f", "#82bf93", "#a4e3b5", "#c1ffd2"]
+      },
+      "forest-deep": {
+        "role": "primary",
+        "displayName": "Forest Shade",
+        "canonical": "#0f3f23",
+        "tonalRamp": ["#001200", "#003015", "#225033", "#447253", "#679675", "#8bbc99", "#addfbc", "#cafdd9"]
+      },
+      "forest-wash": {
+        "role": "primary",
+        "displayName": "Forest Wash",
+        "canonical": "#e7f2ea",
+        "tonalRamp": ["#060d08", "#212923", "#3f4841", "#5f6962", "#828c85", "#a7b1a9", "#c9d4cc", "#e7f2ea"]
+      },
+      "amber-ink": {
+        "role": "secondary",
+        "displayName": "Amber Ink",
+        "canonical": "#7a4500",
+        "tonalRamp": ["#240000", "#461500", "#693600", "#8e581d", "#b47b44", "#dca068", "#ffc38a", "#ffe0a7"]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Near-Black Ink",
+        "canonical": "#171a16",
+        "tonalRamp": ["#090c08", "#242822", "#424740", "#636861", "#868b84", "#aab0a8", "#cdd3cb", "#ebf0e9"]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Muted Moss",
+        "canonical": "#5a6159",
+        "tonalRamp": ["#080d07", "#222821", "#414740", "#616860", "#848c83", "#a9b1a8", "#ccd4ca", "#e9f1e8"]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline Sage",
+        "canonical": "#d9ddd5",
+        "tonalRamp": ["#0a0c07", "#252821", "#434640", "#646760", "#878b83", "#acafa8", "#ced3ca", "#ecf0e8"]
+      },
+      "border-control": {
+        "role": "neutral",
+        "displayName": "Control Border",
+        "canonical": "#8a9288",
+        "tonalRamp": ["#0b0f0c", "#232823", "#41463f", "#61665f", "#848983", "#a9aea7", "#ccd1cb", "#e8ede7"]
+      },
+      "placeholder": {
+        "role": "neutral",
+        "displayName": "Placeholder Moss",
+        "canonical": "#6b736a",
+        "tonalRamp": ["#090e09", "#1f251f", "#3d433d", "#5d635c", "#80867f", "#a5aba3", "#c8cec6", "#e5ebe2"]
+      },
+      "field": {
+        "role": "neutral",
+        "displayName": "Ledger Field",
+        "canonical": "#f3f4f1",
+        "tonalRamp": ["#0a0c07", "#252721", "#44463f", "#656760", "#888a82", "#acafa7", "#cfd2ca", "#edf0e7"]
+      },
+      "card-white": {
+        "role": "neutral",
+        "displayName": "Sheet White",
+        "canonical": "#ffffff",
+        "tonalRamp": ["#0d0b06", "#292620", "#47453e", "#69665e", "#8c8981", "#b1aea6", "#d4d1c8", "#f1eee6"]
+      },
+      "danger": {
+        "role": "semantic",
+        "displayName": "Signal Red",
+        "canonical": "#b42318",
+        "tonalRamp": ["#3b0000", "#640000", "#8e0000", "#b7271c", "#e25242", "#ff7966", "#ff9e88", "#ffbba5"]
+      },
+      "danger-wash": {
+        "role": "semantic",
+        "displayName": "Red Wash",
+        "canonical": "#fef3f2",
+        "tonalRamp": ["#100909", "#2c2424", "#4b4342", "#6d6463", "#908686", "#b5abaa", "#d9cecd", "#f7eceb"]
+      },
+      "amber-wash": {
+        "role": "semantic",
+        "displayName": "Amber Wash",
+        "canonical": "#fff7e6",
+        "tonalRamp": ["#100a02", "#2c2619", "#4b4437", "#6c6557", "#908879", "#b5ad9d", "#d8d0c0", "#f6eedd"]
+      },
+      "amber-line": {
+        "role": "semantic",
+        "displayName": "Amber Line",
+        "canonical": "#f0d7a5",
+        "tonalRamp": ["#180600", "#362200", "#574110", "#796334", "#9d8657", "#c3ab7a", "#e7ce9c", "#ffebb9"]
+      },
+      "success-wash": {
+        "role": "semantic",
+        "displayName": "Success Wash",
+        "canonical": "#e7f6ea",
+        "tonalRamp": ["#050e07", "#1e2a21", "#3c493f", "#5d6a60", "#808d82", "#a4b2a7", "#c7d5ca", "#e4f3e7"]
+      }
+    },
+    "typographyMeta": {
+      "headline": { "displayName": "Headline", "purpose": "The app title only, one per screen." },
+      "title": { "displayName": "Title", "purpose": "Section headings and panel headings; also the miles figure in a card head." },
+      "body": { "displayName": "Body", "purpose": "Input values, button and chip labels, general copy." },
+      "meta": { "displayName": "Meta", "purpose": "Header subtitle, panel intro, and the vehicle · address line on each card." },
+      "label": { "displayName": "Label", "purpose": "Field labels, the card timestamp, and the chip hint." },
+      "badge": { "displayName": "Badge", "purpose": "Reviewed and Unreviewed status pills; the smallest type in the system." }
+    },
+    "shadows": [
+      {
+        "name": "card-ambient",
+        "value": "0 1px 2px rgba(20, 30, 20, 0.06), 0 8px 24px rgba(20, 30, 20, 0.05)",
+        "purpose": "Lifts white cards and panels off the Ledger Field. The only sanctioned shadow."
+      },
+      {
+        "name": "segment-selected",
+        "value": "0 1px 2px rgba(20, 30, 20, 0.14)",
+        "purpose": "Off-token shadow under the pressed segmented filter option; recorded as an incumbent stray."
+      }
+    ],
+    "motion": [
+      { "name": "ease-standard", "value": "ease", "purpose": "Default timing function for all 120ms state transitions." },
+      { "name": "duration-fast", "value": "120ms", "purpose": "Colour, border, and shadow transitions on chips, tabs, segments, and buttons." },
+      { "name": "press-shift", "value": "transform: translateY(1px)", "purpose": "Immediate press feedback on primary, quiet, chip, segment, and tab controls; the shift is removed under prefers-reduced-motion." },
+      { "name": "duration-reduced", "value": "0.01ms", "purpose": "Forced transition duration under prefers-reduced-motion: reduce." }
+    ],
+    "breakpoints": [
+      { "name": "desktop", "value": "760px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one committing action: 44px, 10px radius, Deep Forest fill.",
+      "html": "<button type='button' class='ds-btn'>Confirm Reviewed</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border: 1px solid transparent; border-radius: 10px; background: var(--primary, #14532d); color: #ffffff; font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-size: 1rem; font-weight: 650; line-height: 1.45; text-align: center; text-decoration: none; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease; } .ds-btn:hover { background: var(--primary-hover, #0f3f23); } .ds-btn:active:not(:disabled):not([aria-disabled='true']) { background: var(--primary-hover, #0f3f23); transform: translateY(1px); } .ds-btn:focus-visible { outline: 2px solid var(--focus, #14532d); outline-offset: 2px; } .ds-btn:disabled { opacity: 0.62; cursor: progress; } .ds-btn[aria-disabled='true'] { border-color: var(--border-control, #8a9288); background: var(--surface, #ffffff); color: var(--muted, #5a6159); cursor: not-allowed; }"
+    },
+    {
+      "name": "Quiet Button",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Outlined secondary action for reversible work: Mark unreviewed, Load older drives.",
+      "html": "<button type='button' class='ds-btn ds-btn--quiet'>Load older drives</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border: 1px solid transparent; border-radius: 10px; font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-size: 1rem; font-weight: 650; line-height: 1.45; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease; } .ds-btn--quiet { border-color: var(--border-control, #8a9288); background: transparent; color: var(--primary, #14532d); } .ds-btn--quiet:hover { border-color: var(--primary, #14532d); } .ds-btn--quiet:active:not(:disabled) { background: var(--bg, #f3f4f1); transform: translateY(1px); } .ds-btn--quiet:focus-visible { outline: 2px solid var(--focus, #14532d); outline-offset: 2px; }"
+    },
+    {
+      "name": "Block Confirm Button",
+      "kind": "button",
+      "refersTo": "button-block",
+      "description": "Full-width primary action anchored at the bottom of a review card.",
+      "html": "<button type='button' class='ds-btn ds-btn--block'>Confirm Reviewed</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border: 1px solid transparent; border-radius: 10px; background: var(--primary, #14532d); color: #ffffff; font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-size: 1rem; font-weight: 650; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease; } .ds-btn:hover { background: var(--primary-hover, #0f3f23); } .ds-btn:active:not(:disabled):not([aria-disabled='true']) { background: var(--primary-hover, #0f3f23); transform: translateY(1px); } .ds-btn:focus-visible { outline: 2px solid var(--focus, #14532d); outline-offset: 2px; } .ds-btn--block { display: flex; width: 100%; margin-top: 14px; }"
+    },
+    {
+      "name": "Category Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Pill classification control; selected state fills Deep Forest.",
+      "html": "<div class='ds-chips' role='group' aria-label='Category'><button type='button' class='ds-chip' aria-pressed='true'>Business</button><button type='button' class='ds-chip' aria-pressed='false'>Commuting</button><button type='button' class='ds-chip' aria-pressed='false'>Personal</button></div>",
+      "css": ".ds-chips { display: flex; flex-wrap: wrap; gap: 8px; } .ds-chip { min-height: 44px; padding: 0 15px; border: 1px solid var(--border-control, #8a9288); border-radius: 999px; background: var(--surface, #ffffff); color: var(--text, #171a16); font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 1rem; font-weight: 650; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease; } .ds-chip:hover { border-color: var(--primary, #14532d); } .ds-chip[aria-pressed='true'] { border-color: var(--primary, #14532d); background: var(--primary, #14532d); color: #ffffff; } .ds-chip:active { background: var(--bg, #f3f4f1); transform: translateY(1px); } .ds-chip[aria-pressed='true']:active { background: var(--primary-hover, #0f3f23); } .ds-chip:focus-visible { outline: 2px solid var(--focus, #14532d); outline-offset: 2px; }"
+    },
+    {
+      "name": "Filter Segment",
+      "kind": "chip",
+      "refersTo": "segmented-option-selected",
+      "description": "Two-option pill filter for Unreviewed / All, with a white pressed option.",
+      "html": "<div class='ds-segmented' role='group' aria-label='Trip filter'><button type='button' class='ds-seg' aria-pressed='true'>Unreviewed</button><button type='button' class='ds-seg' aria-pressed='false'>All</button></div>",
+      "css": ".ds-segmented { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: #e6e9e1; } .ds-seg { min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--muted, #5a6159); font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 1rem; font-weight: 650; cursor: pointer; transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease; } .ds-seg[aria-pressed='true'] { background: var(--surface, #ffffff); color: var(--text, #171a16); box-shadow: 0 1px 2px rgba(20, 30, 20, 0.14); } .ds-seg:active { transform: translateY(1px); } .ds-seg:focus-visible { outline: 2px solid var(--focus, #14532d); outline-offset: 2px; }"
+    },
+    {
+      "name": "Review Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Labelled 44px text input; the global forest outline is the only focus language.",
+      "html": "<label class='ds-field'><span class='ds-field-label'>Purpose note</span><input type='text' placeholder='e.g. Client site visit' /></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 6px; max-width: 360px; } .ds-field-label { color: var(--muted, #5a6159); font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 0.8125rem; font-weight: 650; } .ds-field input { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--border-control, #8a9288); border-radius: 10px; background: var(--surface, #ffffff); color: var(--text, #171a16); font: inherit; font-size: 1rem; } .ds-field input::placeholder { color: var(--placeholder, #6b736a); } .ds-field input:focus { border-color: var(--primary, #14532d); outline: 2px solid var(--focus, #14532d); outline-offset: 2px; }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "badge-unreviewed",
+      "description": "12px status pill marking whether a drive still needs review; the only 600-weight text.",
+      "html": "<div class='ds-badges'><span class='ds-badge ds-badge--unreviewed'>Unreviewed</span><span class='ds-badge ds-badge--reviewed'>Reviewed</span></div>",
+      "css": ".ds-badges { display: flex; gap: 8px; } .ds-badge { flex: none; padding: 5px 10px; border-radius: 999px; font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.01em; white-space: nowrap; } .ds-badge--unreviewed { background: var(--warning-soft, #fff7e6); color: #7a4500; } .ds-badge--reviewed { background: var(--success-soft, #e7f6ea); color: var(--success-text, #14532d); }"
+    },
+    {
+      "name": "Trip Review Card",
+      "kind": "card",
+      "refersTo": "trip-card",
+      "description": "The signature pattern: one captured drive as a 16px white card that is also its review form.",
+      "html": "<article class='ds-trip' aria-labelledby='ds-t1-time ds-t1-meta'><header class='ds-trip-head'><div><time class='ds-trip-time' id='ds-t1-time'>Jul 14, 2026, 9:12 AM</time><p class='ds-trip-meta' id='ds-t1-meta'><span class='ds-trip-miles'>42.7</span> mi &middot; Civic</p></div><span class='ds-badge ds-badge--unreviewed'>Unreviewed</span></header><div class='ds-chips' role='group' aria-label='Category' id='ds-t1-category'><button type='button' class='ds-chip' aria-pressed='true'>Business</button><button type='button' class='ds-chip' aria-pressed='false'>Commuting</button><button type='button' class='ds-chip' aria-pressed='false'>Personal</button></div><label class='ds-field'><span class='ds-field-label'>Start address</span><input type='text' value='1400 Elm St' /></label><label class='ds-field'><span class='ds-field-label'>End address</span><input type='text' placeholder='Add destination' /></label><label class='ds-field'><span class='ds-field-label'>Purpose note</span><input type='text' placeholder='e.g. Client site visit' /></label><button type='button' class='ds-btn'>Confirm Reviewed</button></article>",
+      "css": ".ds-trip { padding: 16px; border: 1px solid var(--border, #d9ddd5); border-radius: 16px; background: var(--surface, #ffffff); box-shadow: var(--shadow, 0 1px 2px rgba(20,30,20,0.06), 0 8px 24px rgba(20,30,20,0.05)); font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: var(--text, #171a16); max-width: 420px; } .ds-trip-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; } .ds-trip-time { display: block; color: var(--muted, #5a6159); font-size: 0.8125rem; font-weight: 650; } .ds-trip-meta { margin: 2px 0 0; color: var(--muted, #5a6159); font-size: 0.875rem; } .ds-trip-miles { color: var(--text, #171a16); font-size: 1.15rem; font-weight: 700; letter-spacing: -0.01em; } .ds-trip .ds-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; } .ds-trip .ds-chip { min-height: 44px; padding: 0 15px; border: 1px solid var(--border-control, #8a9288); border-radius: 999px; background: var(--surface, #ffffff); color: var(--text, #171a16); font: inherit; font-weight: 650; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease; } .ds-trip .ds-chip:hover { border-color: var(--primary, #14532d); } .ds-trip .ds-chip[aria-pressed='true'] { border-color: var(--primary, #14532d); background: var(--primary, #14532d); color: #ffffff; } .ds-trip .ds-field { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; } .ds-trip .ds-field-label { color: var(--muted, #5a6159); font-size: 0.8125rem; font-weight: 650; } .ds-trip input { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--border-control, #8a9288); border-radius: 10px; background: var(--surface, #ffffff); color: var(--text, #171a16); font: inherit; } .ds-trip input::placeholder { color: var(--placeholder, #6b736a); } .ds-trip input:focus { border-color: var(--primary, #14532d); outline: 2px solid var(--focus, #14532d); outline-offset: 2px; } .ds-trip .ds-btn { display: flex; width: 100%; min-height: 44px; margin-top: 14px; align-items: center; justify-content: center; padding: 0 18px; border: 1px solid transparent; border-radius: 10px; background: var(--primary, #14532d); color: #ffffff; font: inherit; font-weight: 650; cursor: pointer; transition: background-color 120ms ease; } .ds-trip .ds-btn:hover { background: var(--primary-hover, #0f3f23); } .ds-trip .ds-btn:active { background: var(--primary-hover, #0f3f23); transform: translateY(1px); } .ds-trip .ds-btn:focus-visible { outline: 2px solid var(--focus, #14532d); outline-offset: 2px; } .ds-badge { flex: none; padding: 5px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.01em; white-space: nowrap; } .ds-badge--unreviewed { background: var(--warning-soft, #fff7e6); color: #7a4500; }"
+    },
+    {
+      "name": "Bottom Tab Bar",
+      "kind": "nav",
+      "refersTo": "tab-button",
+      "description": "Fixed translucent bar with two 52px tabs; in the app it pins to the viewport above the home indicator.",
+      "html": "<nav class='ds-tabs' aria-label='Primary'><div class='ds-tabs-inner'><button type='button' class='ds-tab' aria-current='page'>Trips</button><button type='button' class='ds-tab'>Settings</button></div></nav>",
+      "css": ".ds-tabs { border-top: 1px solid var(--border, #d9ddd5); background: rgba(255, 255, 255, 0.96); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); } .ds-tabs-inner { display: flex; gap: 8px; max-width: 720px; margin: 0 auto; padding: 8px 16px; } .ds-tab { flex: 1; min-height: 52px; border: 0; border-radius: 12px; background: transparent; color: var(--muted, #5a6159); font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 1rem; font-weight: 650; cursor: pointer; transition: background-color 120ms ease, color 120ms ease; } .ds-tab[aria-current='page'] { background: var(--primary-soft, #e7f2ea); color: var(--primary, #14532d); } .ds-tab:active { background: var(--bg, #f3f4f1); transform: translateY(1px); } .ds-tab[aria-current='page']:active { background: var(--primary-soft, #e7f2ea); } .ds-tab:focus-visible { outline: 2px solid var(--focus, #14532d); outline-offset: 2px; }"
+    },
+    {
+      "name": "State Panel",
+      "kind": "custom",
+      "refersTo": "panel",
+      "description": "Centred message card for loading, empty, error and session-expired states.",
+      "html": "<div class='ds-states'><p class='ds-state ds-state--empty'>You're all caught up. No unreviewed trips.</p><div class='ds-state ds-state--error' role='alert'><p>Unable to load trips.</p><button type='button' class='ds-state-btn'>Try again</button></div></div>",
+      "css": ".ds-states { display: grid; gap: 12px; } .ds-state { margin: 0; padding: 24px 18px; border: 1px solid var(--border, #d9ddd5); border-radius: 16px; background: var(--surface, #ffffff); color: var(--muted, #5a6159); font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 1rem; text-align: center; } .ds-state--empty { padding: 36px 18px; } .ds-state--error { border-color: #f2c3bf; background: var(--danger-soft, #fef3f2); color: var(--danger, #b42318); } .ds-state--error p { margin: 0 0 12px; } .ds-state-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border: 1px solid transparent; border-radius: 10px; background: var(--primary, #14532d); color: #ffffff; font: inherit; font-weight: 650; cursor: pointer; } .ds-state-btn:hover { background: var(--primary-hover, #0f3f23); } .ds-state-btn:focus-visible { outline: 2px solid var(--focus, #14532d); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Pocket Ledger",
+    "overview": "This is a working record book that fits one hand: a warm grey field, white sheets, and exactly one ink colour that means confirmed. Nothing on screen is decorative. Every element is either a record (time, vehicle, miles, address), a classification (business, commuting, personal), or a stamp (Reviewed / Unreviewed). The visual world was built to survive a phone in daylight, one thumb, and a tax-season backlog — so it trades flourish for legibility, target size, and a single accent that never competes with the data.\n\nThe density is deliberately uneven: the shell is quiet and wide-margined, while each drive expands into a small form (three address/note fields plus a category row) that the owner must clear. The result reads as a stack of forms on paper rather than a feed. Depth comes from one ambient shadow and hairline sage borders, never from elevation tiers, gradients, or imagery.\n\nThere is no icon set, no logo in the UI, no webfont, no dark theme, and no illustration. The only authored graphic in the product is the app icon: a forest-green rounded square with a white route curve and two mint stops. Motion is limited to 120ms colour, border, and shadow transitions plus a 1px press translation; the translation is removed under prefers-reduced-motion.",
+    "keyCharacteristics": [
+      "One forest-green accent (#14532d) on a warm off-white field (#f3f4f1); no second brand hue.",
+      "One focus language: a 2px solid forest outline at 2px offset, fields included.",
+      "System sans-serif only, 16px base, six sizes from 12–21.6px, no display scale.",
+      "A single 720px column; cards stacked at 14px gaps; fixed bottom tab bar.",
+      "Every interactive control is at least 44px tall, navigation 52px.",
+      "One container recipe: white fill, 16px radius, 1px sage seam, one soft ambient shadow. Interactive boundaries wear a darker control border instead of the seam.",
+      "Pills for categorical and status selection; 10px radius for action controls.",
+      "Light-only, color-scheme: light, no prefers-color-scheme branch.",
+      "All system states are text: no spinners, skeletons, or state icons."
+    ],
+    "rules": [
+      { "name": "The One Green Rule", "body": "Forest green means action, affirmative state, or focus — a button, the selected chip, the active tab, the reviewed badge, the one focus ring. It is never used as decoration, a tint behind body copy, or a second status colour. Amber (#fff7e6 / #7a4500) and red (#fef3f2 / #b42318) are the only other filled colours, and both are strictly status.", "section": "colors" },
+      { "name": "The One Focus Language Rule", "body": "Every focusable control — buttons, chips, segments, tabs, text inputs, the select — takes the same 2px solid forest outline at 2px offset. Fields additionally deepen their border to forest underneath the outline; they do not substitute a ring, a glow, or a second colour. Do not add a third focus language.", "section": "colors" },
+      { "name": "The System Sans Rule", "body": "No webfonts, no display face, no mono. The stack is downloaded zero bytes and renders offline — this is a zero-recurring-cost product constraint as much as a visual one.", "section": "typography" },
+      { "name": "The Two-Track Rule", "body": "Headings are bold with negative tracking; interactive and small text is 13–16px at 650 weight, and status badges drop to 600 at 12px. Never use heading tracking on body copy, and never use a size below 12px.", "section": "typography" },
+      { "name": "The 720 Rule", "body": "Content never exceeds 720px, and the page never gains a second column. A desktop visit is a wider phone, not a dashboard.", "section": "layout" },
+      { "name": "The Thumb-Bottom Rule", "body": "The primary action of each card is full-width and at the card's bottom; the only persistent navigation is a fixed bottom bar padded for the home indicator.", "section": "layout" },
+      { "name": "The One Shadow Rule", "body": "Cards and panels are the only elevated surfaces. Chips, badges, inputs, segmented options, and tab buttons stay shadowless; state is expressed by fill and border, not by lift.", "section": "elevation" },
+      { "name": "The Two-Border Rule", "body": "A container edge is a seam (#d9ddd5, 1.38:1) and must stay quiet. Anything you can tap or type into wears the control border (#8a9288, 3.21:1). Never let a control's only boundary be the seam, and never promote a card's seam to control weight.", "section": "shapes" },
+      { "name": "The Pill-Is-A-Choice Rule", "body": "If a control commits work (Confirm Reviewed, Download CSV, Reload), it is 10px. If it classifies or reports (Business, Unreviewed, Reviewed), it is a pill. A pill must never be the primary action.", "section": "shapes" }
+    ],
+    "dos": [
+      "Do keep Deep Forest (#14532d) for the one committing action per card, full-width at the card's bottom.",
+      "Do hold every tappable control at 44px minimum and the tab buttons at 52px.",
+      "Do build containers from the same three parts: white fill, 16px radius, 1px #d9ddd5 seam, Card Ambient shadow.",
+      "Do give every interactive boundary the control border (#8a9288) and leave container seams at #d9ddd5.",
+      "Do use one focus language everywhere: 2px solid #14532d at 2px offset; let a field deepen its own border underneath rather than inventing a ring.",
+      "Do reserve 999px pills for category, filter, and status; use 10px for actions and 12px for tab buttons.",
+      "Do use the system sans stack at 16px base — no webfonts, no monospace, no display face.",
+      "Do keep the single 720px column, 16px gutters, and bottom padding of 96px + safe-area.",
+      "Do express progress and emptiness as text (\"Saving…\", \"Loading trips…\", \"Loading older drives…\", \"You're all caught up.\") rather than adding icons.",
+      "Do name repeated controls after the record they act on, and announce results through the mounted role=\"status\" line instead of a toast.",
+      "Do render a blocked control as an outlined, fully legible button with the reason attached, so the owner can focus it and hear why it is inert.",
+      "Do re-check contrast when touching secondary text: Muted Moss passes at 5.78:1 on the field, placeholders at 4.90:1 on white."
+    ],
+    "donts": [
+      "Don't introduce a second brand hue. Amber is status, red is error; green is action, affirmative state, and focus — none of them is a second accent.",
+      "Don't add shadows to chips, badges, inputs, segmented options, or tab buttons; the system has one shadow and it belongs to containers.",
+      "Don't use 16px radius for a control or a pill for a commit action.",
+      "Don't add an icon set, icon font, illustration, or photography; the incumbent has none and no icon grid has been decided.",
+      "Don't add another hardcoded colour literal outside :root. #e6e9e1, #f2c3bf, #bbf7d0, and the amber banner ink family are existing strays, not precedent.",
+      "Don't rely on placeholder text as a label, or on opacity: 0.62 to say a control is blocked. Opacity belongs only to an in-flight :disabled control.",
+      "Don't create a second focus treatment. The forest outline is the system ring, fields included.",
+      "Don't end a list silently when more rows exist — the terminal affordance is the quiet \"Load older drives\" action, and the empty state must wait until the cursor is null.",
+      "Don't ship a dark theme until a real token layer exists — the stylesheet declares color-scheme: light and every surface is hardcoded."
+    ]
+  }
+}
