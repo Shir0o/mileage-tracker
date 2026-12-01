@@ -227,7 +227,7 @@ jobs:
         if: steps.prerelease.outputs.is_prerelease != 'true'
         env:
           PLAY_SUPPLY_JSON_KEY: ${{ secrets.PLAY_SUPPLY_JSON_KEY }}
-          FASTLANE_AAB_PATH: ${{ steps.locate.outputs.aab }}
+          FASTLANE_AAB_PATH: ${{ github.workspace }}/${{ steps.locate.outputs.aab }}
         run: |
           set -euo pipefail
           echo "$PLAY_SUPPLY_JSON_KEY" > fastlane/play-supply-credentials.json
