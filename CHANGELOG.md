@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/Shir0o/mileage-tracker/compare/v0.2.0...v0.2.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **release:** pass absolute AAB path to fastlane ([#12](https://github.com/Shir0o/mileage-tracker/issues/12)) ([7f66f12](https://github.com/Shir0o/mileage-tracker/commit/7f66f12320113ac7a9f5f13af6d4a25f4ea749b3))
+
 ## [0.2.0](https://github.com/Shir0o/mileage-tracker/compare/v0.1.0...v0.2.0) (2026-12-01)
 
 
