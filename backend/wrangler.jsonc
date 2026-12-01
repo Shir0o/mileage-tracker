@@ -1,0 +1,58 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mileage-tracker",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-11-01",
+
+  "observability": {
+    "enabled": true
+  },
+
+  // The Worker serves the built PWA for every path that is not an API route.
+  // `run_worker_first` ensures API, OAuth, and discovery requests hit this
+  // Worker (and its auth checks) instead of being answered by static assets.
+  "assets": {
+    "directory": "../pwa/dist",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*",
+      "/mcp",
+      "/.well-known/*",
+      "/authorize",
+      "/token",
+      "/register"
+    ],
+    "not_found_handling": "single-page-application"
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mileage-tracker",
+      // Replace with the id printed by `wrangler d1 create mileage-tracker`.
+      // Local development and tests use a local SQLite file and do not need it.
+      "database_id": "f4593c92-b9d3-452a-bb31-ae6d77babeca",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // Non-secret configuration. Values here are committed and visible.
+  "vars": {
+    "CF_ACCESS_TEAM_DOMAIN": "your-team.cloudflareaccess.com",
+    "CF_ACCESS_AUD": "replace-with-your-access-application-aud",
+    "GAP_THRESHOLD_METERS": "400",
+    "ALLOW_DEV_AUTH_BYPASS": "false"
+  }
+
+  // Worker Secrets (never commit these; set with `wrangler secret put <NAME>`):
+  //   INGEST_TOKEN          Bearer token embedded in the Android capture app.
+  //
+  // Phase 2 secrets:
+  //   ORS_API_KEY           OpenRouteService key for gap routing.
+  //   GDRIVE_CLIENT_ID      Google OAuth client id.
+  //   GDRIVE_CLIENT_SECRET  Google OAuth client secret.
+  //   GDRIVE_REFRESH_TOKEN  Google OAuth refresh token (drive.file scope).
+  //
+  // Phase 2 vars: GDRIVE_FOLDER_ID.
+  // Phase 3 bindings: OAUTH_KV (KV namespace) for the MCP OAuth provider.
+}

@@ -1,0 +1,604 @@
+import { env, fetchMock, SELF } from 'cloudflare:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { requireAccessAuth, resetAccessJwksCache } from '../src/auth';
+import type { Env } from '../src/types';
+import {
+  BASE_URL,
+  createAccessKey,
+  expectApiError,
+  getTripRow,
+  seedTrip,
+  signAccessJwt,
+  TEST_TEAM_DOMAIN,
+  type TestAccessKey,
+} from './helpers';
+
+const JWKS_ORIGIN = `https://${TEST_TEAM_DOMAIN}`;
+
+let signingKey: TestAccessKey;
+let jwksMockRegistered = false;
+
+beforeAll(async () => {
+  fetchMock.activate();
+  fetchMock.disableNetConnect();
+  signingKey = await createAccessKey();
+});
+
+beforeEach(async () => {
+  await env.DB.exec('DELETE FROM trips');
+  resetAccessJwksCache();
+  jwksMockRegistered = false;
+});
+
+afterEach(() => {
+  fetchMock.assertNoPendingInterceptors();
+});
+
+function mockJwks(jwk: JsonWebKey, times = 1): void {
+  fetchMock
+    .get(JWKS_ORIGIN)
+    .intercept({ path: '/cdn-cgi/access/certs' })
+    .reply(200, JSON.stringify({ keys: [jwk] }), {
+      headers: { 'content-type': 'application/json' },
+    })
+    .times(times);
+}
+
+async function accessHeaders(): Promise<Record<string, string>> {
+  if (!jwksMockRegistered) {
+    mockJwks(signingKey.jwk);
+    jwksMockRegistered = true;
+  }
+  return { 'Cf-Access-Jwt-Assertion': await signAccessJwt(signingKey) };
+}
+
+async function getTrips(query = '', headers: Record<string, string> = {}): Promise<Response> {
+  return SELF.fetch(`${BASE_URL}/api/trips${query}`, { headers });
+}
+
+async function patchTrip(
+  id: string,
+  body: unknown,
+  headers: Record<string, string> = {},
+): Promise<Response> {
+  return SELF.fetch(`${BASE_URL}/api/trips/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  });
+}
+
+async function getCsv(query: string, headers: Record<string, string> = {}): Promise<Response> {
+  return SELF.fetch(`${BASE_URL}/api/export.csv${query}`, { headers });
+}
+
+describe('Cloudflare Access JWT verification', () => {
+  it('rejects requests without a Cf-Access-Jwt-Assertion header', async () => {
+    await expectApiError(await getTrips(), 401, 'unauthorized');
+  });
+
+  it('accepts a valid RS256 JWT signed by the published JWKS key', async () => {
+    const response = await getTrips('', await accessHeaders());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ trips: [], next_cursor: null });
+  });
+
+  it('caches the JWKS across requests', async () => {
+    const headers = await accessHeaders();
+    const first = await getTrips('', headers);
+    const second = await getTrips('', headers);
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+  });
+
+  it('rejects an expired token', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const token = await signAccessJwt(signingKey, { exp: now - 3_600 });
+    await expectApiError(await getTrips('', { 'Cf-Access-Jwt-Assertion': token }), 401, 'unauthorized');
+  });
+
+  it('rejects a token that is not valid yet', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const token = await signAccessJwt(signingKey, { nbf: now + 3_600 });
+    await expectApiError(await getTrips('', { 'Cf-Access-Jwt-Assertion': token }), 401, 'unauthorized');
+  });
+
+  it('rejects a token issued for another audience', async () => {
+    const token = await signAccessJwt(signingKey, { aud: ['someone-elses-app'] });
+    await expectApiError(await getTrips('', { 'Cf-Access-Jwt-Assertion': token }), 401, 'unauthorized');
+  });
+
+  it('rejects a token issued by another team domain', async () => {
+    const token = await signAccessJwt(signingKey, { iss: 'https://other-team.cloudflareaccess.com' });
+    await expectApiError(await getTrips('', { 'Cf-Access-Jwt-Assertion': token }), 401, 'unauthorized');
+  });
+
+  it('rejects a token with a tampered signature', async () => {
+    mockJwks(signingKey.jwk);
+    jwksMockRegistered = true;
+
+    const attackerKey = await createAccessKey(signingKey.jwk.kid);
+    const token = await signAccessJwt(attackerKey);
+    await expectApiError(await getTrips('', { 'Cf-Access-Jwt-Assertion': token }), 401, 'unauthorized');
+  });
+
+  it('rejects a token with an unknown key id', async () => {
+    mockJwks(signingKey.jwk);
+    jwksMockRegistered = true;
+
+    const rogueKey = await createAccessKey('unknown-key-id');
+    const token = await signAccessJwt(rogueKey);
+    await expectApiError(await getTrips('', { 'Cf-Access-Jwt-Assertion': token }), 401, 'unauthorized');
+  });
+
+  it('rejects unsupported signing algorithms', async () => {
+    const token = await signAccessJwt(signingKey, {}, { alg: 'HS256' });
+    await expectApiError(await getTrips('', { 'Cf-Access-Jwt-Assertion': token }), 401, 'unauthorized');
+  });
+
+  it('reports a 503 when Cloudflare Access signing keys cannot be fetched', async () => {
+    fetchMock
+      .get(JWKS_ORIGIN)
+      .intercept({ path: '/cdn-cgi/access/certs' })
+      .reply(500, 'upstream down')
+      .times(1);
+    jwksMockRegistered = true;
+
+    const token = await signAccessJwt(signingKey);
+    await expectApiError(await getTrips('', { 'Cf-Access-Jwt-Assertion': token }), 503, 'unauthorized');
+  });
+
+  it('allows requests when the explicit local dev bypass is enabled', async () => {
+    const bypassEnv = { ...env, ALLOW_DEV_AUTH_BYPASS: 'true' } as unknown as Env;
+    const result = await requireAccessAuth(new Request(`${BASE_URL}/api/trips`), bypassEnv);
+    expect(result).toBeNull();
+  });
+});
+
+describe('GET /api/trips', () => {
+  it('returns trips newest-first', async () => {
+    await seedTrip({ id: 'trip-a', started_at: '2026-03-01T10:00:00.000Z' });
+    await seedTrip({ id: 'trip-b', started_at: '2026-03-02T10:00:00.000Z' });
+    await seedTrip({ id: 'trip-c', started_at: '2026-03-01T18:00:00.000Z' });
+
+    const response = await getTrips('', await accessHeaders());
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { trips: Array<{ id: string }>; next_cursor: string | null };
+    expect(body.trips.map((trip) => trip.id)).toEqual(['trip-b', 'trip-c', 'trip-a']);
+    expect(body.next_cursor).toBeNull();
+  });
+
+  it('paginates with a stable cursor until the list is exhausted', async () => {
+    for (let index = 1; index <= 5; index += 1) {
+      await seedTrip({
+        id: `trip-${index}`,
+        started_at: `2026-03-0${index}T10:00:00.000Z`,
+      });
+    }
+
+    const headers = await accessHeaders();
+    const first = (await (await getTrips('?limit=2', headers)).json()) as {
+      trips: Array<{ id: string }>;
+      next_cursor: string | null;
+    };
+    expect(first.trips.map((trip) => trip.id)).toEqual(['trip-5', 'trip-4']);
+    expect(first.next_cursor).not.toBeNull();
+
+    const second = (await (
+      await getTrips(`?limit=2&cursor=${encodeURIComponent(first.next_cursor ?? '')}`, headers)
+    ).json()) as { trips: Array<{ id: string }>; next_cursor: string | null };
+    expect(second.trips.map((trip) => trip.id)).toEqual(['trip-3', 'trip-2']);
+    expect(second.next_cursor).not.toBeNull();
+
+    const third = (await (
+      await getTrips(`?limit=2&cursor=${encodeURIComponent(second.next_cursor ?? '')}`, headers)
+    ).json()) as { trips: Array<{ id: string }>; next_cursor: string | null };
+    expect(third.trips.map((trip) => trip.id)).toEqual(['trip-1']);
+    expect(third.next_cursor).toBeNull();
+  });
+
+  it('breaks ties on identical started_at values by id descending', async () => {
+    const startedAt = '2026-04-01T12:00:00.000Z';
+    await seedTrip({ id: 'trip-a', started_at: startedAt });
+    await seedTrip({ id: 'trip-b', started_at: startedAt });
+    await seedTrip({ id: 'trip-c', started_at: startedAt });
+
+    const headers = await accessHeaders();
+    const first = (await (await getTrips('?limit=1', headers)).json()) as {
+      trips: Array<{ id: string }>;
+      next_cursor: string | null;
+    };
+    const second = (await (
+      await getTrips(`?limit=1&cursor=${encodeURIComponent(first.next_cursor ?? '')}`, headers)
+    ).json()) as { trips: Array<{ id: string }>; next_cursor: string | null };
+
+    expect(first.trips.map((trip) => trip.id)).toEqual(['trip-c']);
+    expect(second.trips.map((trip) => trip.id)).toEqual(['trip-b']);
+  });
+
+  it('filters by review_status', async () => {
+    await seedTrip({ id: 'trip-unreviewed', started_at: '2026-03-01T10:00:00.000Z' });
+    await seedTrip({
+      id: 'trip-reviewed',
+      started_at: '2026-03-02T10:00:00.000Z',
+      review_status: 'reviewed',
+      category: 'business',
+      reviewed_at: '2026-03-02T12:00:00.000Z',
+    });
+
+    const response = await getTrips('?review_status=unreviewed', await accessHeaders());
+    const body = (await response.json()) as { trips: Array<{ id: string }> };
+    expect(body.trips.map((trip) => trip.id)).toEqual(['trip-unreviewed']);
+  });
+
+  it('filters by vehicle_name and category', async () => {
+    await seedTrip({ id: 'trip-1', vehicle_name: 'Rivian', category: 'business' });
+    await seedTrip({ id: 'trip-2', vehicle_name: 'Rivian', category: 'personal' });
+    await seedTrip({ id: 'trip-3', vehicle_name: 'Truck', category: 'business' });
+
+    const headers = await accessHeaders();
+    const byVehicle = (await (await getTrips('?vehicle_name=Rivian', headers)).json()) as {
+      trips: Array<{ id: string }>;
+    };
+    expect(byVehicle.trips.map((trip) => trip.id).sort()).toEqual(['trip-1', 'trip-2']);
+
+    const byCategory = (await (await getTrips('?category=business', headers)).json()) as {
+      trips: Array<{ id: string }>;
+    };
+    expect(byCategory.trips.map((trip) => trip.id).sort()).toEqual(['trip-1', 'trip-3']);
+  });
+
+  it('applies inclusive date-only ranges', async () => {
+    await seedTrip({ id: 'trip-before', started_at: '2026-02-28T23:59:59.000Z' });
+    await seedTrip({ id: 'trip-start', started_at: '2026-03-01T00:00:00.000Z' });
+    await seedTrip({ id: 'trip-late', started_at: '2026-03-31T23:30:00.000Z' });
+    await seedTrip({ id: 'trip-after', started_at: '2026-04-01T00:00:00.000Z' });
+
+    const response = await getTrips('?from=2026-03-01&to=2026-03-31', await accessHeaders());
+    const body = (await response.json()) as { trips: Array<{ id: string }> };
+    expect(body.trips.map((trip) => trip.id).sort()).toEqual(['trip-late', 'trip-start']);
+  });
+
+  it('combines filters', async () => {
+    await seedTrip({
+      id: 'trip-match',
+      vehicle_name: 'Rivian',
+      category: 'business',
+      started_at: '2026-03-05T10:00:00.000Z',
+    });
+    await seedTrip({
+      id: 'trip-wrong-vehicle',
+      vehicle_name: 'Truck',
+      category: 'business',
+      started_at: '2026-03-05T11:00:00.000Z',
+    });
+    await seedTrip({
+      id: 'trip-wrong-category',
+      vehicle_name: 'Rivian',
+      category: 'personal',
+      started_at: '2026-03-05T12:00:00.000Z',
+    });
+
+    const response = await getTrips(
+      '?vehicle_name=Rivian&category=business&review_status=unreviewed&from=2026-03-01&to=2026-03-31',
+      await accessHeaders(),
+    );
+    const body = (await response.json()) as { trips: Array<{ id: string }> };
+    expect(body.trips.map((trip) => trip.id)).toEqual(['trip-match']);
+  });
+
+  it('validates query parameters', async () => {
+    const headers = await accessHeaders();
+    await expectApiError(await getTrips('?limit=0', headers), 400, 'validation_error');
+    await expectApiError(await getTrips('?limit=201', headers), 400, 'validation_error');
+    await expectApiError(await getTrips('?limit=abc', headers), 400, 'validation_error');
+    await expectApiError(await getTrips('?from=not-a-date', headers), 400, 'validation_error');
+    await expectApiError(await getTrips('?review_status=pending', headers), 400, 'validation_error');
+    await expectApiError(await getTrips('?cursor=%%%', headers), 400, 'invalid_cursor');
+  });
+
+  it('rejects unsupported methods', async () => {
+    const headers = await accessHeaders();
+    const response = await SELF.fetch(`${BASE_URL}/api/trips`, { method: 'POST', headers });
+    expect(response.status).toBe(405);
+    expect(response.headers.get('Allow')).toBe('GET');
+  });
+});
+
+describe('PATCH /api/trips/:id', () => {
+  it('records a manual review update', async () => {
+    await seedTrip({ id: 'trip-1' });
+
+    const before = Date.now();
+    const response = await patchTrip(
+      'trip-1',
+      {
+        category: 'business',
+        purpose_note: 'Client site visit',
+        start_address: 'Office, Seattle, WA',
+        end_address: 'Client HQ, Bellevue, WA',
+        review_status: 'reviewed',
+      },
+      await accessHeaders(),
+    );
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      trip: {
+        category: string;
+        purpose_note: string;
+        start_address: string;
+        end_address: string;
+        review_status: string;
+        reviewed_at: string | null;
+      };
+    };
+    expect(body.trip).toMatchObject({
+      category: 'business',
+      purpose_note: 'Client site visit',
+      start_address: 'Office, Seattle, WA',
+      end_address: 'Client HQ, Bellevue, WA',
+      review_status: 'reviewed',
+    });
+    expect(body.trip.reviewed_at).not.toBeNull();
+    const reviewedAt = Date.parse(body.trip.reviewed_at ?? '');
+    expect(reviewedAt).toBeGreaterThanOrEqual(before - 1_000);
+    expect(reviewedAt).toBeLessThanOrEqual(Date.now() + 1_000);
+
+    const row = await getTripRow('trip-1');
+    expect(row?.review_status).toBe('reviewed');
+    expect(row?.purpose_note).toBe('Client site visit');
+  });
+
+  it('clears reviewed_at when a trip is returned to the queue', async () => {
+    await seedTrip({
+      id: 'trip-1',
+      review_status: 'reviewed',
+      category: 'business',
+      reviewed_at: '2026-03-02T12:00:00.000Z',
+    });
+
+    const response = await patchTrip(
+      'trip-1',
+      { review_status: 'unreviewed' },
+      await accessHeaders(),
+    );
+    expect(response.status).toBe(200);
+    expect(await getTripRow('trip-1')).toMatchObject({
+      review_status: 'unreviewed',
+      reviewed_at: null,
+    });
+  });
+
+  it('supports partial updates without touching review state', async () => {
+    await seedTrip({ id: 'trip-1', purpose_note: 'original note' });
+
+    const response = await patchTrip('trip-1', { category: 'commuting' }, await accessHeaders());
+    expect(response.status).toBe(200);
+
+    const row = await getTripRow('trip-1');
+    expect(row).toMatchObject({
+      category: 'commuting',
+      purpose_note: 'original note',
+      review_status: 'unreviewed',
+      reviewed_at: null,
+    });
+  });
+
+  it('can clear nullable fields', async () => {
+    await seedTrip({ id: 'trip-1', purpose_note: 'note', start_address: 'Somewhere' });
+
+    const response = await patchTrip(
+      'trip-1',
+      { purpose_note: null, start_address: null },
+      await accessHeaders(),
+    );
+    expect(response.status).toBe(200);
+    expect(await getTripRow('trip-1')).toMatchObject({
+      purpose_note: null,
+      start_address: null,
+    });
+  });
+
+  it('returns 404 for an unknown trip', async () => {
+    await expectApiError(
+      await patchTrip('missing-trip', { category: 'business' }, await accessHeaders()),
+      404,
+      'trip_not_found',
+    );
+  });
+
+  it('rejects empty and invalid updates', async () => {
+    await seedTrip({ id: 'trip-1' });
+    const headers = await accessHeaders();
+
+    await expectApiError(await patchTrip('trip-1', {}, headers), 400, 'empty_patch');
+    await expectApiError(await patchTrip('trip-1', { category: 'vacation' }, headers), 400, 'validation_error');
+    await expectApiError(await patchTrip('trip-1', { purpose_note: { text: 'x' } }, headers), 400, 'validation_error');
+    await expectApiError(await patchTrip('trip-1', { unexpected: true }, headers), 400, 'validation_error');
+  });
+
+  it('requires Cloudflare Access authentication', async () => {
+    await seedTrip({ id: 'trip-1' });
+    const response = await SELF.fetch(`${BASE_URL}/api/trips/trip-1`, { method: 'PATCH' });
+    await expectApiError(response, 401, 'unauthorized');
+  });
+
+  it('rejects unsupported methods on a single trip', async () => {
+    await seedTrip({ id: 'trip-1' });
+    const response = await SELF.fetch(`${BASE_URL}/api/trips/trip-1`, {
+      method: 'GET',
+      headers: await accessHeaders(),
+    });
+    expect(response.status).toBe(405);
+    expect(response.headers.get('Allow')).toBe('PATCH');
+  });
+});
+
+describe('GET /api/export.csv', () => {
+  it('requires a year or a from/to range', async () => {
+    await expectApiError(await getCsv('', await accessHeaders()), 400, 'validation_error');
+    await expectApiError(await getCsv('?year=26', await accessHeaders()), 400, 'validation_error');
+    await expectApiError(await getCsv('?from=2026-01-01', await accessHeaders()), 400, 'validation_error');
+  });
+
+  it('exports only reviewed trips in the requested tax year', async () => {
+    await seedTrip({
+      id: 'trip-2025',
+      started_at: '2025-06-15T10:00:00.000Z',
+      review_status: 'reviewed',
+      category: 'business',
+      reviewed_at: '2025-06-16T09:00:00.000Z',
+    });
+    await seedTrip({
+      id: 'trip-2026',
+      started_at: '2026-06-15T10:00:00.000Z',
+      review_status: 'reviewed',
+      category: 'commuting',
+      reviewed_at: '2026-06-16T09:00:00.000Z',
+    });
+    await seedTrip({
+      id: 'trip-unreviewed',
+      started_at: '2025-07-15T10:00:00.000Z',
+      category: 'business',
+    });
+
+    const response = await getCsv('?year=2025', await accessHeaders());
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toBe('text/csv; charset=utf-8');
+    expect(response.headers.get('Content-Disposition')).toBe('attachment; filename="mileage-2025.csv"');
+    expect(response.headers.get('X-Trip-Count')).toBe('1');
+
+    const rows = parseCsv(await response.text());
+    expect(rows[0]).toEqual([
+      'trip_id',
+      'started_at',
+      'ended_at',
+      'vehicle_name',
+      'start_address',
+      'end_address',
+      'distance_miles',
+      'category',
+      'purpose_note',
+      'distance_source',
+      'reviewed_at',
+    ]);
+    expect(rows).toHaveLength(2);
+    expect(rows[1]?.[0]).toBe('trip-2025');
+    expect(rows[1]?.[7]).toBe('business');
+  });
+
+  it('applies an inclusive from/to range and sorts oldest-first', async () => {
+    await seedTrip({
+      id: 'trip-late',
+      started_at: '2026-03-31T23:30:00.000Z',
+      review_status: 'reviewed',
+    });
+    await seedTrip({
+      id: 'trip-early',
+      started_at: '2026-03-01T00:00:00.000Z',
+      review_status: 'reviewed',
+    });
+    await seedTrip({
+      id: 'trip-outside',
+      started_at: '2026-04-01T00:00:00.000Z',
+      review_status: 'reviewed',
+    });
+
+    const response = await getCsv('?from=2026-03-01&to=2026-03-31', await accessHeaders());
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Disposition')).toBe(
+      'attachment; filename="mileage-2026-03-01_2026-03-31.csv"',
+    );
+
+    const rows = parseCsv(await response.text());
+    expect(rows.slice(1).map((row) => row[0])).toEqual(['trip-early', 'trip-late']);
+  });
+
+  it('escapes commas, quotes, and newlines per RFC 4180', async () => {
+    await seedTrip({
+      id: 'trip-1',
+      started_at: '2026-05-01T10:00:00.000Z',
+      review_status: 'reviewed',
+      category: 'business',
+      vehicle_name: 'Rivian, "Adventure" Edition',
+      start_address: '100 Main St, Seattle, WA',
+      end_address: '200 Pine St\nBellevue, WA',
+      purpose_note: 'Client visit, "downtown"\nreturn trip',
+      reviewed_at: '2026-05-01T12:00:00.000Z',
+    });
+
+    const response = await getCsv('?year=2026', await accessHeaders());
+    const csv = await response.text();
+    expect(csv).toContain('"Rivian, ""Adventure"" Edition"');
+    expect(csv).toContain('"200 Pine St\nBellevue, WA"');
+    expect(csv).toContain('"Client visit, ""downtown""\nreturn trip"');
+
+    const rows = parseCsv(csv);
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toHaveLength(11);
+    expect(rows[1]?.[3]).toBe('Rivian, "Adventure" Edition');
+    expect(rows[1]?.[6]).toBe('12.4');
+    expect(rows[1]?.[8]).toBe('Client visit, "downtown"\nreturn trip');
+  });
+
+  it('rejects inverted ranges', async () => {
+    await expectApiError(
+      await getCsv('?from=2026-04-01&to=2026-03-01', await accessHeaders()),
+      400,
+      'validation_error',
+    );
+  });
+
+  it('requires Cloudflare Access authentication', async () => {
+    await expectApiError(await getCsv('?year=2026'), 401, 'unauthorized');
+  });
+});
+
+/** Minimal RFC 4180 parser used to assert against quoted fields. */
+function parseCsv(input: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+
+  for (let index = 0; index < input.length; index += 1) {
+    const character = input[index];
+    if (inQuotes) {
+      if (character === '"') {
+        if (input[index + 1] === '"') {
+          field += '"';
+          index += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += character;
+      }
+      continue;
+    }
+
+    if (character === '"') {
+      inQuotes = true;
+    } else if (character === ',') {
+      row.push(field);
+      field = '';
+    } else if (character === '\r' && input[index + 1] === '\n') {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+      index += 1;
+    } else {
+      field += character;
+    }
+  }
+
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+
+  return rows;
+}

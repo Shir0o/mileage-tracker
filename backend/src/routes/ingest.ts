@@ -1,0 +1,100 @@
+/**
+ * Android upload endpoint.
+ *
+ * `PUT /api/ingest/trips/:id` is deliberately non-destructive: the insert uses
+ * `INSERT OR IGNORE` so a cellular timeout retry can never overwrite a row that
+ * already exists (and, in particular, never clobbers human-reviewed tax edits).
+ */
+
+import { z } from 'zod';
+import { apiError, json, readJsonBody } from '../lib/http';
+import { categorySchema, distanceSourceSchema, formatZodIssues, isoDateTimeSchema, triggerSourceSchema } from '../lib/schemas';
+import type { Env } from '../types';
+
+const MAX_ID_LENGTH = 128;
+
+const ingestTripSchema = z
+  .object({
+    vehicle_name: z.string().trim().min(1).max(120),
+    started_at: isoDateTimeSchema,
+    ended_at: isoDateTimeSchema,
+    start_lat: z.number().finite().min(-90).max(90),
+    start_lng: z.number().finite().min(-180).max(180),
+    end_lat: z.number().finite().min(-90).max(90),
+    end_lng: z.number().finite().min(-180).max(180),
+    start_address: z.string().trim().max(500).nullish(),
+    end_address: z.string().trim().max(500).nullish(),
+    distance_miles: z.number().finite().min(0).max(100_000),
+    encoded_polyline: z.string().max(200_000).nullish(),
+    category: categorySchema.optional(),
+    distance_source: distanceSourceSchema,
+    trigger_source: triggerSourceSchema,
+    captured_at: isoDateTimeSchema,
+  })
+  .superRefine((value, context) => {
+    if (Date.parse(value.ended_at) < Date.parse(value.started_at)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['ended_at'],
+        message: 'ended_at must be at or after started_at',
+      });
+    }
+  });
+
+const INSERT_TRIP_SQL = `
+  INSERT OR IGNORE INTO trips (
+    id, vehicle_name, started_at, ended_at,
+    start_lat, start_lng, end_lat, end_lng,
+    start_address, end_address, distance_miles, encoded_polyline,
+    category, purpose_note, review_status, distance_source, trigger_source,
+    captured_at, reviewed_at, gap_dismissed_reason, gap_dismissed_prev_trip_id
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'unreviewed', ?, ?, ?, NULL, NULL, NULL)
+`;
+
+export async function handleIngestTrip(request: Request, env: Env, rawId: string): Promise<Response> {
+  const id = rawId.trim();
+  if (id.length === 0 || id.length > MAX_ID_LENGTH) {
+    return apiError(400, 'invalid_id', 'Trip id must be between 1 and 128 characters');
+  }
+
+  const body = await readJsonBody(request);
+  if (!body.ok) {
+    return apiError(400, 'invalid_json', 'Request body must be valid JSON');
+  }
+
+  const parsed = ingestTripSchema.safeParse(body.value);
+  if (!parsed.success) {
+    return apiError(400, 'validation_error', 'Trip payload failed validation', {
+      issues: formatZodIssues(parsed.error),
+    });
+  }
+
+  const trip = parsed.data;
+  const startedAt = new Date(trip.started_at).toISOString();
+  const endedAt = new Date(trip.ended_at).toISOString();
+  const capturedAt = new Date(trip.captured_at).toISOString();
+
+  const result = await env.DB.prepare(INSERT_TRIP_SQL)
+    .bind(
+      id,
+      trip.vehicle_name,
+      startedAt,
+      endedAt,
+      trip.start_lat,
+      trip.start_lng,
+      trip.end_lat,
+      trip.end_lng,
+      trip.start_address ?? null,
+      trip.end_address ?? null,
+      trip.distance_miles,
+      trip.encoded_polyline ?? null,
+      trip.category ?? 'unassigned',
+      trip.distance_source,
+      trip.trigger_source,
+      capturedAt,
+    )
+    .run();
+
+  const inserted = (result.meta.changes ?? 0) > 0;
+  return json({ id, inserted }, { status: 200 });
+}

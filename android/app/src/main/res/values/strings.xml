@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mileage Tracker</string>
+
+    <string name="channel_capture_name">Trip capture</string>
+    <string name="channel_capture_description">Persistent notification while a drive is being recorded.</string>
+    <string name="channel_alerts_name">Capture alerts</string>
+    <string name="channel_alerts_description">Permission, hibernation, and upload problems that need attention.</string>
+
+    <string name="notification_recording_title">Recording trip</string>
+    <string name="notification_paused_title">Trip paused</string>
+    <string name="notification_stop_action">Stop trip</string>
+</resources>

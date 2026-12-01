@@ -1,0 +1,171 @@
+export type TripCategory = 'unassigned' | 'business' | 'commuting' | 'personal';
+
+export type ReviewStatus = 'unreviewed' | 'reviewed';
+
+export type DistanceSource = 'gps_measured' | 'gap_routed' | 'manual' | 'imported';
+
+export type TriggerSource = 'cdm_bt' | 'in_vehicle_bt_check' | 'gap_fill' | 'manual' | 'imported';
+
+/**
+ * Mirrors the D1 `trips` table defined in docs/designs/mileage-tracker.md.
+ * Nullable columns are represented as `| null`.
+ */
+export interface Trip {
+  id: string;
+  vehicle_name: string;
+  started_at: string;
+  ended_at: string;
+  start_lat: number;
+  start_lng: number;
+  end_lat: number;
+  end_lng: number;
+  start_address: string | null;
+  end_address: string | null;
+  distance_miles: number;
+  encoded_polyline: string | null;
+  category: TripCategory;
+  purpose_note: string | null;
+  review_status: ReviewStatus;
+  distance_source: DistanceSource;
+  trigger_source: TriggerSource;
+  captured_at: string;
+  reviewed_at: string | null;
+  gap_dismissed_reason: string | null;
+  gap_dismissed_prev_trip_id: string | null;
+}
+
+export interface ListTripsParams {
+  review_status?: ReviewStatus;
+  vehicle_name?: string;
+  category?: TripCategory;
+  from?: string;
+  to?: string;
+  limit?: number;
+  cursor?: string;
+}
+
+export interface ListTripsResponse {
+  trips: Trip[];
+  next_cursor: string | null;
+}
+
+export interface UpdateTripPayload {
+  category?: TripCategory;
+  start_address?: string | null;
+  end_address?: string | null;
+  purpose_note?: string | null;
+  review_status?: ReviewStatus;
+}
+
+/**
+ * Thrown when Cloudflare Access rejects the request (401/403) or answers with
+ * an HTML login page instead of JSON.
+ */
+export class SessionExpiredError extends Error {
+  constructor(message = 'Your session expired. Reload the page to sign in again.') {
+    super(message);
+    this.name = 'SessionExpiredError';
+  }
+}
+
+const SESSION_HTML_PATTERN = /^\s*<(?:!doctype|html)/i;
+
+async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (!headers.has('Accept')) {
+    headers.set('Accept', 'application/json');
+  }
+  if (init.body !== undefined && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      credentials: 'same-origin',
+      redirect: 'manual',
+      ...init,
+      headers,
+    });
+  } catch (error) {
+    throw new Error(
+      error instanceof Error ? error.message : 'Unable to reach the mileage tracker.',
+    );
+  }
+
+  if (
+    response.type === 'opaqueredirect' ||
+    response.status === 0 ||
+    response.status === 401 ||
+    response.status === 403
+  ) {
+    throw new SessionExpiredError();
+  }
+
+  if (response.status >= 300 && response.status < 400) {
+    // A redirect to the Cloudflare Access login page.
+    throw new SessionExpiredError();
+  }
+
+  const contentType = response.headers.get('content-type') ?? '';
+  const rawBody = await response.text();
+  if (contentType.toLowerCase().includes('text/html') || SESSION_HTML_PATTERN.test(rawBody)) {
+    throw new SessionExpiredError();
+  }
+
+  if (!response.ok) {
+    let message = `Request failed (${response.status})`;
+    try {
+      const parsed = JSON.parse(rawBody) as { error?: unknown; message?: unknown };
+      const detail = parsed.error ?? parsed.message;
+      if (typeof detail === 'string' && detail.trim() !== '') {
+        message = detail;
+      }
+    } catch {
+      // Keep the generic status message when the error body is not JSON.
+    }
+    throw new Error(message);
+  }
+
+  if (rawBody === '') {
+    return undefined as T;
+  }
+
+  try {
+    return JSON.parse(rawBody) as T;
+  } catch {
+    throw new Error('The server returned an unexpected response.');
+  }
+}
+
+export async function listTrips(params: ListTripsParams = {}): Promise<ListTripsResponse> {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') {
+      search.set(key, String(value));
+    }
+  }
+
+  const query = search.toString();
+  return requestJson<ListTripsResponse>(`/api/trips${query ? `?${query}` : ''}`);
+}
+
+export async function updateTrip(id: string, payload: UpdateTripPayload): Promise<Trip> {
+  const result = await requestJson<Trip | { trip: Trip }>(
+    `/api/trips/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+  );
+
+  if (typeof result === 'object' && result !== null && 'trip' in result) {
+    return result.trip;
+  }
+
+  return result;
+}
+
+export function getExportCsvUrl(year: number): string {
+  return `/api/export.csv?year=${encodeURIComponent(String(year))}`;
+}

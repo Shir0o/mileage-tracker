@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Cloudflare Worker local state and secrets
+backend/.wrangler/
+backend/.dev.vars
+
+# PWA build output
+pwa/dist/
+
+# Android build output and machine-local SDK paths
+android/.gradle/
+android/local.properties
+android/build/
+android/app/build/
+*.apk
+
+# OS / editor noise
+.DS_Store
+*.log

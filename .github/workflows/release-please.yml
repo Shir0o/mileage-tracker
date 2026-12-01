@@ -1,0 +1,46 @@
+name: Release Please
+
+# release-please reads conventional-commit messages merged into main, opens (or
+# updates) a release PR that bumps version.txt, backend/package.json, and
+# pwa/package.json and regenerates CHANGELOG.md, and — once that PR is merged —
+# pushes the tag (e.g. v0.2.0).
+#
+# RELEASE_PLEASE_TOKEN (a PAT) is preferred over the built-in GITHUB_TOKEN: a PR
+# or tag created with GITHUB_TOKEN is suppressed by GitHub's recursion
+# prevention, so ci.yml never runs for the release PR or its tag.
+# Without the secret this falls back to GITHUB_TOKEN so the workflow still
+# opens the release PR; add the PAT to get full CI on release PRs.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Open or update the release PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Report token source
+        env:
+          RELEASE_PLEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -n "${RELEASE_PLEASE_TOKEN:-}" ]; then
+            echo "Using RELEASE_PLEASE_TOKEN; release PRs and tags will trigger other workflows."
+          else
+            echo "::notice title=GITHUB_TOKEN fallback::RELEASE_PLEASE_TOKEN is not set. Release PRs and tags created with GITHUB_TOKEN do not trigger ci.yml. Add a fine-grained PAT with contents: write and pull requests: write as RELEASE_PLEASE_TOKEN to fix this."
+          fi
+
+      - uses: googleapis/release-please-action@v5
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
