@@ -11,6 +11,7 @@ pwa/dist/
 # Android build output and machine-local SDK paths
 android/.gradle/
 android/local.properties
+android/key.properties
 android/build/
 android/app/build/
 *.apk

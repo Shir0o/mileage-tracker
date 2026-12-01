@@ -1,0 +1,68 @@
+default_platform(:android)
+
+APP_PACKAGE_NAME = ENV["APP_PACKAGE_NAME"] || "com.shir0o.mileagetracker"
+
+DEFAULT_AAB_PATH = File.expand_path("../android/app/build/outputs/bundle/release/app-release.aab", __dir__)
+
+# Release status for internal testing track:
+#   "draft"     — uploads the build without releasing; requires manual confirmation in Play Console.
+#   "completed" — the build reaches internal testers automatically upon upload.
+PLAY_RELEASE_STATUS = ENV["PLAY_RELEASE_STATUS"] || "completed"
+
+lane :play_upload do |options|
+  aab_path = options[:aab_path] || ENV["FASTLANE_AAB_PATH"] || DEFAULT_AAB_PATH
+
+  unless File.exist?(aab_path)
+    UI.user_error!("AAB not found at #{aab_path}. Confirm the build step ran successfully.")
+  end
+
+  # Patch for google-api-client commit_edit keyword argument compatibility
+  begin
+    require "google/apis/androidpublisher_v3"
+    service_class = Google::Apis::AndroidpublisherV3::AndroidPublisherService
+    if service_class.instance_methods.include?(:commit_edit)
+      service_class.class_eval do
+        unless method_defined?(:_orig_commit_edit)
+          alias_method :_orig_commit_edit, :commit_edit
+          def commit_edit(package_name, edit_id, **kwargs, &block)
+            method_params = method(:_orig_commit_edit).parameters
+            has_keyrest = method_params.any? { |type, _| type == :keyrest }
+            accepted_keys = method_params.select { |type, _| [:key, :keyreq].include?(type) }.map(&:last)
+
+            filtered_kwargs = if has_keyrest
+              kwargs
+            else
+              kwargs.select { |k, _| accepted_keys.include?(k) }
+            end
+
+            if kwargs.key?(:changes_not_sent_for_review) && !filtered_kwargs.key?(:changes_not_sent_for_review)
+              FastlaneCore::UI.important(
+                "Stripped unsupported kwarg :changes_not_sent_for_review from commit_edit."
+              )
+            end
+
+            _orig_commit_edit(package_name, edit_id, **filtered_kwargs, &block)
+          end
+        end
+      end
+    end
+  rescue LoadError => e
+    UI.message("Notice: google/apis/androidpublisher_v3 could not be pre-loaded (#{e.message}); skipping commit_edit patch.")
+  end
+
+  upload_to_play_store(
+    package_name: APP_PACKAGE_NAME,
+    track: "internal",
+    aab: aab_path,
+    json_key: "fastlane/play-supply-credentials.json",
+    release_status: PLAY_RELEASE_STATUS,
+    metadata_path: "fastlane/metadata/android",
+    skip_upload_metadata: false,
+    skip_upload_changelogs: false,
+    skip_upload_images: true,
+    skip_upload_screenshots: true,
+    validate_only: false,
+  )
+
+  UI.success("Uploaded #{aab_path} to Play Console internal track for #{APP_PACKAGE_NAME}.")
+end
