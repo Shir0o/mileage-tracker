@@ -1,11 +1,11 @@
-package com.mileagetracker.capture
+package com.shir0o.mileagetracker.capture
 
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.mileagetracker.data.DiagnosticEventEntity
-import com.mileagetracker.mileageApp
-import com.mileagetracker.sync.WorkScheduler
+import com.shir0o.mileagetracker.data.DiagnosticEventEntity
+import com.shir0o.mileagetracker.mileageApp
+import com.shir0o.mileagetracker.sync.WorkScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

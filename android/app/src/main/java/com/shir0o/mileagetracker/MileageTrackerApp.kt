@@ -1,12 +1,12 @@
-package com.mileagetracker
+package com.shir0o.mileagetracker
 
 import android.app.Application
 import android.content.Context
-import com.mileagetracker.data.DiagnosticEventEntity
-import com.mileagetracker.data.LocalDb
-import com.mileagetracker.data.SecureTokenStore
-import com.mileagetracker.notify.CaptureNotifications
-import com.mileagetracker.sync.WorkScheduler
+import com.shir0o.mileagetracker.data.DiagnosticEventEntity
+import com.shir0o.mileagetracker.data.LocalDb
+import com.shir0o.mileagetracker.data.SecureTokenStore
+import com.shir0o.mileagetracker.notify.CaptureNotifications
+import com.shir0o.mileagetracker.sync.WorkScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

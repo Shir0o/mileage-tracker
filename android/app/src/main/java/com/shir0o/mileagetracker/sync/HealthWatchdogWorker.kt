@@ -1,4 +1,4 @@
-package com.mileagetracker.sync
+package com.shir0o.mileagetracker.sync
 
 import android.Manifest
 import android.content.Context
@@ -9,10 +9,10 @@ import androidx.core.content.PackageManagerCompat
 import androidx.core.content.UnusedAppRestrictionsConstants
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.mileagetracker.capture.TripRecovery
-import com.mileagetracker.data.DiagnosticEventEntity
-import com.mileagetracker.mileageApp
-import com.mileagetracker.notify.CaptureNotifications
+import com.shir0o.mileagetracker.capture.TripRecovery
+import com.shir0o.mileagetracker.data.DiagnosticEventEntity
+import com.shir0o.mileagetracker.mileageApp
+import com.shir0o.mileagetracker.notify.CaptureNotifications
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -76,7 +76,7 @@ class HealthWatchdogWorker(
     }
 
     private fun checkPermissions(
-        app: com.mileagetracker.MileageTrackerApp,
+        app: com.shir0o.mileagetracker.MileageTrackerApp,
         issues: MutableList<String>,
     ) {
         val required = listOf(

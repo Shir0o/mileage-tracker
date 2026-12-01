@@ -1,4 +1,4 @@
-package com.mileagetracker.sync
+package com.shir0o.mileagetracker.sync
 
 import android.content.Context
 import androidx.work.BackoffPolicy
@@ -10,11 +10,11 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import com.mileagetracker.data.BackendConfig
-import com.mileagetracker.data.DiagnosticEventEntity
-import com.mileagetracker.data.LocalTripEntity
-import com.mileagetracker.mileageApp
-import com.mileagetracker.notify.CaptureNotifications
+import com.shir0o.mileagetracker.data.BackendConfig
+import com.shir0o.mileagetracker.data.DiagnosticEventEntity
+import com.shir0o.mileagetracker.data.LocalTripEntity
+import com.shir0o.mileagetracker.mileageApp
+import com.shir0o.mileagetracker.notify.CaptureNotifications
 import java.io.IOException
 import java.time.Instant
 import java.util.concurrent.TimeUnit

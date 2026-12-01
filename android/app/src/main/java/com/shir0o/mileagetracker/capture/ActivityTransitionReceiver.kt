@@ -1,4 +1,4 @@
-package com.mileagetracker.capture
+package com.shir0o.mileagetracker.capture
 
 import android.Manifest
 import android.app.ForegroundServiceStartNotAllowedException
@@ -13,9 +13,9 @@ import androidx.core.content.ContextCompat
 import com.google.android.gms.location.ActivityTransition
 import com.google.android.gms.location.ActivityTransitionResult
 import com.google.android.gms.location.DetectedActivity
-import com.mileagetracker.data.DiagnosticEventEntity
-import com.mileagetracker.mileageApp
-import com.mileagetracker.notify.CaptureNotifications
+import com.shir0o.mileagetracker.data.DiagnosticEventEntity
+import com.shir0o.mileagetracker.mileageApp
+import com.shir0o.mileagetracker.notify.CaptureNotifications
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -62,7 +62,7 @@ class ActivityTransitionReceiver : BroadcastReceiver() {
 
     private suspend fun handleInVehicle(
         context: Context,
-        app: com.mileagetracker.MileageTrackerApp,
+        app: com.shir0o.mileagetracker.MileageTrackerApp,
     ) {
         if (TripForegroundService.isRunning) {
             app.diagnostics(TAG, "IN_VEHICLE ignored; capture already running")

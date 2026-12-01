@@ -1,9 +1,9 @@
-package com.mileagetracker.capture
+package com.shir0o.mileagetracker.capture
 
-import com.mileagetracker.MileageTrackerApp
-import com.mileagetracker.data.DiagnosticEventEntity
-import com.mileagetracker.data.LocalTripEntity
-import com.mileagetracker.sync.TripSyncWorker
+import com.shir0o.mileagetracker.MileageTrackerApp
+import com.shir0o.mileagetracker.data.DiagnosticEventEntity
+import com.shir0o.mileagetracker.data.LocalTripEntity
+import com.shir0o.mileagetracker.sync.TripSyncWorker
 import java.util.Locale
 
 /**

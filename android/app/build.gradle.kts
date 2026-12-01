@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.mileagetracker"
+    namespace = "com.shir0o.mileagetracker"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.mileagetracker"
+        applicationId = "com.shir0o.mileagetracker"
         minSdk = 34
         targetSdk = 36
         versionCode = 1

@@ -1,19 +1,19 @@
-package com.mileagetracker
+package com.shir0o.mileagetracker
 
-import com.mileagetracker.capture.AcceptedFix
-import com.mileagetracker.capture.EndReason
-import com.mileagetracker.capture.FixRejection
-import com.mileagetracker.capture.GpsFix
-import com.mileagetracker.capture.GRACE_WINDOW_MINUTES
-import com.mileagetracker.capture.MAX_ACCURACY_METERS
-import com.mileagetracker.capture.MAX_SPEED_METERS_PER_SECOND
-import com.mileagetracker.capture.MAX_SPEED_MPH
-import com.mileagetracker.capture.METERS_PER_MILE
-import com.mileagetracker.capture.TripState
-import com.mileagetracker.capture.TripStateMachine
-import com.mileagetracker.capture.haversineMeters
-import com.mileagetracker.capture.metersToMiles
-import com.mileagetracker.capture.mphToMetersPerSecond
+import com.shir0o.mileagetracker.capture.AcceptedFix
+import com.shir0o.mileagetracker.capture.EndReason
+import com.shir0o.mileagetracker.capture.FixRejection
+import com.shir0o.mileagetracker.capture.GpsFix
+import com.shir0o.mileagetracker.capture.GRACE_WINDOW_MINUTES
+import com.shir0o.mileagetracker.capture.MAX_ACCURACY_METERS
+import com.shir0o.mileagetracker.capture.MAX_SPEED_METERS_PER_SECOND
+import com.shir0o.mileagetracker.capture.MAX_SPEED_MPH
+import com.shir0o.mileagetracker.capture.METERS_PER_MILE
+import com.shir0o.mileagetracker.capture.TripState
+import com.shir0o.mileagetracker.capture.TripStateMachine
+import com.shir0o.mileagetracker.capture.haversineMeters
+import com.shir0o.mileagetracker.capture.metersToMiles
+import com.shir0o.mileagetracker.capture.mphToMetersPerSecond
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -393,7 +393,7 @@ class TripStateMachineTest {
             acceptedFixCount = 3,
             firstFix = first,
             lastFix = last,
-            trigger = com.mileagetracker.capture.TriggerSource.CDM_BT,
+            trigger = com.shir0o.mileagetracker.capture.TriggerSource.CDM_BT,
         )
 
         assertEquals(TripState.RECORDING, machine.state)

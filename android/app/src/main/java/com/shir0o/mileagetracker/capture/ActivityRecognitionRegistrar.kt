@@ -1,4 +1,4 @@
-package com.mileagetracker.capture
+package com.shir0o.mileagetracker.capture
 
 import android.Manifest
 import android.app.PendingIntent
@@ -10,8 +10,8 @@ import com.google.android.gms.location.ActivityRecognition
 import com.google.android.gms.location.ActivityTransition
 import com.google.android.gms.location.ActivityTransitionRequest
 import com.google.android.gms.location.DetectedActivity
-import com.mileagetracker.data.DiagnosticEventEntity
-import com.mileagetracker.mileageApp
+import com.shir0o.mileagetracker.data.DiagnosticEventEntity
+import com.shir0o.mileagetracker.mileageApp
 import kotlinx.coroutines.tasks.await
 
 /** Registers and removes the fallback IN_VEHICLE activity transition listener. */

@@ -340,47 +340,47 @@ All components live in a single repository (`mileage-tracker/`) organized into `
 *   **Type / Scope**: Android manifest and permissions.
 *   **Proposed Changes**: Declare `<uses-feature android:name="android.software.companion_device_setup" />` and permissions `ACCESS_FINE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `BLUETOOTH_CONNECT`, `ACTIVITY_RECOGNITION`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION`, `REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND`, `REQUEST_COMPANION_RUN_IN_BACKGROUND`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `POST_NOTIFICATIONS`, and `RECEIVE_BOOT_COMPLETED`. Register `CarCompanionService` (with `android:permission="android.permission.BIND_COMPANION_DEVICE_SERVICE"` and `android.companion.CompanionDeviceService` intent filter), `TripForegroundService` (`foregroundServiceType="location"`), `ActivityTransitionReceiver`, and `BootCompletedReceiver` (`ACTION_BOOT_COMPLETED`, `ACTION_MY_PACKAGE_REPLACED`).
 
-#### 24. `android/app/src/main/java/com/mileagetracker/data/LocalDb.kt` & `TokenStore.kt` (Create — P1)
+#### 24. `android/app/src/main/java/com/shir0o/mileagetracker/data/LocalDb.kt` & `TokenStore.kt` (Create — P1)
 *   **Type / Scope**: On-device Room SQLite persistence and secure token storage.
 *   **Proposed Changes**: Define `LocalTripEntity` (UUIDv4 `id`, `vehicle_name`, incremental checkpoint state, sync status, retry count, addresses, distance, optional `encoded_polyline`), `ActivePointEntity` (incremental mid-drive GPS checkpoints), `DiagnosticEventEntity` (capped ring buffer of 200 events), `PairedVehicleEntity` (local MAC + `vehicle_name` label), and DAOs. Implement `TokenStore.kt` using Jetpack DataStore + Android Keystore (`AES/GCM/NoPadding`) to store backend URL and `INGEST_TOKEN`.
 
-#### 25. `android/app/src/main/java/com/mileagetracker/capture/TripStateMachine.kt` (Create — P1)
+#### 25. `android/app/src/main/java/com/shir0o/mileagetracker/capture/TripStateMachine.kt` (Create — P1)
 *   **Type / Scope**: Pure Kotlin trip lifecycle state machine.
 *   **Proposed Changes**: Implement `IDLE -> RECORDING -> GRACE_PAUSE -> FINALIZED -> IDLE` transitions, 4-minute disconnect grace window (`GRACE_WINDOW_MINUTES = 4`), immediate finalization on different-vehicle connect during `GRACE_PAUSE`, GPS fix accuracy filter (`<= 35 m`), speed ceiling (`<= 120 mph`), and stationary jitter floor (`distance >= max(10 m, accuracy)` or `speed >= 1.5 mph`).
 
-#### 26. `android/app/src/main/java/com/mileagetracker/capture/PolylineEncoder.kt` (Create — P2)
+#### 26. `android/app/src/main/java/com/shir0o/mileagetracker/capture/PolylineEncoder.kt` (Create — P2)
 *   **Type / Scope**: Pure Kotlin geometry utility.
 *   **Proposed Changes**: Implement Douglas-Peucker simplification (epsilon `5 m`) and Google Encoded Polyline encoding (`1e5` precision). (Phase 1 computes Haversine segment distance directly in `TripStateMachine.kt`.)
 
-#### 27. `android/app/src/main/java/com/mileagetracker/capture/CarCompanionService.kt` (Create — P1)
+#### 27. `android/app/src/main/java/com/shir0o/mileagetracker/capture/CarCompanionService.kt` (Create — P1)
 *   **Type / Scope**: Primary Bluetooth trigger service.
 *   **Proposed Changes**: Subclass `CompanionDeviceService`; override `onDevicePresenceEvent(DevicePresenceEvent)` handling `EVENT_BT_CONNECTED` / `EVENT_BT_DISCONNECTED` registered via `ObservingDevicePresenceRequest.Builder().setAssociationId(...)`, logging diagnostic events and forwarding transitions to `TripForegroundService`.
 
-#### 28. `android/app/src/main/java/com/mileagetracker/capture/ActivityTransitionReceiver.kt` (Create — P1)
+#### 28. `android/app/src/main/java/com/shir0o/mileagetracker/capture/ActivityTransitionReceiver.kt` (Create — P1)
 *   **Type / Scope**: Fallback `IN_VEHICLE` receiver.
 *   **Proposed Changes**: On `IN_VEHICLE` enter while `IDLE`, use `BroadcastReceiver.goAsync()` with `BluetoothAdapter.getProfileProxy()` (`BluetoothProfile.HEADSET` and `BluetoothProfile.A2DP`, bounded timeout, `closeProfileProxy()`, `PendingResult.finish()`) to check if a paired car MAC is connected. Start `TripForegroundService` only if connected; catch and log `ForegroundServiceStartNotAllowedException` with a high-priority local alert.
 
-#### 29. `android/app/src/main/java/com/mileagetracker/capture/BootCompletedReceiver.kt` (Create — P1)
+#### 29. `android/app/src/main/java/com/shir0o/mileagetracker/capture/BootCompletedReceiver.kt` (Create — P1)
 *   **Type / Scope**: Reboot and package-update persistence receiver.
 *   **Proposed Changes**: Handle `ACTION_BOOT_COMPLETED` and `ACTION_MY_PACKAGE_REPLACED` to re-register `ActivityRecognitionClient` `IN_VEHICLE` transition updates, re-enable `CompanionDeviceManager` presence observation, and finalize any orphaned in-progress trip checkpointed in Room.
 
-#### 30. `android/app/src/main/java/com/mileagetracker/capture/TripForegroundService.kt` (Create — P1)
+#### 30. `android/app/src/main/java/com/shir0o/mileagetracker/capture/TripForegroundService.kt` (Create — P1)
 *   **Type / Scope**: Location foreground service.
 *   **Proposed Changes**: Manage `FusedLocationProviderClient` updates (3–5 s interval), persistent recording notification, incremental Room checkpointing (every 30 s or 10 accepted fixes), pausing GPS updates during `GRACE_PAUSE`, Android 13+ async `Geocoder.getFromLocation(lat, lng, 1, GeocodeListener)` start/end address lookup on finalization, and triggering `TripSyncWorker`.
 
-#### 31. `android/app/src/main/java/com/mileagetracker/sync/TripSyncWorker.kt` (Create — P1)
+#### 31. `android/app/src/main/java/com/shir0o/mileagetracker/sync/TripSyncWorker.kt` (Create — P1)
 *   **Type / Scope**: Offline-capable upload worker.
 *   **Proposed Changes**: Read pending `LocalTripEntity` rows from Room and execute non-destructive `PUT /api/ingest/trips/:id` using `INGEST_TOKEN` from `TokenStore`, retrying with exponential backoff when offline.
 
-#### 32. `android/app/src/main/java/com/mileagetracker/sync/HealthWatchdogWorker.kt` (Create — P1)
+#### 32. `android/app/src/main/java/com/shir0o/mileagetracker/sync/HealthWatchdogWorker.kt` (Create — P1)
 *   **Type / Scope**: Daily reliability watchdog.
 *   **Proposed Changes**: Run every 24 hours via `WorkManager` to verify runtime permissions, `PowerManager.isIgnoringBatteryOptimizations()`, `PackageManagerCompat.getUnusedAppRestrictionsStatus(context)`, orphaned active trips, and unsynced trips > 24 hours; post a high-priority local alert on any failure.
 
-#### 33. `android/app/src/main/java/com/mileagetracker/ui/DiagnosticsActivity.kt` (Create — P1)
+#### 33. `android/app/src/main/java/com/shir0o/mileagetracker/ui/DiagnosticsActivity.kt` (Create — P1)
 *   **Type / Scope**: Minimal onboarding and diagnostics UI.
 *   **Proposed Changes**: Guide Android 15/16 permission and hibernation setup, pair and label car Bluetooth devices via `CompanionDeviceManager`, configure backend URL/token, show live capture state, allow manual sync trigger, and display the last 200 ring-buffered diagnostic events.
 
-#### 34. `android/app/src/test/java/com/mileagetracker/TripStateMachineTest.kt` (Create — P1) & `PolylineEncoderTest.kt` (Create — P2)
+#### 34. `android/app/src/test/java/com/shir0o/mileagetracker/TripStateMachineTest.kt` (Create — P1) & `PolylineEncoderTest.kt` (Create — P2)
 *   **Type / Scope**: JVM unit tests.
 *   **Proposed Changes**: Test `GRACE_PAUSE` resume/finalize/vehicle-switch transitions, disconnect timestamp preservation, accuracy/speed/stationary-drift filtering, and (P2) Douglas-Peucker simplification and polyline encoding.
 

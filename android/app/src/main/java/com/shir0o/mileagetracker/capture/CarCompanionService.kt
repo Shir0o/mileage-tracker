@@ -1,4 +1,4 @@
-package com.mileagetracker.capture
+package com.shir0o.mileagetracker.capture
 
 import android.app.ForegroundServiceStartNotAllowedException
 import android.companion.CompanionDeviceManager
@@ -8,9 +8,9 @@ import android.companion.ObservingDevicePresenceRequest
 import android.content.Intent
 import android.os.Build
 import androidx.core.content.ContextCompat
-import com.mileagetracker.data.DiagnosticEventEntity
-import com.mileagetracker.mileageApp
-import com.mileagetracker.notify.CaptureNotifications
+import com.shir0o.mileagetracker.data.DiagnosticEventEntity
+import com.shir0o.mileagetracker.mileageApp
+import com.shir0o.mileagetracker.notify.CaptureNotifications
 
 /**
  * Primary capture trigger. The system binds this service for each Companion
@@ -18,7 +18,7 @@ import com.mileagetracker.notify.CaptureNotifications
  */
 class CarCompanionService : CompanionDeviceService() {
 
-    private lateinit var app: com.mileagetracker.MileageTrackerApp
+    private lateinit var app: com.shir0o.mileagetracker.MileageTrackerApp
 
     override fun onCreate() {
         super.onCreate()

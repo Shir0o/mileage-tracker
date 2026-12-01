@@ -1,4 +1,4 @@
-package com.mileagetracker.notify
+package com.shir0o.mileagetracker.notify
 
 import android.Manifest
 import android.app.Notification
@@ -11,11 +11,11 @@ import android.content.pm.PackageManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.mileagetracker.R
-import com.mileagetracker.capture.CaptureUiState
-import com.mileagetracker.capture.TripForegroundService
-import com.mileagetracker.capture.TripState
-import com.mileagetracker.ui.DiagnosticsActivity
+import com.shir0o.mileagetracker.R
+import com.shir0o.mileagetracker.capture.CaptureUiState
+import com.shir0o.mileagetracker.capture.TripForegroundService
+import com.shir0o.mileagetracker.capture.TripState
+import com.shir0o.mileagetracker.ui.DiagnosticsActivity
 import java.util.Locale
 
 object CaptureNotifications {
