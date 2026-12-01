@@ -3,6 +3,7 @@
 package com.shir0o.mileagetracker.ui
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
@@ -872,10 +873,19 @@ private fun PickBondedDeviceDialog(
     )
 }
 
+// BLUETOOTH_CONNECT is checked first and SecurityException is handled.
+@SuppressLint("MissingPermission")
 private fun bondedBluetoothDevices(context: Context): List<BondedDevice> {
+    if (ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.BLUETOOTH_CONNECT,
+        ) != PackageManager.PERMISSION_GRANTED
+    ) {
+        return emptyList()
+    }
     val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return emptyList()
     if (!adapter.isEnabled) return emptyList()
-    return runCatching {
+    return try {
         adapter.bondedDevices.orEmpty()
             .map { device ->
                 BondedDevice(
@@ -884,14 +894,20 @@ private fun bondedBluetoothDevices(context: Context): List<BondedDevice> {
                 )
             }
             .sortedBy { it.displayName.lowercase(Locale.US) }
-    }.getOrDefault(emptyList())
+    } catch (_: SecurityException) {
+        emptyList()
+    }
 }
 
+// Reading the MAC requires BLUETOOTH_CONNECT; SecurityException is handled.
+@SuppressLint("MissingPermission")
 private fun findAssociationId(context: Context, macAddress: String): Int? {
     val cdm = context.getSystemService(CompanionDeviceManager::class.java) ?: return null
-    return runCatching {
+    return try {
         cdm.myAssociations.firstOrNull { it.deviceMacAddress?.toString() == macAddress }?.id
-    }.getOrNull()
+    } catch (_: SecurityException) {
+        null
+    }
 }
 
 private fun requestPairing(
