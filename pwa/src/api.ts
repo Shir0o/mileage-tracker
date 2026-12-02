@@ -118,6 +118,7 @@ async function requestGuarded(url: string, init: RequestInit = {}): Promise<Guar
   } catch (error) {
     throw new Error(
       error instanceof Error ? error.message : 'Unable to reach the mileage tracker.',
+      { cause: error },
     );
   }
 
