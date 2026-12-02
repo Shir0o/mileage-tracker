@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/Shir0o/mileage-tracker/compare/v0.2.1...v0.3.0) (2026-12-02)
+
+
+### Features
+
+* **android:** pick car Bluetooth from paired devices ([#14](https://github.com/Shir0o/mileage-tracker/issues/14)) ([12c0c22](https://github.com/Shir0o/mileage-tracker/commit/12c0c22b8cd3a6370f66726e6c88d03e2a352a46))
+* **pwa:** harden review queue and finish craft pass ([#16](https://github.com/Shir0o/mileage-tracker/issues/16)) ([2d2c5b5](https://github.com/Shir0o/mileage-tracker/commit/2d2c5b5da85e7ff7a2ce930366e49948d2dd72eb))
+
+
+### Bug Fixes
+
+* **ui:** keep keyboard focus above fixed tab bar ([#17](https://github.com/Shir0o/mileage-tracker/issues/17)) ([2b3a1e1](https://github.com/Shir0o/mileage-tracker/commit/2b3a1e11f7107b946173915d1b958fd929f97be3))
+
 ## [0.2.1](https://github.com/Shir0o/mileage-tracker/compare/v0.2.0...v0.2.1) (2026-12-01)
 
 
