@@ -22,7 +22,7 @@ jobs:
       TAG: ${{ github.ref_name }}
     steps:
       - name: Checkout repository at tag
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -49,13 +49,13 @@ jobs:
           echo "All release secrets present."
 
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
           java-version: '17'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Setup Ruby + Bundler for fastlane
         uses: ruby/setup-ruby@v1
@@ -227,7 +227,7 @@ jobs:
         if: steps.prerelease.outputs.is_prerelease != 'true'
         env:
           PLAY_SUPPLY_JSON_KEY: ${{ secrets.PLAY_SUPPLY_JSON_KEY }}
-          FASTLANE_AAB_PATH: ${{ steps.locate.outputs.aab }}
+          FASTLANE_AAB_PATH: ${{ github.workspace }}/${{ steps.locate.outputs.aab }}
         run: |
           set -euo pipefail
           echo "$PLAY_SUPPLY_JSON_KEY" > fastlane/play-supply-credentials.json

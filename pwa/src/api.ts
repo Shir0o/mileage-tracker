@@ -68,9 +68,37 @@ export class SessionExpiredError extends Error {
   }
 }
 
+export type FailureAction = 'load' | 'loadMore' | 'save' | 'export';
+
+const FAILURE_MESSAGES: Record<FailureAction, string> = {
+  load: "Couldn't load your drives. Try again.",
+  loadMore: "Couldn't load older drives. Try again.",
+  save: "Couldn't save this drive. Your edits are still here, so try again.",
+  export: "Couldn't download the CSV. Try again.",
+};
+
+/**
+ * One plain sentence per failed operation. The HTTP status and any server error
+ * body stay on the thrown error for debugging; the owner can only act on the
+ * operation that failed, so that is what the message names.
+ */
+export function describeFailure(action: FailureAction): string {
+  return FAILURE_MESSAGES[action];
+}
+
 const SESSION_HTML_PATTERN = /^\s*<(?:!doctype|html)/i;
 
-async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
+interface GuardedResponse {
+  response: Response;
+  body: string;
+}
+
+/**
+ * Runs a request through the Cloudflare Access guards (redirect, status, and
+ * HTML-login sniffing) and returns the raw body so callers can parse JSON, CSV,
+ * or anything else without re-implementing the session checks.
+ */
+async function requestGuarded(url: string, init: RequestInit = {}): Promise<GuardedResponse> {
   const headers = new Headers(init.headers);
   if (!headers.has('Accept')) {
     headers.set('Accept', 'application/json');
@@ -108,15 +136,17 @@ async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
   }
 
   const contentType = response.headers.get('content-type') ?? '';
-  const rawBody = await response.text();
-  if (contentType.toLowerCase().includes('text/html') || SESSION_HTML_PATTERN.test(rawBody)) {
+  const body = await response.text();
+  if (contentType.toLowerCase().includes('text/html') || SESSION_HTML_PATTERN.test(body)) {
     throw new SessionExpiredError();
   }
 
   if (!response.ok) {
+    // Diagnostic only. The UI turns failures into plain sentences through
+    // `describeFailure`, so this status string is never shown to the owner.
     let message = `Request failed (${response.status})`;
     try {
-      const parsed = JSON.parse(rawBody) as { error?: unknown; message?: unknown };
+      const parsed = JSON.parse(body) as { error?: unknown; message?: unknown };
       const detail = parsed.error ?? parsed.message;
       if (typeof detail === 'string' && detail.trim() !== '') {
         message = detail;
@@ -127,12 +157,18 @@ async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
     throw new Error(message);
   }
 
-  if (rawBody === '') {
+  return { response, body };
+}
+
+async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const { body } = await requestGuarded(url, init);
+
+  if (body === '') {
     return undefined as T;
   }
 
   try {
-    return JSON.parse(rawBody) as T;
+    return JSON.parse(body) as T;
   } catch {
     throw new Error('The server returned an unexpected response.');
   }
@@ -168,4 +204,33 @@ export async function updateTrip(id: string, payload: UpdateTripPayload): Promis
 
 export function getExportCsvUrl(year: number): string {
   return `/api/export.csv?year=${encodeURIComponent(String(year))}`;
+}
+
+export function getExportCsvFilename(year: number): string {
+  return `mileage-${year}.csv`;
+}
+
+export interface ExportCsvResult {
+  blob: Blob;
+  /** `X-Trip-Count` from the backend, or `null` when the header is missing. */
+  tripCount: number | null;
+}
+
+/**
+ * Fetches the tax CSV through the same session guards as the JSON endpoints, so
+ * an expired Cloudflare Access session raises `SessionExpiredError` instead of
+ * saving a login page with a `.csv` name.
+ */
+export async function fetchExportCsv(year: number): Promise<ExportCsvResult> {
+  const { response, body } = await requestGuarded(getExportCsvUrl(year), {
+    headers: { Accept: 'text/csv' },
+  });
+
+  const header = response.headers.get('X-Trip-Count');
+  const parsed = header === null ? Number.NaN : Number.parseInt(header, 10);
+
+  return {
+    blob: new Blob([body], { type: 'text/csv;charset=utf-8' }),
+    tripCount: Number.isFinite(parsed) ? parsed : null,
+  };
 }

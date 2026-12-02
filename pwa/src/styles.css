@@ -5,6 +5,10 @@
   --text: #171a16;
   --muted: #5a6159;
   --border: #d9ddd5;
+  /* Control edges carry the affordance, so they hold the 3:1 non-text mark;
+     container hairlines stay a seam. */
+  --border-control: #858d83;
+  --placeholder: #6b736a;
   --primary: #14532d;
   --primary-hover: #0f3f23;
   --primary-soft: #e7f2ea;
@@ -14,7 +18,7 @@
   --warning-border: #f0d7a5;
   --success-soft: #e7f6ea;
   --success-text: #14532d;
-  --focus: #2563eb;
+  --focus: #14532d;
   --radius-lg: 16px;
   --radius-md: 12px;
   --shadow: 0 1px 2px rgba(20, 30, 20, 0.06), 0 8px 24px rgba(20, 30, 20, 0.05);
@@ -142,6 +146,10 @@ p {
   box-shadow: 0 1px 2px rgba(20, 30, 20, 0.14);
 }
 
+.segmented button:active {
+  transform: translateY(1px);
+}
+
 .trip-list {
   display: flex;
   flex-direction: column;
@@ -165,9 +173,9 @@ p {
 
 .trip-card__time {
   display: block;
-  font-size: 1rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 650;
 }
 
 .trip-card__meta {
@@ -176,12 +184,20 @@ p {
   font-size: 0.875rem;
 }
 
+/* Miles are the fact the owner checks; the stamp is a quiet marker beside them. */
+.trip-card__miles {
+  color: var(--text);
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
 .badge {
   flex: none;
   padding: 5px 10px;
   border-radius: 999px;
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.01em;
   white-space: nowrap;
 }
@@ -206,11 +222,11 @@ p {
 .chip {
   min-height: 44px;
   padding: 0 15px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: 999px;
   background: var(--surface);
   color: var(--text);
-  font-weight: 600;
+  font-weight: 650;
   cursor: pointer;
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
@@ -223,6 +239,15 @@ p {
   border-color: var(--primary);
   background: var(--primary);
   color: #ffffff;
+}
+
+.chip:active {
+  background: var(--bg);
+  transform: translateY(1px);
+}
+
+.chip[aria-pressed='true']:active {
+  background: var(--primary-hover);
 }
 
 .field {
@@ -243,20 +268,20 @@ p {
   width: 100%;
   min-height: 44px;
   padding: 10px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: 10px;
   background: var(--surface);
 }
 
 .field input::placeholder {
-  color: #969d93;
+  color: var(--placeholder);
 }
 
+/* The single focus language is the global forest outline; fields only deepen
+   their border underneath it. */
 .field input:focus,
 .field select:focus {
   border-color: var(--primary);
-  outline: 2px solid transparent;
-  box-shadow: 0 0 0 3px rgba(20, 83, 45, 0.16);
 }
 
 .btn {
@@ -283,14 +308,151 @@ p {
   background: var(--primary-hover);
 }
 
+.btn--primary:active:not(:disabled):not([aria-disabled='true']) {
+  background: var(--primary-hover);
+  transform: translateY(1px);
+}
+
 .btn--block {
   width: 100%;
   margin-top: 14px;
 }
 
+/* A quiet action sits on either a white card or the page field. Filling it with
+   the sheet keeps its control edge a control edge in both placements. */
+.btn--quiet {
+  border-color: var(--border-control);
+  background: var(--surface);
+  color: var(--primary);
+}
+
+.btn--quiet:hover {
+  border-color: var(--primary);
+}
+
+.btn--quiet:active:not(:disabled) {
+  background: var(--bg);
+  transform: translateY(1px);
+}
+
 .btn:disabled {
   opacity: 0.62;
   cursor: progress;
+}
+
+/* A blocked-but-focusable control is announced and can receive focus, so it
+   must keep readable text and a full-strength ring: an unlit outlined button
+   rather than a dimmed primary. */
+.btn[aria-disabled='true'] {
+  border-color: var(--border-control);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.chip-hint {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+/* The category definitions are stated once, in the section head, and every
+   category group points at that one paragraph. */
+.review__head .chip-hint {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+/* The addresses are usually already right, so they rest as one summary line and
+   open into the real fields on request. */
+.addr {
+  margin-top: 12px;
+}
+
+.addr__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border-control);
+  border-radius: 10px;
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.addr__toggle:hover {
+  border-color: var(--primary);
+}
+
+.addr__toggle:active {
+  background: var(--bg);
+  transform: translateY(1px);
+}
+
+.addr__summary {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.addr__place {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* With both ends stored the destination keeps the available width at 390px and
+   the start truncates first. An "Add …" placeholder never shrinks: in a
+   half-known route the placeholder is the only thing saying what is missing. */
+.addr__place--start {
+  flex-shrink: 999;
+  min-width: 4em;
+}
+
+.addr__place--missing {
+  flex-shrink: 0;
+}
+
+/* The destination keeps the lion's share, but never at the cost of the start
+   vanishing or clipping mid-word: both ends ellipsize inside their own boxes. */
+.addr__place--wins {
+  flex-shrink: 1;
+  min-width: 5em;
+}
+
+.addr__arrow {
+  flex: none;
+}
+
+.addr__action {
+  flex: none;
+  color: var(--primary);
+  font-size: 0.8125rem;
+  font-weight: 650;
 }
 
 .state {
@@ -360,7 +522,7 @@ p {
 .panel__intro {
   margin-bottom: 4px;
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 0.875rem;
 }
 
 .hint {
@@ -410,6 +572,15 @@ p {
   color: var(--primary);
 }
 
+.tab-button:active {
+  background: var(--bg);
+  transform: translateY(1px);
+}
+
+.tab-button[aria-current='page']:active {
+  background: var(--primary-soft);
+}
+
 @media (min-width: 760px) {
   .app-header {
     padding-top: 32px;
@@ -434,5 +605,13 @@ p {
   *::before,
   *::after {
     transition-duration: 0.01ms !important;
+  }
+
+  .btn:active,
+  .chip:active,
+  .segmented button:active,
+  .tab-button:active,
+  .addr__toggle:active {
+    transform: none;
   }
 }
