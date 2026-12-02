@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   SessionExpiredError,
   describeFailure,
@@ -116,15 +116,12 @@ export default function ReviewQueue() {
   const [reloadKey, setReloadKey] = useState(0);
   const [saving, setSaving] = useState<{ id: string; action: SavingAction } | null>(null);
   const [announcement, setAnnouncement] = useState('');
-  const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
+  const focusTargetRef = useRef<FocusTarget | null>(null);
   /** Explicit address disclosure choices; unset falls back to the draft. */
   const [addressOpen, setAddressOpen] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
-    setSessionExpired(false);
 
     listTrips({ ...paramsForFilter(filter), limit: PAGE_LIMIT })
       .then((response) => {
@@ -157,23 +154,40 @@ export default function ReviewQueue() {
   }, [filter, reloadKey]);
 
   useEffect(() => {
-    if (focusTarget === null) {
+    const target = focusTargetRef.current;
+    if (target === null) {
       return;
     }
+    focusTargetRef.current = null;
 
-    if (focusTarget !== 'heading') {
-      const group = document.getElementById(`${domId(focusTarget.id)}-category`);
+    if (target !== 'heading') {
+      const group = document.getElementById(`${domId(target.id)}-category`);
       const firstChip = group?.querySelector('button');
       if (firstChip instanceof HTMLElement) {
         firstChip.focus();
-        setFocusTarget(null);
         return;
       }
     }
 
     document.getElementById(HEADING_ID)?.focus();
-    setFocusTarget(null);
-  }, [focusTarget]);
+  });
+
+  function selectFilter(nextFilter: Filter) {
+    if (nextFilter === filter) {
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    setSessionExpired(false);
+    setFilter(nextFilter);
+  }
+
+  function triggerReload() {
+    setLoading(true);
+    setError(null);
+    setSessionExpired(false);
+    setReloadKey((key) => key + 1);
+  }
 
   function updateDraft(trip: Trip, patch: Partial<TripDraft>) {
     setDrafts((current) => ({
@@ -260,14 +274,14 @@ export default function ReviewQueue() {
         setAnnouncement(`Drive updated: ${label}.`);
         // The save control disappears once the draft is clean again, so focus
         // stays in the card rather than falling back to the document.
-        setFocusTarget({ id: trip.id });
+        focusTargetRef.current = { id: trip.id };
       } else {
         setAnnouncement(
           filter === 'unreviewed' && nextCursor === null
             ? `Drive reviewed: ${label}. ${describeDrives(trips.length - 1)} left.`
             : `Drive reviewed: ${label}.`,
         );
-        setFocusTarget(nextTrip === null ? 'heading' : { id: nextTrip.id });
+        focusTargetRef.current = nextTrip === null ? 'heading' : { id: nextTrip.id };
       }
     } catch (err) {
       if (err instanceof SessionExpiredError) {
@@ -298,7 +312,7 @@ export default function ReviewQueue() {
       );
       setDrafts((current) => ({ ...current, [trip.id]: draftFromTrip(unreviewed) }));
       setAnnouncement(`Drive marked unreviewed: ${formatDateTime(trip.started_at)}.`);
-      setFocusTarget({ id: trip.id });
+      focusTargetRef.current = { id: trip.id };
     } catch (err) {
       if (err instanceof SessionExpiredError) {
         setSessionExpired(true);
@@ -320,11 +334,11 @@ export default function ReviewQueue() {
           <button
             type="button"
             aria-pressed={filter === 'unreviewed'}
-            onClick={() => setFilter('unreviewed')}
+            onClick={() => selectFilter('unreviewed')}
           >
             Unreviewed
           </button>
-          <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>
+          <button type="button" aria-pressed={filter === 'all'} onClick={() => selectFilter('all')}>
             All
           </button>
         </div>
@@ -362,7 +376,7 @@ export default function ReviewQueue() {
           <button
             type="button"
             className="btn btn--primary"
-            onClick={() => setReloadKey((key) => key + 1)}
+            onClick={triggerReload}
           >
             Try again
           </button>
@@ -381,7 +395,7 @@ export default function ReviewQueue() {
               <button
                 type="button"
                 className="btn btn--primary"
-                onClick={() => setReloadKey((key) => key + 1)}
+                onClick={triggerReload}
               >
                 Reload trips
               </button>
