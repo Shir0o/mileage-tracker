@@ -1,5 +1,5 @@
-import { env, fetchMock, SELF } from 'cloudflare:test';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { env, SELF } from 'cloudflare:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { requireAccessAuth, resetAccessJwksCache } from '../src/auth';
 import type { Env } from '../src/types';
@@ -19,10 +19,38 @@ const JWKS_ORIGIN = `https://${TEST_TEAM_DOMAIN}`;
 let signingKey: TestAccessKey;
 let jwksMockRegistered = false;
 
+interface JwksReply {
+  status: number;
+  body: string;
+  remaining: number;
+}
+
+const jwksReplies: JwksReply[] = [];
+const realFetch = globalThis.fetch;
+
 beforeAll(async () => {
-  fetchMock.activate();
-  fetchMock.disableNetConnect();
+  globalThis.fetch = async (input, init) => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    if (
+      request.method === 'GET' &&
+      request.url === `${JWKS_ORIGIN}/cdn-cgi/access/certs`
+    ) {
+      const reply = jwksReplies.find((entry) => entry.remaining > 0);
+      if (reply) {
+        reply.remaining -= 1;
+        return new Response(reply.body, {
+          status: reply.status,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+    }
+    throw new Error(`Unexpected outbound request: ${request.method} ${request.url}`);
+  };
   signingKey = await createAccessKey();
+});
+
+afterAll(() => {
+  globalThis.fetch = realFetch;
 });
 
 beforeEach(async () => {
@@ -32,17 +60,19 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  fetchMock.assertNoPendingInterceptors();
+  const pending = jwksReplies.reduce((total, entry) => total + entry.remaining, 0);
+  jwksReplies.length = 0;
+  if (pending > 0) {
+    throw new Error(`${pending} mocked JWKS response(s) were not requested`);
+  }
 });
 
+function replyJwks(status: number, body: string, times = 1): void {
+  jwksReplies.push({ status, body, remaining: times });
+}
+
 function mockJwks(jwk: JsonWebKey, times = 1): void {
-  fetchMock
-    .get(JWKS_ORIGIN)
-    .intercept({ path: '/cdn-cgi/access/certs' })
-    .reply(200, JSON.stringify({ keys: [jwk] }), {
-      headers: { 'content-type': 'application/json' },
-    })
-    .times(times);
+  replyJwks(200, JSON.stringify({ keys: [jwk] }), times);
 }
 
 async function accessHeaders(): Promise<Record<string, string>> {
@@ -138,11 +168,7 @@ describe('Cloudflare Access JWT verification', () => {
   });
 
   it('reports a 503 when Cloudflare Access signing keys cannot be fetched', async () => {
-    fetchMock
-      .get(JWKS_ORIGIN)
-      .intercept({ path: '/cdn-cgi/access/certs' })
-      .reply(500, 'upstream down')
-      .times(1);
+    replyJwks(500, 'upstream down');
     jwksMockRegistered = true;
 
     const token = await signAccessJwt(signingKey);
