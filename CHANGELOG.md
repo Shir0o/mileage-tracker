@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/Shir0o/mileage-tracker/compare/v0.3.0...v0.3.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **ui:** wrap collapsed address summary on narrow viewports ([#18](https://github.com/Shir0o/mileage-tracker/issues/18)) ([7588bb9](https://github.com/Shir0o/mileage-tracker/commit/7588bb9620b3ec88b0b919a4bd4c7523f85df707))
+
 ## [0.3.0](https://github.com/Shir0o/mileage-tracker/compare/v0.2.1...v0.3.0) (2026-12-02)
 
 
