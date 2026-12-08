@@ -381,8 +381,8 @@ p {
   margin: 0;
 }
 
-/* The addresses are usually already right, so they rest as one summary line and
-   open into the real fields on request. */
+/* The addresses are usually already right, so they rest as a compact route
+   summary and open into the real fields on request. */
 .addr {
   margin-top: 12px;
 }
@@ -412,42 +412,26 @@ p {
   transform: translateY(1px);
 }
 
+/* A long route wraps instead of truncating: the destination drops to its own
+   line rather than starving the start down to a few characters. Short routes
+   still sit on one line, and the summary is left-aligned so wrapped lines meet
+   the start of the button, not its centre. */
 .addr__summary {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px;
+  gap: 0 6px;
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
   color: var(--muted);
   font-size: 0.875rem;
+  line-height: 1.45;
+  text-align: left;
 }
 
 .addr__place {
-  flex: 0 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* With both ends stored the destination keeps the available width at 390px and
-   the start truncates first. An "Add …" placeholder never shrinks: in a
-   half-known route the placeholder is the only thing saying what is missing. */
-.addr__place--start {
-  flex-shrink: 999;
-  min-width: 4em;
-}
-
-.addr__place--missing {
-  flex-shrink: 0;
-}
-
-/* The destination keeps the lion's share, but never at the cost of the start
-   vanishing or clipping mid-word: both ends ellipsize inside their own boxes. */
-.addr__place--wins {
-  flex-shrink: 1;
-  min-width: 5em;
+  overflow-wrap: anywhere;
 }
 
 .addr__arrow {
