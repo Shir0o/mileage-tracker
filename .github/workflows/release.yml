@@ -147,7 +147,7 @@ jobs:
 
       - name: Attach AAB and APK to GitHub Release
         if: steps.check-existing.outputs.skip_attach != 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
           generate_release_notes: false
