@@ -501,21 +501,13 @@ export default function ReviewQueue() {
                       <span className="addr__summary" aria-hidden="true">
                         {hasStart || hasEnd ? (
                           <>
-                            <span
-                              className={`addr__place addr__place--start${
-                                hasStart ? '' : ' addr__place--missing'
-                              }`}
-                            >
+                            <span className="addr__place addr__place--start">
                               {hasStart ? startAddress : 'Add start'}
                             </span>
                             <span className="addr__arrow" aria-hidden="true">
                               →
                             </span>
-                            <span
-                              className={`addr__place addr__place--end${
-                                hasEnd ? '' : ' addr__place--missing'
-                              }${hasStart && hasEnd ? ' addr__place--wins' : ''}`}
-                            >
+                            <span className="addr__place addr__place--end">
                               {hasEnd ? endAddress : 'Add destination'}
                             </span>
                           </>
