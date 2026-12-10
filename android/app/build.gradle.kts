@@ -24,7 +24,11 @@ android {
     }
 
     namespace = "com.shir0o.mileagetracker"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "com.shir0o.mileagetracker"
@@ -83,7 +87,7 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2025.12.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
 
     implementation("androidx.core:core-ktx:1.17.0")
