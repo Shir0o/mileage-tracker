@@ -24,7 +24,7 @@ android {
     }
 
     namespace = "com.shir0o.mileagetracker"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.shir0o.mileagetracker"
