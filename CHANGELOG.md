@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/Shir0o/mileage-tracker/compare/v0.3.1...v0.3.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **ui:** keep settings export panel mounted on csv error ([#28](https://github.com/Shir0o/mileage-tracker/issues/28)) ([f0c75ba](https://github.com/Shir0o/mileage-tracker/commit/f0c75baad2fa1a4dd3f48557bfdff1108b9faa36))
+
 ## [0.3.1](https://github.com/Shir0o/mileage-tracker/compare/v0.3.0...v0.3.1) (2026-12-08)
 
 

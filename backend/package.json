@@ -1,6 +1,6 @@
 {
   "name": "mileage-tracker-backend",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "type": "module",
   "description": "Cloudflare Workers + D1 backend for the zero-cost Android tax mileage tracker",
