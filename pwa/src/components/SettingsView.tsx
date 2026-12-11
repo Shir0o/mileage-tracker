@@ -78,7 +78,7 @@ export default function SettingsView() {
             Reload
           </button>
         </div>
-      ) : error === null ? (
+      ) : (
         <div className="panel">
           <h3>Tax export</h3>
           <p className="panel__intro">
@@ -87,7 +87,14 @@ export default function SettingsView() {
 
           <label className="field">
             <span className="field__label">Tax year</span>
-            <select value={year} onChange={(event) => setYear(Number(event.target.value))}>
+            <select
+              value={year}
+              onChange={(event) => {
+                setYear(Number(event.target.value));
+                setError(null);
+                setMessage('');
+              }}
+            >
               {TAX_YEARS.map((taxYear) => (
                 <option key={taxYear} value={taxYear}>
                   {taxYear}
@@ -105,21 +112,20 @@ export default function SettingsView() {
             {downloading ? 'Preparing…' : `Download ${year} CSV`}
           </button>
 
-          <p className="panel__intro" role="status">
+          <p className="panel__status" role="status">
             {message}
           </p>
+
+          {error !== null && (
+            <p className="panel__alert panel__alert--error" role="alert">
+              {error}
+            </p>
+          )}
 
           <p className="hint">
             Each row includes the trip date, vehicle, start and end addresses, miles, category,
             purpose note, distance source, and review timestamp for your tax records.
           </p>
-        </div>
-      ) : (
-        <div className="state state--error" role="alert">
-          <p>{error}</p>
-          <button type="button" className="btn btn--primary" onClick={() => void handleDownload()}>
-            Try again
-          </button>
         </div>
       )}
     </section>

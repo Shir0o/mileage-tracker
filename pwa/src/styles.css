@@ -515,6 +515,31 @@ p {
   font-size: 0.875rem;
 }
 
+.panel__status {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.panel__status:empty {
+  display: none;
+}
+
+.panel__alert {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.panel__alert--error {
+  border-color: #f2c3bf;
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
 .hint {
   margin: 14px 0 0;
   padding-top: 12px;
