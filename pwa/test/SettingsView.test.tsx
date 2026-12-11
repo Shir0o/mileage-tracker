@@ -84,6 +84,45 @@ describe('SettingsView', () => {
     expect(screen.queryByText(/request failed/i)).not.toBeInTheDocument();
   });
 
+  it('keeps the tax year picker usable after a failure and clears the error on year change', async () => {
+    const user = userEvent.setup();
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+
+    vi.mocked(fetchExportCsv).mockRejectedValueOnce(new Error('Request failed (500)'));
+    vi.mocked(fetchExportCsv).mockResolvedValueOnce({
+      blob: new Blob(['trip_id\r\ntrip-1\r\n'], { type: 'text/csv' }),
+      tripCount: 3,
+    });
+
+    render(<SettingsView />);
+
+    await user.click(screen.getByRole('button', { name: `Download ${CURRENT_YEAR} CSV` }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't download the CSV. Try again.",
+    );
+
+    const yearPicker = screen.getByRole('combobox', { name: /tax year/i });
+    expect(yearPicker).toBeEnabled();
+    expect(
+      screen.getByRole('button', { name: `Download ${CURRENT_YEAR} CSV` }),
+    ).toBeEnabled();
+
+    await user.selectOptions(yearPicker, String(CURRENT_YEAR - 1));
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: `Download ${CURRENT_YEAR - 1} CSV` }),
+    );
+
+    expect(fetchExportCsv).toHaveBeenLastCalledWith(CURRENT_YEAR - 1);
+    expect(await screen.findByText(/3 reviewed trips/i)).toBeInTheDocument();
+    expect(clickSpy).toHaveBeenCalled();
+  });
+
   it('shows the session-expired prompt instead of saving a login page', async () => {
     const user = userEvent.setup();
     const clickSpy = vi
