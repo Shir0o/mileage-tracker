@@ -14,7 +14,7 @@ type Filter = 'unreviewed' | 'all';
 
 type SavingAction = 'confirm' | 'unreview';
 
-type FocusTarget = { id: string } | 'heading';
+type FocusTarget = { id: string } | { undo: string } | 'heading';
 
 interface TripDraft {
   category: TripCategory;
@@ -37,9 +37,31 @@ const CATEGORY_OPTIONS = [
   { value: 'personal', label: 'Personal' },
 ] as const satisfies ReadonlyArray<{ value: TripCategory; label: string }>;
 
+const CATEGORY_LABELS: Record<TripCategory, string> = {
+  business: 'Business',
+  commuting: 'Commuting',
+  personal: 'Personal',
+  unassigned: 'No category',
+};
+
 const dateTimeFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
   timeStyle: 'short',
+});
+
+const timeFormatter = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
+
+const dayFormatter = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+});
+
+const dayWithYearFormatter = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
 });
 
 function formatDateTime(value: string): string {
@@ -47,8 +69,65 @@ function formatDateTime(value: string): string {
   return Number.isNaN(date.getTime()) ? value : dateTimeFormatter.format(date);
 }
 
+function formatTime(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : timeFormatter.format(date);
+}
+
 function formatMiles(value: number): string {
   return value.toFixed(1);
+}
+
+function localDayKey(date: Date): string {
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+
+/** "Today", "Yesterday", or a short weekday date; the year appears only when it differs. */
+function formatDay(value: string, now: Date = new Date()): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  if (localDayKey(date) === localDayKey(now)) {
+    return 'Today';
+  }
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (localDayKey(date) === localDayKey(yesterday)) {
+    return 'Yesterday';
+  }
+  return date.getFullYear() === now.getFullYear()
+    ? dayFormatter.format(date)
+    : dayWithYearFormatter.format(date);
+}
+
+interface DayGroup {
+  key: string;
+  label: string;
+  trips: Trip[];
+  miles: number;
+}
+
+/** Trips arrive newest first; consecutive drives on the same local day share a heading. */
+function groupByDay(trips: Trip[]): DayGroup[] {
+  const groups: DayGroup[] = [];
+  for (const trip of trips) {
+    const date = new Date(trip.started_at);
+    const key = Number.isNaN(date.getTime()) ? trip.started_at : localDayKey(date);
+    const last = groups[groups.length - 1];
+    if (last !== undefined && last.key === key) {
+      last.trips.push(trip);
+      last.miles += trip.distance_miles;
+    } else {
+      groups.push({
+        key,
+        label: formatDay(trip.started_at),
+        trips: [trip],
+        miles: trip.distance_miles,
+      });
+    }
+  }
+  return groups;
 }
 
 function draftFromTrip(trip: Trip): TripDraft {
@@ -104,6 +183,15 @@ function describeDrives(count: number): string {
   return count === 1 ? '1 drive' : `${count} drives`;
 }
 
+function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
+  if (!(key in record)) {
+    return record;
+  }
+  const next = { ...record };
+  delete next[key];
+  return next;
+}
+
 export default function ReviewQueue() {
   const [filter, setFilter] = useState<Filter>('unreviewed');
   const [trips, setTrips] = useState<Trip[]>([]);
@@ -112,6 +200,9 @@ export default function ReviewQueue() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  /** Failures are shown in the card that failed, never above the list. */
+  const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
   const [sessionExpired, setSessionExpired] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [saving, setSaving] = useState<{ id: string; action: SavingAction } | null>(null);
@@ -119,6 +210,12 @@ export default function ReviewQueue() {
   const focusTargetRef = useRef<FocusTarget | null>(null);
   /** Explicit address disclosure choices; unset falls back to the draft. */
   const [addressOpen, setAddressOpen] = useState<Record<string, boolean>>({});
+  /**
+   * Drives confirmed in this visit to the Unreviewed queue. They leave the
+   * queue but rest in place as a one-line receipt with Undo, so a mis-tap is
+   * one tap to reverse and the list never jumps under the thumb.
+   */
+  const [settled, setSettled] = useState<Record<string, Trip>>({});
 
   useEffect(() => {
     let cancelled = false;
@@ -130,6 +227,8 @@ export default function ReviewQueue() {
         }
         setTrips(response.trips);
         setNextCursor(response.next_cursor);
+        setSettled({});
+        setCardErrors({});
         setDrafts((current) => seedDrafts(current, response.trips));
       })
       .catch((err: unknown) => {
@@ -161,10 +260,12 @@ export default function ReviewQueue() {
     focusTargetRef.current = null;
 
     if (target !== 'heading') {
-      const group = document.getElementById(`${domId(target.id)}-category`);
-      const firstChip = group?.querySelector('button');
-      if (firstChip instanceof HTMLElement) {
-        firstChip.focus();
+      const element =
+        'undo' in target
+          ? document.getElementById(`${domId(target.undo)}-undo`)
+          : document.getElementById(`${domId(target.id)}-category`)?.querySelector('button');
+      if (element instanceof HTMLElement) {
+        element.focus();
         return;
       }
     }
@@ -172,12 +273,15 @@ export default function ReviewQueue() {
     document.getElementById(HEADING_ID)?.focus();
   });
 
+  const pending = trips.filter((trip) => settled[trip.id] === undefined);
+
   function selectFilter(nextFilter: Filter) {
     if (nextFilter === filter) {
       return;
     }
     setLoading(true);
     setError(null);
+    setLoadMoreError(null);
     setSessionExpired(false);
     setFilter(nextFilter);
   }
@@ -185,6 +289,7 @@ export default function ReviewQueue() {
   function triggerReload() {
     setLoading(true);
     setError(null);
+    setLoadMoreError(null);
     setSessionExpired(false);
     setReloadKey((key) => key + 1);
   }
@@ -202,7 +307,7 @@ export default function ReviewQueue() {
     }
 
     setLoadingMore(true);
-    setError(null);
+    setLoadMoreError(null);
 
     try {
       const response = await listTrips({
@@ -220,7 +325,7 @@ export default function ReviewQueue() {
       if (err instanceof SessionExpiredError) {
         setSessionExpired(true);
       } else {
-        setError(describeFailure('loadMore'));
+        setLoadMoreError(describeFailure('loadMore'));
       }
     } finally {
       setLoadingMore(false);
@@ -245,29 +350,18 @@ export default function ReviewQueue() {
       ...(isCorrection ? {} : { review_status: 'reviewed' as const }),
     };
 
-    const index = trips.findIndex((item) => item.id === trip.id);
-    const nextTrip = index >= 0 ? (trips[index + 1] ?? null) : null;
+    const index = pending.findIndex((item) => item.id === trip.id);
+    const nextTrip = index >= 0 ? (pending[index + 1] ?? null) : null;
 
     setSaving({ id: trip.id, action: 'confirm' });
-    setError(null);
+    setCardErrors((current) => withoutKey(current, trip.id));
 
     try {
       const updated = await updateTrip(trip.id, payload);
       const reviewed: Trip = { ...trip, ...payload, ...updated };
 
-      if (filter === 'unreviewed') {
-        setTrips((current) => current.filter((item) => item.id !== trip.id));
-        setDrafts((current) => {
-          const next = { ...current };
-          delete next[trip.id];
-          return next;
-        });
-      } else {
-        setTrips((current) =>
-          current.map((item) => (item.id === trip.id ? reviewed : item)),
-        );
-        setDrafts((current) => ({ ...current, [trip.id]: draftFromTrip(reviewed) }));
-      }
+      setTrips((current) => current.map((item) => (item.id === trip.id ? reviewed : item)));
+      setDrafts((current) => ({ ...current, [trip.id]: draftFromTrip(reviewed) }));
 
       const label = formatDateTime(trip.started_at);
       if (isCorrection) {
@@ -276,18 +370,25 @@ export default function ReviewQueue() {
         // stays in the card rather than falling back to the document.
         focusTargetRef.current = { id: trip.id };
       } else {
+        if (filter === 'unreviewed') {
+          setSettled((current) => ({ ...current, [trip.id]: reviewed }));
+        }
         setAnnouncement(
           filter === 'unreviewed' && nextCursor === null
-            ? `Drive reviewed: ${label}. ${describeDrives(trips.length - 1)} left.`
+            ? `Drive reviewed: ${label}. ${describeDrives(pending.length - 1)} left.`
             : `Drive reviewed: ${label}.`,
         );
-        focusTargetRef.current = nextTrip === null ? 'heading' : { id: nextTrip.id };
+        if (filter === 'unreviewed') {
+          focusTargetRef.current = nextTrip === null ? 'heading' : { id: nextTrip.id };
+        } else {
+          focusTargetRef.current = { id: trip.id };
+        }
       }
     } catch (err) {
       if (err instanceof SessionExpiredError) {
         setSessionExpired(true);
       } else {
-        setError(describeFailure('save'));
+        setCardErrors((current) => ({ ...current, [trip.id]: describeFailure('save') }));
       }
     } finally {
       setSaving(null);
@@ -295,8 +396,9 @@ export default function ReviewQueue() {
   }
 
   async function handleMarkUnreviewed(trip: Trip) {
+    const fromReceipt = settled[trip.id] !== undefined;
     setSaving({ id: trip.id, action: 'unreview' });
-    setError(null);
+    setCardErrors((current) => withoutKey(current, trip.id));
 
     try {
       const updated = await updateTrip(trip.id, { review_status: 'unreviewed' });
@@ -310,26 +412,309 @@ export default function ReviewQueue() {
       setTrips((current) =>
         current.map((item) => (item.id === trip.id ? unreviewed : item)),
       );
+      setSettled((current) => withoutKey(current, trip.id));
       setDrafts((current) => ({ ...current, [trip.id]: draftFromTrip(unreviewed) }));
-      setAnnouncement(`Drive marked unreviewed: ${formatDateTime(trip.started_at)}.`);
+      setAnnouncement(
+        fromReceipt
+          ? `Undone. Drive back in the queue: ${formatDateTime(trip.started_at)}.`
+          : `Drive marked unreviewed: ${formatDateTime(trip.started_at)}.`,
+      );
       focusTargetRef.current = { id: trip.id };
     } catch (err) {
       if (err instanceof SessionExpiredError) {
         setSessionExpired(true);
       } else {
-        setError(describeFailure('save'));
+        setCardErrors((current) => ({ ...current, [trip.id]: describeFailure('unreview') }));
+        if (fromReceipt) {
+          focusTargetRef.current = { undo: trip.id };
+        }
       }
     } finally {
       setSaving(null);
     }
   }
 
+  const pendingMiles = pending.reduce((sum, trip) => sum + trip.distance_miles, 0);
+  const countLabel = `${pending.length}${nextCursor !== null ? '+' : ''}`;
+  const summary =
+    pending.length === 0
+      ? null
+      : filter === 'unreviewed'
+        ? `${countLabel} to review · ${formatMiles(pendingMiles)} mi`
+        : `${countLabel} ${pending.length === 1 && nextCursor === null ? 'drive' : 'drives'} · ${formatMiles(pendingMiles)} mi`;
+  const queueClear = pending.length === 0 && nextCursor === null;
+
+  function renderCard(trip: Trip) {
+    const draft = drafts[trip.id] ?? draftFromTrip(trip);
+    const isSaving = saving?.id === trip.id;
+    const isConfirming = isSaving && saving?.action === 'confirm';
+    const isUnreviewing = isSaving && saving?.action === 'unreview';
+    const needsCategory = draft.category === 'unassigned';
+    const tripDomId = domId(trip.id);
+    const timeId = `${tripDomId}-time`;
+    const metaId = `${tripDomId}-meta`;
+    const hintId = `${tripDomId}-category-hint`;
+    const errorId = `${tripDomId}-error`;
+    const addressesId = `${tripDomId}-addresses`;
+    const label = formatDateTime(trip.started_at);
+    const isReviewed = trip.review_status === 'reviewed';
+    const cardError = cardErrors[trip.id];
+    // Addresses are summarised per field, so a half-known route never
+    // claims to have none.
+    const startAddress = draft.start_address.trim();
+    const endAddress = draft.end_address.trim();
+    const hasStart = startAddress !== '';
+    const hasEnd = endAddress !== '';
+    const hasBothAddresses = hasStart && hasEnd;
+    const addressSummary = hasStart
+      ? `${startAddress} to ${hasEnd ? endAddress : 'Add destination'}`
+      : hasEnd
+        ? `Add start to ${endAddress}`
+        : 'Add addresses';
+    // Captures that already know the route rest collapsed; a drive with
+    // a missing address opens straight into the fields it needs.
+    const addressOpenNow = addressOpen[trip.id] ?? !hasBothAddresses;
+    const canSaveChanges = isReviewed && draftDiffersFromTrip(trip, draft);
+    const describedBy =
+      [needsCategory ? hintId : null, cardError !== undefined ? errorId : null]
+        .filter(Boolean)
+        .join(' ') || undefined;
+
+    return (
+      <article className="trip-card" key={trip.id} aria-labelledby={`${timeId} ${metaId}`}>
+        <header className="trip-card__head">
+          <p className="trip-card__meta" id={metaId}>
+            <span className="trip-card__miles">{formatMiles(trip.distance_miles)}</span>
+            <span className="trip-card__unit"> mi</span>
+            <span className="trip-card__vehicle">{` · ${trip.vehicle_name}`}</span>
+          </p>
+          <time className="trip-card__time" id={timeId} dateTime={trip.started_at}>
+            <span className="visually-hidden">{label}</span>
+            <span aria-hidden="true">{formatTime(trip.started_at)}</span>
+          </time>
+          {/* In the Unreviewed queue every card is unreviewed, so the stamp
+              only earns its place where the two states mix. */}
+          {filter === 'all' ? (
+            <span className={`badge badge--${trip.review_status}`}>
+              {isReviewed ? 'Reviewed' : 'Unreviewed'}
+            </span>
+          ) : null}
+        </header>
+
+        <div className="addr">
+          <button
+            type="button"
+            className="addr__toggle"
+            aria-expanded={addressOpenNow}
+            aria-controls={addressesId}
+            aria-label={`${addressSummary}, ${addressOpenNow ? 'hide' : 'edit'} addresses`}
+            onClick={() =>
+              setAddressOpen((current) => ({
+                ...current,
+                [trip.id]: !addressOpenNow,
+              }))
+            }
+          >
+            <span className="addr__summary" aria-hidden="true">
+              {hasStart || hasEnd ? (
+                <>
+                  <span
+                    className={`addr__place addr__place--start${hasStart ? '' : ' addr__place--missing'}`}
+                  >
+                    {hasStart ? startAddress : 'Add start'}
+                  </span>
+                  <span className="addr__arrow" aria-hidden="true">
+                    →
+                  </span>
+                  <span
+                    className={`addr__place addr__place--end${hasEnd ? '' : ' addr__place--missing'}`}
+                  >
+                    {hasEnd ? endAddress : 'Add destination'}
+                  </span>
+                </>
+              ) : (
+                <span className="addr__place addr__place--missing">Add addresses</span>
+              )}
+            </span>
+            <span className="addr__action" aria-hidden="true">
+              {addressOpenNow ? 'Hide' : 'Edit'}
+            </span>
+          </button>
+
+          <div className="addr__panel" id={addressesId} hidden={!addressOpenNow}>
+            <label className="field">
+              <span className="field__label">Start address</span>
+              <input
+                type="text"
+                autoComplete="street-address"
+                enterKeyHint="next"
+                value={draft.start_address}
+                onChange={(event) => updateDraft(trip, { start_address: event.target.value })}
+                placeholder="Add start address"
+              />
+            </label>
+
+            <label className="field">
+              <span className="field__label">End address</span>
+              <input
+                type="text"
+                autoComplete="street-address"
+                enterKeyHint="next"
+                value={draft.end_address}
+                onChange={(event) => updateDraft(trip, { end_address: event.target.value })}
+                placeholder="Add destination"
+              />
+            </label>
+          </div>
+        </div>
+
+        <div
+          className="chips"
+          role="group"
+          aria-label="Category"
+          aria-describedby={CATEGORY_DEFS_ID}
+          id={`${tripDomId}-category`}
+        >
+          {CATEGORY_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              className="chip"
+              aria-pressed={draft.category === option.value}
+              onClick={() => updateDraft(trip, { category: option.value })}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+
+        {needsCategory ? (
+          <p className="chip-hint" id={hintId}>
+            {isReviewed
+              ? 'No category yet. Choose one, then save changes.'
+              : 'No category yet. Choose one to confirm this drive.'}
+          </p>
+        ) : null}
+
+        <label className="field">
+          <span className="field__label">Purpose note</span>
+          <input
+            type="text"
+            enterKeyHint="done"
+            value={draft.purpose_note}
+            onChange={(event) => updateDraft(trip, { purpose_note: event.target.value })}
+            placeholder={
+              draft.category === 'business' ? 'Who or what was it for?' : 'e.g. Client site visit'
+            }
+          />
+        </label>
+
+        {cardError !== undefined ? (
+          <p className="card-alert" id={errorId} role="alert">
+            {cardError}
+          </p>
+        ) : null}
+
+        {isReviewed ? (
+          <div className="trip-card__actions">
+            {/* A reviewed record has nothing left to confirm. Only a real edit
+                earns a commit, so the reversible action is the action at rest. */}
+            {canSaveChanges ? (
+              <button
+                type="button"
+                className="btn btn--primary btn--block"
+                disabled={isSaving}
+                aria-label={`Save changes, ${label}`}
+                aria-describedby={cardError !== undefined ? errorId : undefined}
+                onClick={() => void handleConfirm(trip)}
+              >
+                {isConfirming ? 'Saving…' : 'Save changes'}
+              </button>
+            ) : null}
+
+            <button
+              type="button"
+              className="btn btn--quiet btn--block"
+              disabled={isSaving}
+              aria-label={`Mark unreviewed, ${label}`}
+              onClick={() => void handleMarkUnreviewed(trip)}
+            >
+              {isUnreviewing ? 'Marking…' : 'Mark unreviewed'}
+            </button>
+          </div>
+        ) : (
+          <div className="trip-card__actions">
+            <button
+              type="button"
+              className="btn btn--primary btn--block"
+              disabled={isSaving}
+              aria-disabled={needsCategory ? 'true' : undefined}
+              aria-describedby={describedBy}
+              aria-label={`Confirm this drive, ${label}`}
+              onClick={() => {
+                if (!needsCategory) {
+                  void handleConfirm(trip);
+                }
+              }}
+            >
+              {isConfirming
+                ? 'Saving…'
+                : cardError !== undefined
+                  ? 'Try confirming again'
+                  : 'Confirm this drive'}
+            </button>
+          </div>
+        )}
+      </article>
+    );
+  }
+
+  function renderReceipt(trip: Trip) {
+    const tripDomId = domId(trip.id);
+    const isUndoing = saving?.id === trip.id;
+    const cardError = cardErrors[trip.id];
+    const label = formatDateTime(trip.started_at);
+
+    return (
+      <div className="receipt" key={trip.id}>
+        <p className="receipt__text">
+          <span className="receipt__stamp">Reviewed</span>
+          <span>
+            <span className="visually-hidden">{label}, </span>
+            <strong>{CATEGORY_LABELS[trip.category]}</strong>
+            {` · ${formatMiles(trip.distance_miles)} mi · ${formatTime(trip.started_at)}`}
+          </span>
+        </p>
+        <button
+          type="button"
+          className="receipt__undo"
+          id={`${tripDomId}-undo`}
+          disabled={isUndoing}
+          aria-label={`Undo review, ${label}`}
+          onClick={() => void handleMarkUnreviewed(trip)}
+        >
+          {isUndoing ? 'Undoing…' : 'Undo'}
+        </button>
+        {cardError !== undefined ? (
+          <p className="card-alert receipt__alert" role="alert">
+            {cardError}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <section className="review" aria-labelledby={HEADING_ID}>
       <div className="review__head">
-        <h2 id={HEADING_ID} tabIndex={-1}>
-          Trips
-        </h2>
+        <div className="review__title">
+          <h2 id={HEADING_ID} tabIndex={-1}>
+            Trips
+          </h2>
+          {!loading && summary !== null ? (
+            <p className="review__summary">{summary}</p>
+          ) : null}
+        </div>
         <div className="segmented" role="group" aria-label="Trip filter">
           <button
             type="button"
@@ -342,11 +727,14 @@ export default function ReviewQueue() {
             All
           </button>
         </div>
-        {trips.length > 0 ? (
-          <p className="chip-hint" id={CATEGORY_DEFS_ID}>
-            Business — a drive for a client, job site, or work errand. Commuting — your regular
-            trip to your usual workplace. Personal — any other drive.
-          </p>
+        {pending.length > 0 ? (
+          <details className="glossary">
+            <summary>What counts as business?</summary>
+            <p className="chip-hint" id={CATEGORY_DEFS_ID}>
+              Business — a drive for a client, job site, or work errand. Commuting — your regular
+              trip to your usual workplace. Personal — any other drive.
+            </p>
+          </details>
         ) : null}
       </div>
 
@@ -358,11 +746,7 @@ export default function ReviewQueue() {
         <div className="state state--session" role="alert">
           <h3>Session expired</h3>
           <p>Your Cloudflare Access session has ended. Reload the page to sign in again.</p>
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={() => window.location.reload()}
-          >
+          <button type="button" className="btn btn--primary" onClick={() => window.location.reload()}>
             Reload
           </button>
         </div>
@@ -373,245 +757,43 @@ export default function ReviewQueue() {
       ) : error && trips.length === 0 ? (
         <div className="state state--error" role="alert">
           <p>{error}</p>
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={triggerReload}
-          >
+          <button type="button" className="btn btn--primary" onClick={triggerReload}>
             Try again
           </button>
         </div>
-      ) : trips.length === 0 && nextCursor === null ? (
-        <p className="state state--empty">
-          {filter === 'unreviewed'
-            ? "You're all caught up. No unreviewed trips. Reviewed drives stay under All if you need to change one."
-            : 'No trips have been captured yet. Drives appear here once your phone syncs them.'}
-        </p>
       ) : (
         <>
-          {error ? (
-            <div className="state state--error" role="alert">
-              <p>{error}</p>
-              <button
-                type="button"
-                className="btn btn--primary"
-                onClick={triggerReload}
-              >
-                Reload trips
-              </button>
+          {trips.length > 0 ? (
+            <div className="trip-list">
+              {groupByDay(trips).map((group) => (
+                <section className="day" key={group.key} aria-label={group.label}>
+                  <h3 className="day__head">
+                    <span>{group.label}</span>
+                    <span className="day__miles">{formatMiles(group.miles)} mi</span>
+                  </h3>
+                  <div className="day__list">
+                    {group.trips.map((trip) =>
+                      settled[trip.id] !== undefined ? renderReceipt(trip) : renderCard(trip),
+                    )}
+                  </div>
+                </section>
+              ))}
             </div>
           ) : null}
 
-          <div className="trip-list">
-            {trips.map((trip) => {
-              const draft = drafts[trip.id] ?? draftFromTrip(trip);
-              const isSaving = saving?.id === trip.id;
-              const isConfirming = isSaving && saving?.action === 'confirm';
-              const isUnreviewing = isSaving && saving?.action === 'unreview';
-              const needsCategory = draft.category === 'unassigned';
-              const tripDomId = domId(trip.id);
-              const timeId = `${tripDomId}-time`;
-              const metaId = `${tripDomId}-meta`;
-              const hintId = `${tripDomId}-category-hint`;
-              const addressesId = `${tripDomId}-addresses`;
-              const label = formatDateTime(trip.started_at);
-              const isReviewed = trip.review_status === 'reviewed';
-              // Addresses are summarised per field, so a half-known route never
-              // claims to have none.
-              const startAddress = draft.start_address.trim();
-              const endAddress = draft.end_address.trim();
-              const hasStart = startAddress !== '';
-              const hasEnd = endAddress !== '';
-              const hasBothAddresses = hasStart && hasEnd;
-              const addressSummary = hasStart
-                ? `${startAddress} to ${hasEnd ? endAddress : 'Add destination'}`
-                : hasEnd
-                  ? `Add start to ${endAddress}`
-                  : 'Add addresses';
-              // Captures that already know the route rest collapsed; a drive with
-              // a missing address opens straight into the fields it needs.
-              const addressOpenNow = addressOpen[trip.id] ?? !hasBothAddresses;
-              const canSaveChanges = isReviewed && draftDiffersFromTrip(trip, draft);
+          {queueClear ? (
+            <p className="state state--empty">
+              {filter === 'unreviewed'
+                ? "You're all caught up. No unreviewed trips. Reviewed drives stay under All if you need to change one."
+                : 'No trips have been captured yet. Drives appear here once your phone syncs them.'}
+            </p>
+          ) : null}
 
-              return (
-                <article
-                  className="trip-card"
-                  key={trip.id}
-                  aria-labelledby={`${timeId} ${metaId}`}
-                >
-                  <header className="trip-card__head">
-                    <div>
-                      <time className="trip-card__time" id={timeId} dateTime={trip.started_at}>
-                        {label}
-                      </time>
-                      <p className="trip-card__meta" id={metaId}>
-                        <span className="trip-card__miles">
-                          {formatMiles(trip.distance_miles)}
-                        </span>
-                        {` mi · ${trip.vehicle_name}`}
-                      </p>
-                    </div>
-                    <span className={`badge badge--${trip.review_status}`}>
-                      {trip.review_status === 'reviewed' ? 'Reviewed' : 'Unreviewed'}
-                    </span>
-                  </header>
-
-                  <div
-                    className="chips"
-                    role="group"
-                    aria-label="Category"
-                    aria-describedby={CATEGORY_DEFS_ID}
-                    id={`${tripDomId}-category`}
-                  >
-                    {CATEGORY_OPTIONS.map((option) => (
-                      <button
-                        key={option.value}
-                        type="button"
-                        className="chip"
-                        aria-pressed={draft.category === option.value}
-                        onClick={() => updateDraft(trip, { category: option.value })}
-                      >
-                        {option.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {needsCategory ? (
-                    <p className="chip-hint" id={hintId}>
-                      {isReviewed
-                        ? 'No category yet. Choose one, then save changes.'
-                        : 'No category yet. Choose one to confirm this drive.'}
-                    </p>
-                  ) : null}
-
-                  <div className="addr">
-                    <button
-                      type="button"
-                      className="addr__toggle"
-                      aria-expanded={addressOpenNow}
-                      aria-controls={addressesId}
-                      aria-label={`${addressSummary}, ${addressOpenNow ? 'hide' : 'edit'} addresses`}
-                      onClick={() =>
-                        setAddressOpen((current) => ({
-                          ...current,
-                          [trip.id]: !addressOpenNow,
-                        }))
-                      }
-                    >
-                      <span className="addr__summary" aria-hidden="true">
-                        {hasStart || hasEnd ? (
-                          <>
-                            <span className="addr__place addr__place--start">
-                              {hasStart ? startAddress : 'Add start'}
-                            </span>
-                            <span className="addr__arrow" aria-hidden="true">
-                              →
-                            </span>
-                            <span className="addr__place addr__place--end">
-                              {hasEnd ? endAddress : 'Add destination'}
-                            </span>
-                          </>
-                        ) : (
-                          <span className="addr__place">Add addresses</span>
-                        )}
-                      </span>
-                      <span className="addr__action" aria-hidden="true">
-                        {addressOpenNow ? 'Hide' : 'Edit'}
-                      </span>
-                    </button>
-
-                    <div className="addr__panel" id={addressesId} hidden={!addressOpenNow}>
-                      <label className="field">
-                        <span className="field__label">Start address</span>
-                        <input
-                          type="text"
-                          autoComplete="street-address"
-                          enterKeyHint="next"
-                          value={draft.start_address}
-                          onChange={(event) =>
-                            updateDraft(trip, { start_address: event.target.value })
-                          }
-                          placeholder="Add start address"
-                        />
-                      </label>
-
-                      <label className="field">
-                        <span className="field__label">End address</span>
-                        <input
-                          type="text"
-                          autoComplete="street-address"
-                          enterKeyHint="next"
-                          value={draft.end_address}
-                          onChange={(event) =>
-                            updateDraft(trip, { end_address: event.target.value })
-                          }
-                          placeholder="Add destination"
-                        />
-                      </label>
-                    </div>
-                  </div>
-
-                  <label className="field">
-                    <span className="field__label">Purpose note</span>
-                    <input
-                      type="text"
-                      enterKeyHint="done"
-                      value={draft.purpose_note}
-                      onChange={(event) =>
-                        updateDraft(trip, { purpose_note: event.target.value })
-                      }
-                      placeholder="e.g. Client site visit"
-                    />
-                  </label>
-
-                  {isReviewed ? (
-                    <>
-                      {/* A reviewed record has nothing left to confirm. Only a
-                          real edit earns a commit, so the reversible action is
-                          the action at rest. */}
-                      {canSaveChanges ? (
-                        <button
-                          type="button"
-                          className="btn btn--primary btn--block"
-                          disabled={isSaving}
-                          aria-label={`Save changes, ${label}`}
-                          onClick={() => void handleConfirm(trip)}
-                        >
-                          {isConfirming ? 'Saving…' : 'Save changes'}
-                        </button>
-                      ) : null}
-
-                      <button
-                        type="button"
-                        className="btn btn--quiet btn--block"
-                        disabled={isSaving}
-                        aria-label={`Mark unreviewed, ${label}`}
-                        onClick={() => void handleMarkUnreviewed(trip)}
-                      >
-                        {isUnreviewing ? 'Marking…' : 'Mark unreviewed'}
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn--primary btn--block"
-                      disabled={isSaving}
-                      aria-disabled={needsCategory ? 'true' : undefined}
-                      aria-describedby={needsCategory ? hintId : undefined}
-                      aria-label={`Confirm this drive, ${label}`}
-                      onClick={() => {
-                        if (!needsCategory) {
-                          void handleConfirm(trip);
-                        }
-                      }}
-                    >
-                      {isConfirming ? 'Saving…' : 'Confirm this drive'}
-                    </button>
-                  )}
-                </article>
-              );
-            })}
-          </div>
+          {loadMoreError !== null ? (
+            <p className="card-alert" role="alert">
+              {loadMoreError}
+            </p>
+          ) : null}
 
           {nextCursor !== null ? (
             <button

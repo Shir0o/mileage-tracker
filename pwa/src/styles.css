@@ -8,6 +8,8 @@
   /* Control edges carry the affordance, so they hold the 3:1 non-text mark;
      container hairlines stay a seam. */
   --border-control: #858d83;
+  --track: #e6e9e1;
+  --danger-border: #f2c3bf;
   --placeholder: #6b736a;
   --primary: #14532d;
   --primary-hover: #0f3f23;
@@ -28,6 +30,7 @@
     sans-serif;
   font-size: 16px;
   line-height: 1.45;
+  font-variant-numeric: tabular-nums;
 }
 
 *,
@@ -88,20 +91,15 @@ p {
 .app-header {
   max-width: 720px;
   margin: 0 auto;
-  padding: calc(16px + env(safe-area-inset-top, 0px)) 16px 8px;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 4px;
 }
 
 .app-header h1 {
   margin-bottom: 0;
-  font-size: 1.35rem;
+  color: var(--primary);
+  font-size: 1rem;
   line-height: 1.2;
   letter-spacing: -0.02em;
-}
-
-.app-subtitle {
-  margin: 3px 0 0;
-  color: var(--muted);
-  font-size: 0.875rem;
 }
 
 .app-main {
@@ -115,15 +113,55 @@ p {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
+  gap: 10px 12px;
+  margin-bottom: 6px;
 }
 
 .review h2,
 .settings h2 {
   margin: 0;
-  font-size: 1.15rem;
-  letter-spacing: -0.01em;
+  font-size: 1.6rem;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+/* The queue states its own size: how many drives are left and how far they add up to. */
+.review__summary {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+/* The category glossary is read once per visit, so it rests as a one-line
+   disclosure; every category group still points at the paragraph inside. */
+.glossary {
+  flex: 1 1 100%;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.glossary summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--primary);
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+
+.glossary summary::-webkit-details-marker {
+  display: none;
+}
+
+.glossary summary::after {
+  content: '+';
+  margin-left: 6px;
+}
+
+.glossary[open] summary::after {
+  content: '−';
 }
 
 .segmented {
@@ -131,7 +169,7 @@ p {
   gap: 4px;
   padding: 4px;
   border-radius: 999px;
-  background: #e6e9e1;
+  background: var(--track);
 }
 
 .segmented button {
@@ -159,7 +197,34 @@ p {
 .trip-list {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
+}
+
+/* Drives are filed under their day, like ledger pages; each heading carries the day's miles. */
+.day__head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0 -16px 8px;
+  padding: 8px 16px 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.day__miles {
+  color: var(--muted);
+  font-weight: 650;
+}
+
+.day__list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .trip-card {
@@ -172,30 +237,44 @@ p {
 
 .trip-card__head {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.trip-card__time {
-  display: block;
-  color: var(--muted);
-  font-size: 0.8125rem;
-  font-weight: 650;
+  align-items: baseline;
+  gap: 10px;
 }
 
 .trip-card__meta {
-  margin: 2px 0 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
   color: var(--muted);
   font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* Miles are the fact the owner checks; the stamp is a quiet marker beside them. */
+/* Miles are the fact the owner checks, so they lead the card. */
 .trip-card__miles {
   color: var(--text);
-  font-size: 1.15rem;
+  font-size: 1.5rem;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.trip-card__unit {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.trip-card__time {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.trip-card__head .badge {
+  align-self: center;
 }
 
 .badge {
@@ -219,15 +298,18 @@ p {
 }
 
 .chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 14px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 12px;
 }
 
+/* Three equal pills on one row: the choice is read in one glance and never wraps. */
 .chip {
+  min-width: 0;
   min-height: 44px;
-  padding: 0 15px;
+  padding: 0 6px;
+  font-size: 0.9375rem;
   border: 1px solid var(--border-control);
   border-radius: 999px;
   background: var(--surface);
@@ -324,6 +406,98 @@ p {
   margin-top: 14px;
 }
 
+.trip-card__actions {
+  margin-top: 14px;
+}
+
+.trip-card__actions .btn--block {
+  margin-top: 0;
+}
+
+.trip-card__actions .btn--block + .btn--block {
+  margin-top: 8px;
+}
+
+/* A failure is stated in the card that failed, directly above its action. */
+.card-alert {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--danger-border);
+  border-radius: 10px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+/* A drive confirmed in this visit rests as one line with its reversal beside it. */
+.receipt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 4px 4px 4px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+}
+
+.receipt__text {
+  display: flex;
+  flex: 1 1 0;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.receipt__text > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.receipt__text strong {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.receipt__stamp {
+  flex: none;
+  color: var(--success-text);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.receipt__undo {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--primary);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.receipt__undo:hover {
+  background: var(--primary-soft);
+}
+
+.receipt__undo:disabled {
+  opacity: 0.62;
+  cursor: progress;
+}
+
+.receipt__alert {
+  flex: 1 1 100%;
+  margin: 0 10px 10px 0;
+}
+
 /* A quiet action sits on either a white card or the page field. Filling it with
    the sheet keeps its control edge a control edge in both placements. */
 .btn--quiet {
@@ -384,7 +558,7 @@ p {
 /* The addresses are usually already right, so they rest as a compact route
    summary and open into the real fields on request. */
 .addr {
-  margin-top: 12px;
+  margin-top: 10px;
 }
 
 .addr__toggle {
@@ -438,6 +612,11 @@ p {
   flex: none;
 }
 
+.addr__place--missing {
+  color: var(--primary);
+  font-weight: 650;
+}
+
 .addr__action {
   flex: none;
   color: var(--primary);
@@ -460,7 +639,7 @@ p {
 }
 
 .state--error {
-  border-color: #f2c3bf;
+  border-color: var(--danger-border);
   background: var(--danger-soft);
   color: var(--danger);
 }
@@ -493,7 +672,7 @@ p {
 }
 
 .settings h2 {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .panel {
@@ -535,7 +714,7 @@ p {
 }
 
 .panel__alert--error {
-  border-color: #f2c3bf;
+  border-color: var(--danger-border);
   background: var(--danger-soft);
   color: var(--danger);
 }
@@ -596,6 +775,18 @@ p {
   background: var(--primary-soft);
 }
 
+/* Narrow phones keep all three categories on one row. */
+@media (max-width: 374px) {
+  .chips {
+    gap: 4px;
+  }
+
+  .chip {
+    padding: 0 2px;
+    font-size: 0.875rem;
+  }
+}
+
 @media (min-width: 760px) {
   .app-header {
     padding-top: 32px;
@@ -617,6 +808,11 @@ p {
   .panel {
     padding: 20px;
   }
+
+  .day__head {
+    margin-inline: 0;
+    padding-inline: 4px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -630,7 +826,8 @@ p {
   .chip:active,
   .segmented button:active,
   .tab-button:active,
-  .addr__toggle:active {
+  .addr__toggle:active,
+  .glossary summary {
     transform: none;
   }
 }

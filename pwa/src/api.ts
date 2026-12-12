@@ -68,12 +68,13 @@ export class SessionExpiredError extends Error {
   }
 }
 
-export type FailureAction = 'load' | 'loadMore' | 'save' | 'export';
+export type FailureAction = 'load' | 'loadMore' | 'save' | 'unreview' | 'export';
 
 const FAILURE_MESSAGES: Record<FailureAction, string> = {
   load: "Couldn't load your drives. Try again.",
   loadMore: "Couldn't load older drives. Try again.",
   save: "Couldn't save this drive. Your edits are still here, so try again.",
+  unreview: "Couldn't mark this drive unreviewed. Try again.",
   export: "Couldn't download the CSV. Try again.",
 };
 

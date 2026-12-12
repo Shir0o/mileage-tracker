@@ -585,6 +585,90 @@ describe('ReviewQueue', () => {
     expect(screen.getByLabelText('Start address')).toHaveValue('');
   });
 
+  it('states how many drives are left and how far they add up to', async () => {
+    vi.mocked(listTrips).mockResolvedValue({
+      trips: [
+        makeTrip({ id: 'trip-1', distance_miles: 12.4 }),
+        makeTrip({ id: 'trip-2', distance_miles: 3.1 }),
+      ],
+      next_cursor: null,
+    });
+
+    render(<ReviewQueue />);
+
+    expect(await screen.findByText('2 to review · 15.5 mi')).toBeInTheDocument();
+  });
+
+  it('files drives under a heading for their day with the day total', async () => {
+    vi.mocked(listTrips).mockResolvedValue({
+      trips: [
+        makeTrip({ id: 'trip-1', started_at: '2026-11-25T18:00:00.000Z', distance_miles: 2 }),
+        makeTrip({ id: 'trip-2', started_at: '2026-11-25T17:00:00.000Z', distance_miles: 3 }),
+        makeTrip({ id: 'trip-3', started_at: '2026-11-20T17:00:00.000Z', distance_miles: 4 }),
+      ],
+      next_cursor: null,
+    });
+
+    render(<ReviewQueue />);
+
+    await screen.findByText(/to review/);
+    const days = document.querySelectorAll('.day');
+    expect(days).toHaveLength(2);
+    expect(within(days[0] as HTMLElement).getAllByRole('article')).toHaveLength(2);
+    expect(days[0].querySelector('.day__miles')).toHaveTextContent('5.0 mi');
+    expect(days[1].querySelector('.day__miles')).toHaveTextContent('4.0 mi');
+  });
+
+  it('leaves a receipt with Undo in place of a confirmed drive', async () => {
+    const user = userEvent.setup();
+    const trip = makeTrip();
+    vi.mocked(listTrips).mockResolvedValue({ trips: [trip], next_cursor: null });
+    vi.mocked(updateTrip)
+      .mockResolvedValueOnce({ ...trip, category: 'business', review_status: 'reviewed' })
+      .mockResolvedValueOnce({ ...trip, category: 'business', review_status: 'unreviewed' });
+
+    render(<ReviewQueue />);
+
+    await screen.findByDisplayValue('Home');
+    await user.click(screen.getByRole('button', { name: 'Business' }));
+    await user.click(screen.getByRole('button', { name: /Confirm this drive/ }));
+
+    const undo = await screen.findByRole('button', { name: /Undo review/ });
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+    expect(screen.getByText(/all caught up/i)).toBeInTheDocument();
+
+    await user.click(undo);
+
+    await waitFor(() =>
+      expect(updateTrip).toHaveBeenLastCalledWith(trip.id, { review_status: 'unreviewed' }),
+    );
+    expect(await screen.findByRole('article')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Business' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Business' })).toHaveFocus();
+    expect(screen.getByRole('status')).toHaveTextContent(/undone/i);
+  });
+
+  it('states a failure inside the card that failed, with wording for that action', async () => {
+    const user = userEvent.setup();
+    const reviewed = makeTrip({ category: 'business', review_status: 'reviewed' });
+    vi.mocked(listTrips).mockResolvedValue({ trips: [reviewed], next_cursor: null });
+    vi.mocked(updateTrip).mockRejectedValue(new Error('Request failed (500)'));
+
+    render(<ReviewQueue />);
+
+    await screen.findByRole('article');
+    await user.click(screen.getByRole('button', { name: 'All' }));
+    const card = await screen.findByRole('article');
+    await user.click(within(card).getByRole('button', { name: /Mark unreviewed/ }));
+
+    expect(
+      await within(card).findByText("Couldn't mark this drive unreviewed. Try again."),
+    ).toBeInTheDocument();
+  });
+
   it('shows a session-expired prompt when Cloudflare Access rejects the request', async () => {
     vi.mocked(listTrips).mockRejectedValue(new SessionExpiredError());
 

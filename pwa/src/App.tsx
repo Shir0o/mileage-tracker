@@ -11,9 +11,6 @@ export default function App() {
     <div className="app">
       <header className="app-header">
         <h1>Mileage Tracker</h1>
-        <p className="app-subtitle">
-          {tab === 'trips' ? 'Review captured drives' : 'Tax records and exports'}
-        </p>
       </header>
 
       <main className="app-main">
