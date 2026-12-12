@@ -9,7 +9,7 @@ colors:
   ink: "#171a16"
   ink-muted: "#5a6159"
   line: "#d9ddd5"
-  border-control: "#8a9288"
+  border-control: "#858d83"
   placeholder: "#6b736a"
   field: "#f3f4f1"
   card-white: "#ffffff"
@@ -192,7 +192,7 @@ A near-monochrome warm-grey surface system interrupted by a single deep forest g
 
 **The One Focus Language Rule.** Every focusable control — buttons, chips, segments, tabs, text inputs, the select — takes the same 2px solid forest outline at 2px offset. Fields additionally deepen their border to forest underneath the outline; they do not substitute a ring, a glow, or a second colour. Do not add a third focus language.
 
-*Incumbent gap:* the palette has no tonal or dark-mode layer. `--surface-muted` (`#f8faf7`) is declared and never referenced; `#e6e9e1` (segmented track), `#f2c3bf` (error border), `#7a4500` / `#5d3a00` / `#4a2d00` / `#623700` (amber ink family), and `#bbf7d0` (icon mint) are hardcoded literals outside `:root`. The mint in the icon has no counterpart in the UI. Container hairlines are still 1.38:1 on white — below the 3:1 non-text mark and deliberately kept as a seam, because the control border now carries every interactive edge.
+*Incumbent gap:* the palette has no tonal or dark-mode layer. `--surface-muted` (`#f8faf7`) is declared and never referenced; `#7a4500` / `#5d3a00` / `#4a2d00` / `#623700` (amber ink family), and `#bbf7d0` (icon mint) are hardcoded literals outside `:root`. The mint in the icon has no counterpart in the UI. Container hairlines are still 1.38:1 on white — below the 3:1 non-text mark and deliberately kept as a seam, because the control border now carries every interactive edge.
 
 ## Typography
 
@@ -217,7 +217,7 @@ The size set spans 12→21.6px across six declared sizes, with ratios drifting f
 
 **The Two-Track Rule.** Headings are bold with negative tracking; interactive and small text is 13–16px at 650 weight, and status badges drop to 600 at 12px. Never use heading tracking on body copy, and never use a size below 12px.
 
-*Incumbent gap:* there are no tabular figures anywhere, so miles and times use proportional digits and do not align down the column.
+Figures are tabular (`font-variant-numeric: tabular-nums` on `:root`), so miles and times align down the column.
 
 ## Layout
 
@@ -309,7 +309,21 @@ The app icon echoes the language: a 512px square at 112px radius (≈22%) in Dee
 - **Segmented filter:** pill track (`#e6e9e1`, 4px padding, 4px gap) holding two 44px pill options; the pressed option is white with a subtle shadow and near-black label, the unpressed one muted with no border. Press moves 1px down with no fill change. It sits in the section head, right-aligned and wrapping at a 12px gap.
 - **Two tabs only:** Trips, Settings. Both views stay mounted and are toggled with `hidden`, so switching tabs never discards typed drafts.
 
+### Queue Head
+The section heading "Trips" (1.6rem/700) carries a 14px/650 Muted Moss summary directly under it — "5 to review · 47.7 mi" in Unreviewed, "6 drives · 49.9 mi" in All, with a `+` after the count while a cursor remains. The app title above it is a small 1rem forest wordmark; there is no subtitle. The category glossary rests as a one-line `<details>` ("What counts as business?") whose paragraph keeps `id="category-defs"`, so every category group still describes itself by it.
+
+### Day Groups
+Drives are filed under sticky day headings — "Today", "Yesterday", or a short weekday date (year only when it differs) — with the day's total miles right-aligned. Cards inside a day sit 10px apart; days sit 18px apart. Because the day is stated once, a card shows only its time.
+
+### Receipt (confirmed this visit)
+In the Unreviewed queue a confirmed drive does not vanish: it collapses in place into a one-line receipt on `--surface-muted` — "Reviewed · Business · 4.8 mi · 5:20 PM" with a quiet "Undo" beside it. Undo un-reviews the drive and restores its card with the chosen category still pressed. Receipts clear when the filter changes or the queue reloads; they are not `article`s and do not count toward "drives left".
+
+### Card Alerts
+A failed save or un-review is stated inside the card that failed, in a Red Wash box directly above its action, and the confirm label becomes "Try confirming again". Each action has its own sentence. The page-level red panel is used only when the first load fails.
+
 ### Trip Review Card (signature)
+*Current layout (supersedes the order described below):* head row with the miles figure (1.5rem/700, tabular) leading, then `mi · vehicle`, then the time at the right; the Reviewed/Unreviewed badge appears only under All. Below it the route summary, then the three category chips as one equal-width row (they never wrap), then the purpose note, then the action. A typical card is ~310–340px at 390px wide, down from ~390–415px, so two drives fit above the tab bar.
+
 The defining pattern: one card per captured drive, and the card *is* the review form. The head row puts the start time at 13px/650 in Muted Moss, then a meta line whose miles figure is the dominant element (18.4px/700 ink) followed by `mi · vehicle` in 14px muted, with the status badge pushed right. Below it a three-chip category row, then Start address, End address, Purpose note as stacked labelled inputs, then a full-width Confirm Reviewed button, then — on a reviewed card — a quiet "Mark unreviewed".
 
 Behaviour that belongs to the design, not just the code:
@@ -349,7 +363,7 @@ A single Settings panel: 18px padding, `h3` "Tax export" at 1rem/700, a 14px Mut
 - **Don't** add shadows to chips, badges, inputs, segmented options, or tab buttons; the system has one shadow and it belongs to containers.
 - **Don't** use 16px radius for a control or a pill for a commit action.
 - **Don't** add an icon set, icon font, illustration, or photography; the incumbent has none and no icon grid has been decided.
-- **Don't** add another hardcoded colour literal outside `:root`. `#e6e9e1`, `#f2c3bf`, `#bbf7d0`, and the amber banner ink family are existing strays, not precedent.
+- **Don't** add another hardcoded colour literal outside `:root`. The segmented track and error border are now `--track` and `--danger-border`; `#bbf7d0` and the amber banner ink family are existing strays, not precedent.
 - **Don't** rely on placeholder text as a label, or on `opacity: 0.62` to say a control is *blocked*. Opacity belongs only to an in-flight `:disabled` control.
 - **Don't** create a second focus treatment. The forest outline is the system ring, fields included.
 - **Don't** end a list silently when more rows exist — the terminal affordance is the quiet "Load older drives" action, and the empty state must wait until the cursor is null.
