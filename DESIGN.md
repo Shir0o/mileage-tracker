@@ -148,7 +148,7 @@ This is a working record book that fits one hand: a warm grey field, white sheet
 
 The density is deliberately uneven: the shell is quiet and wide-margined, while each drive expands into a small form (three address/note fields plus a category row) that the owner must clear. The result reads as a stack of forms on paper rather than a feed. Depth comes from one ambient shadow and hairline sage borders, never from elevation tiers, gradients, or imagery.
 
-There is no icon set, no logo in the UI, no webfont, no dark theme, and no illustration. The only authored graphic in the product is the app icon: a forest-green rounded square with a white route curve and two mint stops. Motion is limited to 120ms colour, border, and shadow transitions plus a 1px press translation; the translation is removed under `prefers-reduced-motion`.
+There is no icon set, no logo in the UI, no webfont, no dark theme, and no illustration. The only authored graphic in the product is the app icon: a forest-green square carrying a white road that bends into a check mark, with a forest dashed centre line and a single mint start stop — a captured drive becoming a confirmed record. The same geometry ships as the PWA SVG/PNG set and the Android adaptive icon (with a monochrome layer for themed icons). Motion is limited to 120ms colour, border, and shadow transitions plus a 1px press translation; the translation is removed under `prefers-reduced-motion`.
 
 **Key Characteristics:**
 - One forest-green accent (`#14532d`) on a warm off-white field (`#f3f4f1`); no second brand hue.

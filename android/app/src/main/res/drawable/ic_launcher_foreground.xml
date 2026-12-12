@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from pwa/public/icon.svg geometry: a road that bends into a check mark. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.74" android:scaleY="0.74">
+        <path
+            android:pathData="M140 236 C170 272 198 318 222 352 L378 162"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="80"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M167.9 272.6 L171.3 277.5 L174.8 282.4 L178.2 287.3 L181.6 292.3 M192.8 308.9 L196.1 313.9 L199.4 318.8 L202.8 323.8 L206.1 328.8 M217.4 345.3 L220.8 350.3 L224.5 349.0 L228.3 344.4 L232.1 339.7 M244.8 324.3 L248.6 319.6 L252.4 315.0 L256.2 310.4 L260.0 305.7 M272.7 290.3 L276.5 285.6 L280.3 281.0 L284.1 276.3 L287.9 271.7 M300.6 256.3 L304.4 251.6 L308.2 247.0 L312.0 242.3 L315.8 237.7 M328.5 222.2 L332.3 217.6 L336.1 213.0 L340.0 208.3 L343.8 203.7"
+            android:strokeColor="#FF14532D"
+            android:strokeWidth="8"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M116,236 a24,24 0 1,0 48,0 a24,24 0 1,0 -48,0z"
+            android:fillColor="#FFBBF7D0"
+            android:strokeColor="#FF14532D"
+            android:strokeWidth="8" />
+    </group>
+</vector>
