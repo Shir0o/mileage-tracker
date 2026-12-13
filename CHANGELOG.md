@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/Shir0o/mileage-tracker/compare/v0.3.2...v0.4.0) (2026-12-13)
+
+
+### Features
+
+* **ui:** redesign review queue as a queue to clear ([#30](https://github.com/Shir0o/mileage-tracker/issues/30)) ([d5225a0](https://github.com/Shir0o/mileage-tracker/commit/d5225a0d419a373571b7a3459ce67e0ecab51344))
+
 ## [0.3.2](https://github.com/Shir0o/mileage-tracker/compare/v0.3.1...v0.3.2) (2026-12-11)
 
 
