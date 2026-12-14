@@ -154,6 +154,7 @@ The Worker independently verifies `Cf-Access-Jwt-Assertion` (RS256 signature aga
 | `GET` | `/api/trips` | Cloudflare Access JWT | Newest-first, cursor-paginated list. Filters: `review_status`, `vehicle_name`, `category`, `from`, `to`, `limit` (1–200, default 50), `cursor`. Returns `{ trips, next_cursor }`. |
 | `PATCH` | `/api/trips/:id` | Cloudflare Access JWT | Manual review update of `category`, `purpose_note`, `start_address`, `end_address`, `review_status`. Marking `reviewed` stamps `reviewed_at`; returning to `unreviewed` clears it. |
 | `GET` | `/api/export.csv` | Cloudflare Access JWT | Tax CSV for `?year=YYYY` or `?from=YYYY-MM-DD&to=YYYY-MM-DD`. Exports reviewed trips only, ordered oldest-first, RFC 4180 escaped. |
+| `GET` | `/api/export/summary` | Cloudflare Access JWT | Per-year ledger for the export screen: reviewed trips and miles by category, plus unreviewed trips and miles, newest year first. Years use the CSV's UTC boundaries. |
 
 Errors are JSON: `{ "error": { "code": "...", "message": "...", "details"?: ... } }`.
 

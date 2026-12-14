@@ -582,6 +582,88 @@ describe('GET /api/export.csv', () => {
   });
 });
 
+describe('GET /api/export/summary', () => {
+  it('tallies each year by review status and category on the export boundaries', async () => {
+    await seedTrip({
+      id: 'b-1',
+      started_at: '2026-02-01T10:00:00.000Z',
+      review_status: 'reviewed',
+      category: 'business',
+      distance_miles: 10.1,
+      reviewed_at: '2026-02-02T10:00:00.000Z',
+    });
+    await seedTrip({
+      id: 'b-2',
+      started_at: '2026-12-31T23:59:00.000Z',
+      review_status: 'reviewed',
+      category: 'business',
+      distance_miles: 0.2,
+      reviewed_at: '2027-01-01T10:00:00.000Z',
+    });
+    await seedTrip({
+      id: 'p-1',
+      started_at: '2026-03-01T10:00:00.000Z',
+      review_status: 'reviewed',
+      category: 'personal',
+      distance_miles: 4,
+      reviewed_at: '2026-03-02T10:00:00.000Z',
+    });
+    await seedTrip({
+      id: 'u-1',
+      started_at: '2026-04-01T10:00:00.000Z',
+      category: 'commuting',
+      distance_miles: 7.5,
+    });
+    await seedTrip({
+      id: 'old',
+      started_at: '2024-04-01T10:00:00.000Z',
+      review_status: 'reviewed',
+      category: 'commuting',
+      distance_miles: 3,
+      reviewed_at: '2024-04-02T10:00:00.000Z',
+    });
+
+    const response = await SELF.fetch(`${BASE_URL}/api/export/summary`, {
+      headers: await accessHeaders(),
+    });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      years: {
+        year: number;
+        reviewed: {
+          trips: number;
+          miles: number;
+          by_category: Record<string, { trips: number; miles: number }>;
+        };
+        unreviewed: { trips: number; miles: number };
+      }[];
+    };
+
+    expect(body.years.map((entry) => entry.year)).toEqual([2026, 2024]);
+    const [current] = body.years;
+    expect(current?.reviewed.trips).toBe(3);
+    expect(current?.reviewed.miles).toBe(14.3);
+    expect(current?.reviewed.by_category.business).toEqual({ trips: 2, miles: 10.3 });
+    expect(current?.reviewed.by_category.personal).toEqual({ trips: 1, miles: 4 });
+    expect(current?.reviewed.by_category.commuting).toEqual({ trips: 0, miles: 0 });
+    expect(current?.unreviewed).toEqual({ trips: 1, miles: 7.5 });
+
+    const csv = await getCsv('?year=2026', await accessHeaders());
+    expect(csv.headers.get('X-Trip-Count')).toBe(String(current?.reviewed.trips));
+  });
+
+  it('returns no years for an empty ledger', async () => {
+    const response = await SELF.fetch(`${BASE_URL}/api/export/summary`, {
+      headers: await accessHeaders(),
+    });
+    expect(await response.json()).toEqual({ years: [] });
+  });
+
+  it('requires Cloudflare Access authentication', async () => {
+    await expectApiError(await SELF.fetch(`${BASE_URL}/api/export/summary`), 401, 'unauthorized');
+  });
+});
+
 /** Minimal RFC 4180 parser used to assert against quoted fields. */
 function parseCsv(input: string): string[][] {
   const rows: string[][] = [];

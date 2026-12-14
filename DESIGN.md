@@ -204,7 +204,7 @@ A near-monochrome warm-grey surface system interrupted by a single deep forest g
 
 ### Hierarchy
 - **Headline** (700, 1.35rem / 21.6px, 1.2, -0.02em): The app title only — "Mileage Tracker", one per screen.
-- **Title** (700, 1.15rem / 18.4px, 1.45, -0.01em): Section headings ("Trips", "Settings") and the miles figure in a card head. Panel `h3` sits lower at 1rem/700 with no custom tracking.
+- **Title** (700, 1.15rem / 18.4px, 1.45, -0.01em): Section headings ("Trips", "Export") and the miles figure in a card head. Panel `h3` sits lower at 1rem/700 with no custom tracking.
 - **Body** (400, 1rem / 16px, 1.45): Input values, button labels (at 650), chip labels (at 650), general copy.
 - **Meta** (400, 0.875rem / 14px, 1.45): The header subtitle, the panel intro, and the vehicle · address line on each card.
 - **Label** (650, 0.8125rem / 13px, 1.45): Field labels and the card timestamp. The chip hint and the hint paragraph share this size at 400 weight, the hint at 1.5 line-height. Sentence case, no uppercase, no letter-spacing.
@@ -237,7 +237,7 @@ Density is form-dense, not list-dense. A trip card is roughly 440px tall by decl
 
 **The Thumb-Bottom Rule.** The primary action of each card is full-width and at the card's bottom; the only persistent navigation is a fixed bottom bar padded for the home indicator.
 
-*Incumbent gap:* the API accepts vehicle, category, and date-range filters, but the UI exposes only `Unreviewed` / `All`. Pagination is now explicit — the queue asks for a 200-row page (the backend's `MAX_LIMIT`) and offers a "Load older drives" action when a cursor remains — but history beyond the loaded pages stays out of view until it is asked for. Export still lives one tab away behind a native `<select>`. The section title is `margin: 0` on Trips but `margin-bottom: 14px` on Settings, so the same heading sits differently on each tab.
+*Incumbent gap:* the API accepts vehicle, category, and date-range filters, but the UI exposes only `Unreviewed` / `All`. Pagination is now explicit — the queue asks for a 200-row page (the backend's `MAX_LIMIT`) and offers a "Load older drives" action when a cursor remains — but history beyond the loaded pages stays out of view until it is asked for. Export now has its own tab and picks years with pills instead of a native `<select>`, and both page heads use the same title-plus-summary block, so the heading sits identically on each tab.
 
 ## Elevation & Depth
 
@@ -307,7 +307,8 @@ The app icon echoes the language: a 512px square at 112px radius (≈22%) in Dee
 - **Bottom tab bar:** fixed, full-bleed, `rgba(255,255,255,0.96)` with 12px backdrop blur, 1px top Hairline Sage, inner row capped at 720px with 8px gap and 8px/16px padding (10px/24px at ≥760px), padded for `safe-area-inset-bottom`.
 - **Tab button:** 52px tall, 12px radius, weight 650, transparent with Muted Moss text; the current tab (`aria-current="page"`) fills Forest Wash and turns the label Deep Forest. Press moves 1px down and fills an inactive tab with Ledger Field; the current tab keeps its wash.
 - **Segmented filter:** pill track (`#e6e9e1`, 4px padding, 4px gap) holding two 44px pill options; the pressed option is white with a subtle shadow and near-black label, the unpressed one muted with no border. Press moves 1px down with no fill change. It sits in the section head, right-aligned and wrapping at a 12px gap.
-- **Two tabs only:** Trips, Settings. Both views stay mounted and are toggled with `hidden`, so switching tabs never discards typed drafts.
+- **Two tabs only:** Trips, Export. (The second tab was called "Settings" but held nothing except the tax export, so it is named for what it does.) Both views stay mounted and are toggled with `hidden`, so switching tabs never discards typed drafts.
+- **Queue count on the tab:** the Trips tab carries the Unreviewed queue's count ("3", or "200+" while older pages remain) in a small Amber Wash pill with Amber Ink text, so the queue stays visible from Export. Its accessible name reads "Trips, 3 to review". The count updates only from the Unreviewed filter and is hidden at zero.
 
 ### Queue Head
 The section heading "Trips" (1.6rem/700) carries a 14px/650 Muted Moss summary directly under it — "5 to review · 47.7 mi" in Unreviewed, "6 drives · 49.9 mi" in All, with a `+` after the count while a cursor remains. The app title above it is a small 1rem forest wordmark; there is no subtitle. The category glossary rests as a one-line `<details>` ("What counts as business?") whose paragraph keeps `id="category-defs"`, so every category group still describes itself by it.
@@ -336,8 +337,17 @@ Behaviour that belongs to the design, not just the code:
 ### Queue Pagination
 Below the list, when `next_cursor` is not null, a quiet full-width action reads "Load older drives" (and "Loading older drives…" while in flight). It appends the next 200-row page, deduplicating by id, and preserves drafts. The empty state only claims "You're all caught up. No unreviewed trips." when there is no cursor left — a short first page can no longer masquerade as an empty queue.
 
-### Export Panel
-A single Settings panel: 18px padding, `h3` "Tax export" at 1rem/700, a 14px Muted Moss intro, a labelled tax-year `<select>` over the current year plus four prior, then a full-width primary "Download {year} CSV" (label → "Preparing…"). Directly under the button a `role="status"` line reports the outcome in 14px muted — "Downloaded 2026 CSV: 12 reviewed trips." or "No reviewed trips for 2026. There is nothing to export yet.", the latter saving nothing. A hint paragraph follows, separated by a 1px Hairline Sage top border at 12px padding, in 13px/1.5 muted, enumerating the CSV columns.
+### Export Page (the year ledger)
+The Export tab shows the export for one year before it is downloaded.
+
+- **Head:** the same block as Trips: "Export" at 1.6rem/700 with a 14px/650 Muted Moss line, "Reviewed drives as a tax-ready CSV".
+- **Year pills:** the tax years are chips (`aria-pressed`, a `role="group"` named "Tax year"), at least 72px and at most 120px wide, wrapping at a 6px gap. The years come from the ledger: every year that holds a drive, plus the current year. If the ledger can't be read, they fall back to the current year and four prior.
+- **Lead figure:** "Business miles in {year}" (13px/650 muted) above the business total at 2rem/700 tabular. This is the deductible number, so it leads.
+- **Category table:** a real `<table>` (visually-hidden caption and column headers) with rows for Business, Commuting and Personal: label in ink at 650, drive count in 14px muted, miles right-aligned at 650. Rows are separated by hairline seams. A "No category" row appears in Amber Ink only when reviewed drives are still unassigned. The Total row is ruled off with a 2px ink line, like a column sum.
+- **Readiness:** one statement between the ledger and the download. If the year is clean, a Success Wash line reads "Every {year} drive is reviewed." If it isn't, an Amber Wash box says "3 drives (35.4 mi) from {year} still need review. The CSV leaves them out." and/or notes unassigned reviewed drives, with a quiet full-width "Review them now" that switches to the Trips tab. A year with no drives says so in plain muted text.
+- **Download:** the full-width primary "Download {year} CSV" ("Preparing…" while in flight). The `role="status"` outcome line and the in-panel red alert are unchanged.
+- **What's in the file?:** the column list rests closed as a one-line disclosure, styled like the category glossary, above a hairline seam.
+- The ledger is re-read each time the tab opens, so it reflects drives confirmed a moment ago. While it loads the panel says "Adding up {year}…". If it fails, a muted sentence says the totals couldn't load and the download still works. Data comes from `GET /api/export/summary`, which uses the CSV's own UTC year boundaries, so the Total row matches the CSV's row count.
 
 ### State Panels
 `state` is a white 16px-radius card with 24px/18px padding and centred muted copy; the empty variant grows to 36px top/bottom. Error: Red Wash fill, `#f2c3bf` border, Signal Red text, primary button. Session: Amber Wash fill, Amber Line border, `#5d3a00` copy, `#4a2d00` heading, amber button. Loading is a bare centred 16px paragraph in a white state card (`role="status"`, "Loading trips…") with no skeleton, spinner, or delay treatment. An error raised while cards are already on screen renders above the list rather than at the failing card.
