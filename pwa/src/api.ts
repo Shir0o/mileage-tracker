@@ -68,7 +68,13 @@ export class SessionExpiredError extends Error {
   }
 }
 
-export type FailureAction = 'load' | 'loadMore' | 'save' | 'unreview' | 'export';
+export type FailureAction =
+  | 'load'
+  | 'loadMore'
+  | 'save'
+  | 'unreview'
+  | 'export'
+  | 'exportSummary';
 
 const FAILURE_MESSAGES: Record<FailureAction, string> = {
   load: "Couldn't load your drives. Try again.",
@@ -76,6 +82,7 @@ const FAILURE_MESSAGES: Record<FailureAction, string> = {
   save: "Couldn't save this drive. Your edits are still here, so try again.",
   unreview: "Couldn't mark this drive unreviewed. Try again.",
   export: "Couldn't download the CSV. Try again.",
+  exportSummary: "Couldn't load this year's totals. You can still download the CSV.",
 };
 
 /**
@@ -235,4 +242,22 @@ export async function fetchExportCsv(year: number): Promise<ExportCsvResult> {
     blob: new Blob([body], { type: 'text/csv;charset=utf-8' }),
     tripCount: Number.isFinite(parsed) ? parsed : null,
   };
+}
+
+export interface MileageTally {
+  trips: number;
+  miles: number;
+}
+
+export interface ExportYearSummary {
+  year: number;
+  /** What the CSV for this year holds. */
+  reviewed: MileageTally & { by_category: Record<TripCategory, MileageTally> };
+  /** What the CSV for this year leaves out until it is reviewed. */
+  unreviewed: MileageTally;
+}
+
+export async function fetchExportSummary(): Promise<ExportYearSummary[]> {
+  const result = await requestJson<{ years?: ExportYearSummary[] }>('/api/export/summary');
+  return result?.years ?? [];
 }

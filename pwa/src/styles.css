@@ -14,6 +14,7 @@
   --primary: #14532d;
   --primary-hover: #0f3f23;
   --primary-soft: #e7f2ea;
+  --amber-ink: #7a4500;
   --danger: #b42318;
   --danger-soft: #fef3f2;
   --warning-soft: #fff7e6;
@@ -118,19 +119,176 @@ p {
 }
 
 .review h2,
-.settings h2 {
+.export h2 {
   margin: 0;
   font-size: 1.6rem;
   line-height: 1.15;
   letter-spacing: -0.02em;
 }
 
+/* Every page head is the same: a title with one muted line that states what the
+   page holds. The two tabs' headings sit identically. */
+.page-head {
+  margin-bottom: 14px;
+}
+
 /* The queue states its own size: how many drives are left and how far they add up to. */
-.review__summary {
+.review__summary,
+.page-head__summary {
   margin: 2px 0 0;
   color: var(--muted);
   font-size: 0.875rem;
   font-weight: 650;
+}
+
+/* Tax years are a choice, so they are pills: one tap, no native picker. */
+.years {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.years .chip {
+  flex: 1 0 72px;
+  max-width: 120px;
+}
+
+/* The export page is a ledger for one year: the deductible figure leads, the
+   categories add up beneath it, and the total is ruled off like a column sum. */
+.ledger__lead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ledger__label {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.ledger__figure {
+  color: var(--text);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.ledger__unit {
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+
+.ledger__loading,
+.ledger__note {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.ledger__table {
+  width: 100%;
+  margin-top: 14px;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+
+.ledger__table th,
+.ledger__table td {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  font-weight: 400;
+}
+
+.ledger__table tbody th {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.ledger__count {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.ledger__table .ledger__miles {
+  color: var(--text);
+  font-weight: 650;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ledger__row--flag th,
+.ledger__row--flag td,
+.ledger__table .ledger__row--flag .ledger__miles {
+  color: var(--amber-ink);
+}
+
+.ledger__table tfoot th,
+.ledger__table tfoot td {
+  border-top: 2px solid var(--text);
+  border-bottom: 0;
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* Before the download, the page says whether the year is finished. */
+.readiness {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.875rem;
+}
+
+.readiness p {
+  margin: 0;
+}
+
+.readiness p + p {
+  margin-top: 6px;
+}
+
+.readiness--done {
+  background: var(--success-soft);
+  color: var(--success-text);
+  font-weight: 650;
+}
+
+.readiness--quiet {
+  padding-inline: 0;
+  color: var(--muted);
+}
+
+.readiness--todo {
+  border: 1px solid var(--warning-border);
+  background: var(--warning-soft);
+  color: #5d3a00;
+}
+
+.readiness--todo strong {
+  color: #4a2d00;
+}
+
+.readiness__action {
+  width: 100%;
+  margin-top: 10px;
+}
+
+/* Reference copy rests closed, one line, the same way as the category glossary. */
+.disclosure {
+  margin-top: 14px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.disclosure p {
+  margin: 0 0 6px;
 }
 
 /* The category glossary is read once per visit, so it rests as a one-line
@@ -141,7 +299,8 @@ p {
   font-size: 0.8125rem;
 }
 
-.glossary summary {
+.glossary summary,
+.disclosure summary {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -151,16 +310,19 @@ p {
   list-style: none;
 }
 
-.glossary summary::-webkit-details-marker {
+.glossary summary::-webkit-details-marker,
+.disclosure summary::-webkit-details-marker {
   display: none;
 }
 
-.glossary summary::after {
+.glossary summary::after,
+.disclosure summary::after {
   content: '+';
   margin-left: 6px;
 }
 
-.glossary[open] summary::after {
+.glossary[open] summary::after,
+.disclosure[open] summary::after {
   content: '−';
 }
 
@@ -289,7 +451,7 @@ p {
 
 .badge--unreviewed {
   background: var(--warning-soft);
-  color: #7a4500;
+  color: var(--amber-ink);
 }
 
 .badge--reviewed {
@@ -671,10 +833,6 @@ p {
   background: #623700;
 }
 
-.settings h2 {
-  margin-bottom: 16px;
-}
-
 .panel {
   padding: 18px;
   border: 1px solid var(--border);
@@ -719,14 +877,6 @@ p {
   color: var(--danger);
 }
 
-.hint {
-  margin: 14px 0 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 0.8125rem;
-  line-height: 1.5;
-}
 
 .tab-bar {
   position: fixed;
@@ -759,6 +909,25 @@ p {
   font-weight: 650;
   cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease;
+}
+
+.tab-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* The Trips tab carries what is left to clear, so the queue is visible from Export. */
+.tab-button__count {
+  min-width: 24px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--warning-soft);
+  color: var(--amber-ink);
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.6;
 }
 
 .tab-button[aria-current='page'] {
@@ -827,7 +996,8 @@ p {
   .segmented button:active,
   .tab-button:active,
   .addr__toggle:active,
-  .glossary summary {
+  .glossary summary,
+.disclosure summary {
     transform: none;
   }
 }

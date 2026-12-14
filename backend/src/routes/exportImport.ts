@@ -1,5 +1,10 @@
 /**
- * Tax export endpoint (Phase 1).
+ * Tax export endpoints (Phase 1).
+ *
+ * `GET /api/export/summary` returns, per calendar year, what an export would
+ * hold (reviewed trips and miles by category) and what it would leave out
+ * (unreviewed trips), so the export screen can show a year's ledger before
+ * the owner downloads it.
  *
  * `GET /api/export.csv?year=2026` or `GET /api/export.csv?from=2026-01-01&to=2026-03-31`
  * returns only reviewed trips, formatted as RFC 4180 CSV with CRLF line endings,
@@ -9,7 +14,7 @@
 import { z } from 'zod';
 import { apiError } from '../lib/http';
 import { normalizeInstant } from '../lib/query';
-import type { Env, TripRow } from '../types';
+import type { Category, Env, TripRow } from '../types';
 
 const exportQuerySchema = z.object({
   year: z.string().trim().regex(/^\d{4}$/, 'year must be a four-digit year').optional(),
@@ -73,6 +78,104 @@ export async function handleExportCsv(request: Request, env: Env): Promise<Respo
   });
 
   return new Response(csv, { status: 200, headers });
+}
+
+interface Tally {
+  trips: number;
+  miles: number;
+}
+
+export interface ExportYearSummary {
+  year: number;
+  reviewed: Tally & { by_category: Record<Category, Tally> };
+  unreviewed: Tally;
+}
+
+interface SummaryRow {
+  year: string;
+  review_status: string;
+  category: Category;
+  trips: number;
+  miles: number | null;
+}
+
+/**
+ * Years follow the export's own boundaries: `started_at` is stored as a UTC
+ * ISO instant, and `?year=` exports the UTC calendar year, so the first four
+ * characters name the same year the CSV would.
+ */
+export async function handleExportSummary(env: Env): Promise<Response> {
+  const result = await env.DB.prepare(
+    `SELECT substr(started_at, 1, 4) AS year, review_status, category,
+            COUNT(*) AS trips, SUM(distance_miles) AS miles
+     FROM trips
+     GROUP BY year, review_status, category
+     ORDER BY year DESC`,
+  ).all<SummaryRow>();
+
+  const byYear = new Map<number, ExportYearSummary>();
+  for (const row of result.results ?? []) {
+    const year = Number(row.year);
+    if (!Number.isInteger(year)) {
+      continue;
+    }
+    let summary = byYear.get(year);
+    if (summary === undefined) {
+      summary = {
+        year,
+        reviewed: {
+          trips: 0,
+          miles: 0,
+          by_category: {
+            business: { trips: 0, miles: 0 },
+            commuting: { trips: 0, miles: 0 },
+            personal: { trips: 0, miles: 0 },
+            unassigned: { trips: 0, miles: 0 },
+          },
+        },
+        unreviewed: { trips: 0, miles: 0 },
+      };
+      byYear.set(year, summary);
+    }
+    const miles = row.miles ?? 0;
+    if (row.review_status === 'reviewed') {
+      summary.reviewed.trips += row.trips;
+      summary.reviewed.miles += miles;
+      const bucket = summary.reviewed.by_category[row.category];
+      bucket.trips += row.trips;
+      bucket.miles += miles;
+    } else {
+      summary.unreviewed.trips += row.trips;
+      summary.unreviewed.miles += miles;
+    }
+  }
+
+  const years = [...byYear.values()]
+    .sort((a, b) => b.year - a.year)
+    .map((summary) => ({
+      ...summary,
+      reviewed: {
+        trips: summary.reviewed.trips,
+        miles: roundMiles(summary.reviewed.miles),
+        by_category: Object.fromEntries(
+          Object.entries(summary.reviewed.by_category).map(([category, tally]) => [
+            category,
+            { trips: tally.trips, miles: roundMiles(tally.miles) },
+          ]),
+        ) as Record<Category, Tally>,
+      },
+      unreviewed: {
+        trips: summary.unreviewed.trips,
+        miles: roundMiles(summary.unreviewed.miles),
+      },
+    }));
+
+  return Response.json({ years }, { headers: { 'Cache-Control': 'no-store' } });
+}
+
+/** Sums of REAL columns pick up float noise; two decimals is finer than any odometer. */
+function roundMiles(miles: number): number {
+  return Math.round(miles * 100) / 100;
 }
 
 function resolveRange(query: { year?: string; from?: string; to?: string }): ExportRange | string {

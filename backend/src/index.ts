@@ -6,6 +6,7 @@
  *   GET   /api/trips              Review queue + history (Cloudflare Access)
  *   PATCH /api/trips/:id          Manual review updates (Cloudflare Access)
  *   GET   /api/export.csv         Tax-year CSV export (Cloudflare Access)
+ *   GET   /api/export/summary     Per-year export ledger (Cloudflare Access)
  *   *                             Static PWA assets via the ASSETS binding
  *
  * `/mcp`, `/token`, `/register`, `/authorize`, and `/.well-known/*` are reserved
@@ -15,7 +16,7 @@
 
 import { requireAccessAuth, requireIngestAuth } from './auth';
 import { apiError, methodNotAllowed } from './lib/http';
-import { handleExportCsv } from './routes/exportImport';
+import { handleExportCsv, handleExportSummary } from './routes/exportImport';
 import { handleIngestTrip } from './routes/ingest';
 import { handleListTrips, handlePatchTrip } from './routes/trips';
 import type { Env } from './types';
@@ -97,6 +98,17 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
       return methodNotAllowed(['GET']);
     }
     return handleExportCsv(request, env);
+  }
+
+  if (pathname === '/api/export/summary') {
+    const unauthorized = await requireAccessAuth(request, env);
+    if (unauthorized !== null) {
+      return unauthorized;
+    }
+    if (request.method !== 'GET') {
+      return methodNotAllowed(['GET']);
+    }
+    return handleExportSummary(env);
   }
 
   if (pathname.startsWith('/api/')) {

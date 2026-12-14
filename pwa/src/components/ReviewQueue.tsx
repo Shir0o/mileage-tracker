@@ -192,7 +192,12 @@ function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T
   return next;
 }
 
-export default function ReviewQueue() {
+interface ReviewQueueProps {
+  /** Reports the Unreviewed queue's size so the shell can carry it on the Trips tab. */
+  onToReviewChange?: (count: string | null) => void;
+}
+
+export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {}) {
   const [filter, setFilter] = useState<Filter>('unreviewed');
   const [trips, setTrips] = useState<Trip[]>([]);
   const [drafts, setDrafts] = useState<Record<string, TripDraft>>({});
@@ -443,6 +448,15 @@ export default function ReviewQueue() {
         ? `${countLabel} to review · ${formatMiles(pendingMiles)} mi`
         : `${countLabel} ${pending.length === 1 && nextCursor === null ? 'drive' : 'drives'} · ${formatMiles(pendingMiles)} mi`;
   const queueClear = pending.length === 0 && nextCursor === null;
+  // Only the Unreviewed filter knows how many drives are left; under All the
+  // tab keeps the last count it was given.
+  const toReview = !loading && filter === 'unreviewed' && error === null ? countLabel : null;
+
+  useEffect(() => {
+    if (toReview !== null) {
+      onToReviewChange?.(toReview);
+    }
+  }, [toReview, onToReviewChange]);
 
   function renderCard(trip: Trip) {
     const draft = drafts[trip.id] ?? draftFromTrip(trip);

@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
-import { listTrips, type Trip } from '../src/api';
+import { fetchExportSummary, listTrips, type Trip } from '../src/api';
 
 vi.mock('../src/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/api')>();
@@ -11,6 +11,7 @@ vi.mock('../src/api', async (importOriginal) => {
     listTrips: vi.fn(),
     updateTrip: vi.fn(),
     fetchExportCsv: vi.fn(),
+    fetchExportSummary: vi.fn(),
   };
 });
 
@@ -43,10 +44,11 @@ function makeTrip(overrides: Partial<Trip> = {}): Trip {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(fetchExportSummary).mockResolvedValue([]);
 });
 
 describe('App', () => {
-  it('keeps a typed draft when switching to Settings and back', async () => {
+  it('keeps a typed draft when switching to Export and back', async () => {
     const user = userEvent.setup();
     vi.mocked(listTrips).mockResolvedValue({ trips: [makeTrip()], next_cursor: null });
 
@@ -54,12 +56,23 @@ describe('App', () => {
 
     await user.type(await screen.findByLabelText('Purpose note'), 'Parking permit run');
 
-    await user.click(screen.getByRole('button', { name: 'Settings' }));
-    expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Export' }));
+    expect(screen.getByRole('heading', { name: 'Export' })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Trips' }));
+    await user.click(screen.getByRole('button', { name: /^Trips/ }));
 
     expect(screen.getByLabelText('Purpose note')).toHaveValue('Parking permit run');
     expect(listTrips).toHaveBeenCalledTimes(1);
+  });
+
+  it('carries the unreviewed count on the Trips tab', async () => {
+    vi.mocked(listTrips).mockResolvedValue({
+      trips: [makeTrip(), makeTrip({ id: 'trip-2' })],
+      next_cursor: null,
+    });
+
+    render(<App />);
+
+    expect(await screen.findByRole('button', { name: 'Trips, 2 to review' })).toBeInTheDocument();
   });
 });

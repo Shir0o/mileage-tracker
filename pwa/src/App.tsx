@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import ReviewQueue from './components/ReviewQueue';
-import SettingsView from './components/SettingsView';
+import ExportView from './components/ExportView';
 
-type Tab = 'trips' | 'settings';
+type Tab = 'trips' | 'export';
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('trips');
+  /** The Unreviewed queue's own count ("5", or "200+" while older pages remain). */
+  const [toReview, setToReview] = useState<string | null>(null);
 
   return (
     <div className="app">
@@ -16,10 +18,10 @@ export default function App() {
       <main className="app-main">
         {/* Both views stay mounted so switching tabs never discards typed drafts. */}
         <div hidden={tab !== 'trips'}>
-          <ReviewQueue />
+          <ReviewQueue onToReviewChange={setToReview} />
         </div>
-        <div hidden={tab !== 'settings'}>
-          <SettingsView />
+        <div hidden={tab !== 'export'}>
+          <ExportView active={tab === 'export'} onReviewDrives={() => setTab('trips')} />
         </div>
       </main>
 
@@ -32,14 +34,22 @@ export default function App() {
             onClick={() => setTab('trips')}
           >
             Trips
+            {toReview !== null && toReview !== '0' ? (
+              <>
+                <span className="tab-button__count" aria-hidden="true">
+                  {toReview}
+                </span>
+                <span className="visually-hidden">, {toReview} to review</span>
+              </>
+            ) : null}
           </button>
           <button
             type="button"
             className="tab-button"
-            aria-current={tab === 'settings' ? 'page' : undefined}
-            onClick={() => setTab('settings')}
+            aria-current={tab === 'export' ? 'page' : undefined}
+            onClick={() => setTab('export')}
           >
-            Settings
+            Export
           </button>
         </div>
       </nav>
