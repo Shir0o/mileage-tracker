@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/Shir0o/mileage-tracker/compare/v0.4.0...v0.5.0) (2026-12-14)
+
+
+### Features
+
+* **ui:** redesign export as a year ledger and carry the queue count ([#33](https://github.com/Shir0o/mileage-tracker/issues/33)) ([1299956](https://github.com/Shir0o/mileage-tracker/commit/1299956d51cb2f99e842ae292b10cdeb4e38dce6))
+
 ## [0.4.0](https://github.com/Shir0o/mileage-tracker/compare/v0.3.2...v0.4.0) (2026-12-13)
 
 
