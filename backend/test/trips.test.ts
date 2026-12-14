@@ -326,9 +326,9 @@ describe('GET /api/trips', () => {
 
   it('rejects unsupported methods', async () => {
     const headers = await accessHeaders();
-    const response = await SELF.fetch(`${BASE_URL}/api/trips`, { method: 'POST', headers });
+    const response = await SELF.fetch(`${BASE_URL}/api/trips`, { method: 'PUT', headers });
     expect(response.status).toBe(405);
-    expect(response.headers.get('Allow')).toBe('GET');
+    expect(response.headers.get('Allow')).toBe('GET, POST');
   });
 });
 
@@ -458,7 +458,97 @@ describe('PATCH /api/trips/:id', () => {
       headers: await accessHeaders(),
     });
     expect(response.status).toBe(405);
-    expect(response.headers.get('Allow')).toBe('PATCH');
+    expect(response.headers.get('Allow')).toBe('PATCH, DELETE');
+  });
+});
+
+describe('POST /api/trips', () => {
+  const manualTrip = {
+    vehicle_name: 'Rivian R1S',
+    started_at: '2026-04-02T08:00:00-07:00',
+    ended_at: '2026-04-02T08:40:00-07:00',
+    distance_miles: 23.5,
+    start_address: 'Home',
+    end_address: 'Client office',
+    category: 'business',
+    purpose_note: 'Site visit',
+  };
+
+  async function postTrip(body: unknown, headers: Record<string, string> = {}): Promise<Response> {
+    return SELF.fetch(`${BASE_URL}/api/trips`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+    });
+  }
+
+  it('requires Cloudflare Access', async () => {
+    await expectApiError(await postTrip(manualTrip), 401, 'unauthorized');
+  });
+
+  it('adds a manual trip to the review queue', async () => {
+    const response = await postTrip(manualTrip, await accessHeaders());
+    expect(response.status).toBe(201);
+    const { trip } = (await response.json()) as { trip: Record<string, unknown> };
+    expect(trip).toMatchObject({
+      vehicle_name: 'Rivian R1S',
+      started_at: '2026-04-02T15:00:00.000Z',
+      ended_at: '2026-04-02T15:40:00.000Z',
+      distance_miles: 23.5,
+      start_lat: null,
+      end_lat: null,
+      category: 'business',
+      purpose_note: 'Site visit',
+      review_status: 'unreviewed',
+      distance_source: 'manual',
+      trigger_source: 'manual',
+    });
+    expect(await getTripRow(trip.id as string)).not.toBeNull();
+  });
+
+  it('validates the trip', async () => {
+    const headers = await accessHeaders();
+    const ended = await postTrip({ ...manualTrip, ended_at: '2026-04-02T07:00:00-07:00' }, headers);
+    await expectApiError(ended, 400, 'validation_error');
+    const negative = await postTrip({ ...manualTrip, distance_miles: -1 }, await accessHeaders());
+    await expectApiError(negative, 400, 'validation_error');
+  });
+});
+
+describe('DELETE /api/trips/:id', () => {
+  it('requires Cloudflare Access', async () => {
+    await seedTrip({ id: 'trip-1' });
+    const response = await SELF.fetch(`${BASE_URL}/api/trips/trip-1`, { method: 'DELETE' });
+    await expectApiError(response, 401, 'unauthorized');
+    expect(await getTripRow('trip-1')).not.toBeNull();
+  });
+
+  it('removes the trip', async () => {
+    await seedTrip({ id: 'trip-1' });
+    const response = await SELF.fetch(`${BASE_URL}/api/trips/trip-1`, {
+      method: 'DELETE',
+      headers: await accessHeaders(),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ id: 'trip-1', deleted: true });
+    expect(await getTripRow('trip-1')).toBeNull();
+  });
+
+  it('returns 404 for an unknown trip', async () => {
+    const response = await SELF.fetch(`${BASE_URL}/api/trips/missing`, {
+      method: 'DELETE',
+      headers: await accessHeaders(),
+    });
+    await expectApiError(response, 404, 'trip_not_found');
+  });
+});
+
+describe('PATCH /api/trips/:id distance', () => {
+  it('corrects the distance and marks it manual', async () => {
+    await seedTrip({ id: 'trip-1' });
+    const response = await patchTrip('trip-1', { distance_miles: 8.2 }, await accessHeaders());
+    expect(response.status).toBe(200);
+    expect(await getTripRow('trip-1')).toMatchObject({ distance_miles: 8.2, distance_source: 'manual' });
   });
 });
 

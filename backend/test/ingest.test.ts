@@ -188,6 +188,39 @@ describe('PUT /api/ingest/trips/:id persistence', () => {
     });
   });
 
+  it('accepts an imported trip without coordinates and keeps its purpose note', async () => {
+    const response = await putIngestTrip(
+      TRIP_ID,
+      buildIngestPayload({
+        start_lat: null,
+        start_lng: null,
+        end_lat: undefined,
+        end_lng: undefined,
+        purpose_note: 'Client visit',
+        category: 'business',
+        distance_source: 'imported',
+        trigger_source: 'imported',
+      }),
+    );
+    expect(await response.json()).toEqual({ id: TRIP_ID, inserted: true });
+
+    const row = await getTripRow(TRIP_ID);
+    expect(row).toMatchObject({
+      start_lat: null,
+      end_lng: null,
+      purpose_note: 'Client visit',
+      category: 'business',
+      review_status: 'unreviewed',
+      distance_source: 'imported',
+    });
+  });
+
+  it('requires coordinates for gps_measured trips', async () => {
+    const response = await putIngestTrip(TRIP_ID, buildIngestPayload({ start_lat: null }));
+    const error = await expectApiError(response, 400, 'validation_error');
+    expect(JSON.stringify(error.details)).toContain('start_lat');
+  });
+
   it('is non-destructive across retries', async () => {
     const first = await putIngestTrip(TRIP_ID, buildIngestPayload());
     expect(await first.json()).toEqual({ id: TRIP_ID, inserted: true });

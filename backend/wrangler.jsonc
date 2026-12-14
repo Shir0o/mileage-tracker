@@ -36,6 +36,14 @@
     }
   ],
 
+  // OAuth clients, grants and tokens for the read-only MCP server (/mcp).
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV",
+      "id": "55ab4cc3c61341b1ae9097e19cf04ca6"
+    }
+  ],
+
   // Non-secret configuration. Values here are committed and visible.
   "vars": {
     "CF_ACCESS_TEAM_DOMAIN": "your-team.cloudflareaccess.com",
@@ -54,5 +62,4 @@
   //   GDRIVE_REFRESH_TOKEN  Google OAuth refresh token (drive.file scope).
   //
   // Phase 2 vars: GDRIVE_FOLDER_ID.
-  // Phase 3 bindings: OAUTH_KV (KV namespace) for the MCP OAuth provider.
 }

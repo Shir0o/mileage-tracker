@@ -1,0 +1,249 @@
+/**
+ * The two read-only MCP tools. Every query here is a `SELECT`: Claude can read
+ * and summarise the mileage log but never create, edit, classify, or delete a
+ * trip. Edits stay with the owner in the PWA review queue.
+ */
+
+import { z } from 'zod';
+import { normalizeInstant } from '../lib/query';
+import { categorySchema, formatZodIssues, reviewStatusSchema } from '../lib/schemas';
+import type { Env, TripRow } from '../types';
+
+export interface ToolDefinition {
+  name: string;
+  title: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  annotations: Record<string, unknown>;
+}
+
+export interface ToolResult {
+  content: { type: 'text'; text: string }[];
+  structuredContent?: Record<string, unknown>;
+  isError?: boolean;
+}
+
+const READ_ONLY_ANNOTATIONS = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+
+const DATE_DESCRIPTION =
+  'ISO 8601 date (YYYY-MM-DD, whole UTC day) or timestamp. Filters on the trip start time.';
+
+export const TOOL_DEFINITIONS: ToolDefinition[] = [
+  {
+    name: 'list_trips',
+    title: 'List trips',
+    description:
+      'List logged drives, newest first, with date, vehicle, addresses, miles, category ' +
+      '(business, commuting, personal or unassigned), purpose note and review status. ' +
+      'Use filters to narrow by review status, category, vehicle or date range.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        review_status: { type: 'string', enum: ['unreviewed', 'reviewed'] },
+        category: { type: 'string', enum: ['unassigned', 'business', 'commuting', 'personal'] },
+        vehicle_name: { type: 'string', description: 'Exact vehicle name as labelled on the phone.' },
+        from: { type: 'string', description: DATE_DESCRIPTION },
+        to: { type: 'string', description: DATE_DESCRIPTION },
+        limit: { type: 'integer', minimum: 1, maximum: 200, default: 50 },
+      },
+      additionalProperties: false,
+    },
+    annotations: READ_ONLY_ANNOTATIONS,
+  },
+  {
+    name: 'summarize_mileage',
+    title: 'Summarize mileage',
+    description:
+      'Total miles and trip counts, split by category, grouped by year, month, vehicle, or ' +
+      'as a single total. Answers questions like "how many business miles did I drive in Q3?". ' +
+      'Only reviewed trips count toward a tax export; set reviewed_only to match the export, ' +
+      'and check unreviewed_trips for drives still waiting for review.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        group_by: { type: 'string', enum: ['total', 'year', 'month', 'vehicle'], default: 'total' },
+        year: { type: 'integer', description: 'Calendar year (UTC). Ignored when from/to is given.' },
+        from: { type: 'string', description: DATE_DESCRIPTION },
+        to: { type: 'string', description: DATE_DESCRIPTION },
+        reviewed_only: { type: 'boolean', default: false },
+      },
+      additionalProperties: false,
+    },
+    annotations: READ_ONLY_ANNOTATIONS,
+  },
+];
+
+const dateBound = z.string().trim().min(1).max(40);
+
+const listTripsArgs = z
+  .object({
+    review_status: reviewStatusSchema.optional(),
+    category: categorySchema.optional(),
+    vehicle_name: z.string().trim().min(1).max(120).optional(),
+    from: dateBound.optional(),
+    to: dateBound.optional(),
+    limit: z.number().int().min(1).max(200).default(50),
+  })
+  .strict();
+
+const summarizeArgs = z
+  .object({
+    group_by: z.enum(['total', 'year', 'month', 'vehicle']).default('total'),
+    year: z.number().int().min(2000).max(2100).optional(),
+    from: dateBound.optional(),
+    to: dateBound.optional(),
+    reviewed_only: z.boolean().default(false),
+  })
+  .strict();
+
+type Bindable = string | number;
+
+export async function callTool(env: Env, name: string, rawArgs: unknown): Promise<ToolResult> {
+  const args = rawArgs ?? {};
+  if (name === 'list_trips') {
+    const parsed = listTripsArgs.safeParse(args);
+    if (!parsed.success) {
+      return toolError(`Invalid arguments: ${JSON.stringify(formatZodIssues(parsed.error))}`);
+    }
+    return listTrips(env, parsed.data);
+  }
+  if (name === 'summarize_mileage') {
+    const parsed = summarizeArgs.safeParse(args);
+    if (!parsed.success) {
+      return toolError(`Invalid arguments: ${JSON.stringify(formatZodIssues(parsed.error))}`);
+    }
+    return summarizeMileage(env, parsed.data);
+  }
+  return toolError(`Unknown tool: ${name}`);
+}
+
+function dateConditions(
+  from: string | undefined,
+  to: string | undefined,
+  conditions: string[],
+  bindings: Bindable[],
+): string | null {
+  if (from !== undefined) {
+    const start = normalizeInstant(from, 'start');
+    if (start === null) return '`from` must be an ISO 8601 date or timestamp';
+    conditions.push('started_at >= ?');
+    bindings.push(start);
+  }
+  if (to !== undefined) {
+    const end = normalizeInstant(to, 'end');
+    if (end === null) return '`to` must be an ISO 8601 date or timestamp';
+    conditions.push('started_at <= ?');
+    bindings.push(end);
+  }
+  return null;
+}
+
+async function listTrips(env: Env, args: z.infer<typeof listTripsArgs>): Promise<ToolResult> {
+  const conditions: string[] = [];
+  const bindings: Bindable[] = [];
+  if (args.review_status !== undefined) {
+    conditions.push('review_status = ?');
+    bindings.push(args.review_status);
+  }
+  if (args.category !== undefined) {
+    conditions.push('category = ?');
+    bindings.push(args.category);
+  }
+  if (args.vehicle_name !== undefined) {
+    conditions.push('vehicle_name = ?');
+    bindings.push(args.vehicle_name);
+  }
+  const dateError = dateConditions(args.from, args.to, conditions, bindings);
+  if (dateError !== null) return toolError(dateError);
+
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const result = await env.DB.prepare(
+    `SELECT id, vehicle_name, started_at, ended_at, start_address, end_address,
+            distance_miles, category, purpose_note, review_status, distance_source, reviewed_at
+     FROM trips ${where}
+     ORDER BY started_at DESC, id DESC
+     LIMIT ?`,
+  )
+    .bind(...bindings, args.limit + 1)
+    .all<Partial<TripRow>>();
+
+  const rows = result.results ?? [];
+  const truncated = rows.length > args.limit;
+  const trips = truncated ? rows.slice(0, args.limit) : rows;
+  return toolOk({ trips, count: trips.length, truncated });
+}
+
+const GROUP_EXPRESSIONS: Record<z.infer<typeof summarizeArgs>['group_by'], string | null> = {
+  total: null,
+  year: 'substr(started_at, 1, 4)',
+  month: 'substr(started_at, 1, 7)',
+  vehicle: 'vehicle_name',
+};
+
+async function summarizeMileage(env: Env, args: z.infer<typeof summarizeArgs>): Promise<ToolResult> {
+  const conditions: string[] = [];
+  const bindings: Bindable[] = [];
+
+  let from = args.from;
+  let to = args.to;
+  if (from === undefined && to === undefined && args.year !== undefined) {
+    from = `${args.year}-01-01`;
+    to = `${args.year}-12-31`;
+  }
+  const dateError = dateConditions(from, to, conditions, bindings);
+  if (dateError !== null) return toolError(dateError);
+
+  // Unreviewed trips are always counted so the caller can see what an export
+  // would leave out; reviewed_only only changes which trips the miles cover.
+  const counted = args.reviewed_only ? "review_status = 'reviewed'" : '1';
+  const groupExpression = GROUP_EXPRESSIONS[args.group_by];
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const select = groupExpression === null ? "'total'" : groupExpression;
+  const groupClause = groupExpression === null ? '' : `GROUP BY ${groupExpression} ORDER BY 1`;
+
+  const result = await env.DB.prepare(
+    `SELECT ${select} AS period,
+       SUM(CASE WHEN ${counted} THEN 1 ELSE 0 END) AS trips,
+       ROUND(SUM(CASE WHEN ${counted} THEN distance_miles ELSE 0 END), 1) AS total_miles,
+       ROUND(SUM(CASE WHEN ${counted} AND category = 'business' THEN distance_miles ELSE 0 END), 1) AS business_miles,
+       ROUND(SUM(CASE WHEN ${counted} AND category = 'commuting' THEN distance_miles ELSE 0 END), 1) AS commuting_miles,
+       ROUND(SUM(CASE WHEN ${counted} AND category = 'personal' THEN distance_miles ELSE 0 END), 1) AS personal_miles,
+       ROUND(SUM(CASE WHEN ${counted} AND category = 'unassigned' THEN distance_miles ELSE 0 END), 1) AS unassigned_miles,
+       SUM(CASE WHEN review_status = 'unreviewed' THEN 1 ELSE 0 END) AS unreviewed_trips,
+       ROUND(SUM(CASE WHEN review_status = 'unreviewed' THEN distance_miles ELSE 0 END), 1) AS unreviewed_miles
+     FROM trips ${where} ${groupClause}`,
+  )
+    .bind(...bindings)
+    .all<Record<string, unknown>>();
+
+  // SUM over zero rows is NULL; report it as 0.
+  const groups = (result.results ?? []).map((row) => normalizeNulls(row));
+
+  return toolOk({
+    group_by: args.group_by,
+    reviewed_only: args.reviewed_only,
+    range: { from: from ?? null, to: to ?? null },
+    groups,
+  });
+}
+
+function normalizeNulls(row: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(row)) {
+    out[key] = value === null && key !== 'period' ? 0 : value;
+  }
+  return out;
+}
+
+function toolOk(data: Record<string, unknown>): ToolResult {
+  return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }], structuredContent: data };
+}
+
+function toolError(message: string): ToolResult {
+  return { content: [{ type: 'text', text: message }], isError: true };
+}

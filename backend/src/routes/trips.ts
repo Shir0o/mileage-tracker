@@ -13,6 +13,7 @@ import { decodeCursor, encodeCursor, normalizeInstant } from '../lib/query';
 import {
   categorySchema,
   formatZodIssues,
+  isoDateTimeSchema,
   reviewStatusSchema,
 } from '../lib/schemas';
 import type { Env, TripRow } from '../types';
@@ -38,8 +39,31 @@ const patchTripSchema = z
     start_address: z.string().trim().max(500).nullish(),
     end_address: z.string().trim().max(500).nullish(),
     review_status: reviewStatusSchema.optional(),
+    distance_miles: z.number().finite().min(0).max(100_000).optional(),
   })
   .strict();
+
+const createTripSchema = z
+  .object({
+    vehicle_name: z.string().trim().min(1).max(120),
+    started_at: isoDateTimeSchema,
+    ended_at: isoDateTimeSchema,
+    distance_miles: z.number().finite().min(0).max(100_000),
+    start_address: z.string().trim().max(500).nullish(),
+    end_address: z.string().trim().max(500).nullish(),
+    category: categorySchema.optional(),
+    purpose_note: z.string().trim().max(2_000).nullish(),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if (Date.parse(value.ended_at) < Date.parse(value.started_at)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['ended_at'],
+        message: 'ended_at must be at or after started_at',
+      });
+    }
+  });
 
 type PatchTripInput = z.infer<typeof patchTripSchema>;
 
@@ -159,12 +183,79 @@ export async function handlePatchTrip(request: Request, env: Env, rawId: string)
   return json({ trip: updated });
 }
 
+/**
+ * `POST /api/trips` adds a trip by hand, for a drive the phone missed. It is
+ * marked `manual` for both distance and trigger so the tax record shows the
+ * mileage was entered rather than measured, and it lands in the review queue.
+ */
+export async function handleCreateTrip(request: Request, env: Env): Promise<Response> {
+  const body = await readJsonBody(request);
+  if (!body.ok) {
+    return apiError(400, 'invalid_json', 'Request body must be valid JSON');
+  }
+
+  const parsed = createTripSchema.safeParse(body.value);
+  if (!parsed.success) {
+    return apiError(400, 'validation_error', 'Trip failed validation', {
+      issues: formatZodIssues(parsed.error),
+    });
+  }
+
+  const trip = parsed.data;
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    `INSERT INTO trips (
+      id, vehicle_name, started_at, ended_at,
+      start_lat, start_lng, end_lat, end_lng,
+      start_address, end_address, distance_miles, encoded_polyline,
+      category, purpose_note, review_status, distance_source, trigger_source,
+      captured_at, reviewed_at, gap_dismissed_reason, gap_dismissed_prev_trip_id
+    ) VALUES (?, ?, ?, ?, NULL, NULL, NULL, NULL, ?, ?, ?, NULL, ?, ?, 'unreviewed', 'manual', 'manual', ?, NULL, NULL, NULL)`,
+  )
+    .bind(
+      id,
+      trip.vehicle_name,
+      new Date(trip.started_at).toISOString(),
+      new Date(trip.ended_at).toISOString(),
+      trip.start_address ?? null,
+      trip.end_address ?? null,
+      trip.distance_miles,
+      trip.category ?? 'unassigned',
+      trip.purpose_note ?? null,
+      new Date().toISOString(),
+    )
+    .run();
+
+  const created = await findTrip(env, id);
+  return json({ trip: created }, { status: 201 });
+}
+
+/** `DELETE /api/trips/:id` removes a trip that should not be in the log at all. */
+export async function handleDeleteTrip(env: Env, rawId: string): Promise<Response> {
+  const id = rawId.trim();
+  if (id.length === 0 || id.length > MAX_ID_LENGTH) {
+    return apiError(400, 'invalid_id', 'Trip id must be between 1 and 128 characters');
+  }
+  const result = await env.DB.prepare('DELETE FROM trips WHERE id = ?').bind(id).run();
+  if ((result.meta.changes ?? 0) === 0) {
+    return apiError(404, 'trip_not_found', `No trip with id ${id}`);
+  }
+  return json({ id, deleted: true });
+}
+
 function buildUpdateAssignments(patch: PatchTripInput): {
   assignments: string[];
-  values: (string | null)[];
+  values: (string | number | null)[];
 } {
   const assignments: string[] = [];
-  const values: (string | null)[] = [];
+  const values: (string | number | null)[] = [];
+
+  if (patch.distance_miles !== undefined) {
+    // A corrected distance is no longer what the GPS measured.
+    assignments.push('distance_miles = ?');
+    values.push(patch.distance_miles);
+    assignments.push("distance_source = 'manual'");
+  }
 
   if (patch.category !== undefined) {
     assignments.push('category = ?');

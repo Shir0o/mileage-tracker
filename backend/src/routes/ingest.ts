@@ -18,20 +18,34 @@ const ingestTripSchema = z
     vehicle_name: z.string().trim().min(1).max(120),
     started_at: isoDateTimeSchema,
     ended_at: isoDateTimeSchema,
-    start_lat: z.number().finite().min(-90).max(90),
-    start_lng: z.number().finite().min(-180).max(180),
-    end_lat: z.number().finite().min(-90).max(90),
-    end_lng: z.number().finite().min(-180).max(180),
+    start_lat: z.number().finite().min(-90).max(90).nullish(),
+    start_lng: z.number().finite().min(-180).max(180).nullish(),
+    end_lat: z.number().finite().min(-90).max(90).nullish(),
+    end_lng: z.number().finite().min(-180).max(180).nullish(),
     start_address: z.string().trim().max(500).nullish(),
     end_address: z.string().trim().max(500).nullish(),
     distance_miles: z.number().finite().min(0).max(100_000),
     encoded_polyline: z.string().max(200_000).nullish(),
     category: categorySchema.optional(),
+    purpose_note: z.string().trim().max(2_000).nullish(),
     distance_source: distanceSourceSchema,
     trigger_source: triggerSourceSchema,
     captured_at: isoDateTimeSchema,
   })
   .superRefine((value, context) => {
+    // GPS-measured trips come from the phone and always carry both endpoints.
+    // Imported and manual trips may only have addresses.
+    if (value.distance_source === 'gps_measured') {
+      for (const field of ['start_lat', 'start_lng', 'end_lat', 'end_lng'] as const) {
+        if (value[field] === undefined || value[field] === null) {
+          context.addIssue({
+            code: 'custom',
+            path: [field],
+            message: `${field} is required for gps_measured trips`,
+          });
+        }
+      }
+    }
     if (Date.parse(value.ended_at) < Date.parse(value.started_at)) {
       context.addIssue({
         code: 'custom',
@@ -48,7 +62,7 @@ const INSERT_TRIP_SQL = `
     start_address, end_address, distance_miles, encoded_polyline,
     category, purpose_note, review_status, distance_source, trigger_source,
     captured_at, reviewed_at, gap_dismissed_reason, gap_dismissed_prev_trip_id
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'unreviewed', ?, ?, ?, NULL, NULL, NULL)
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unreviewed', ?, ?, ?, NULL, NULL, NULL)
 `;
 
 export async function handleIngestTrip(request: Request, env: Env, rawId: string): Promise<Response> {
@@ -80,15 +94,18 @@ export async function handleIngestTrip(request: Request, env: Env, rawId: string
       trip.vehicle_name,
       startedAt,
       endedAt,
-      trip.start_lat,
-      trip.start_lng,
-      trip.end_lat,
-      trip.end_lng,
+      trip.start_lat ?? null,
+      trip.start_lng ?? null,
+      trip.end_lat ?? null,
+      trip.end_lng ?? null,
       trip.start_address ?? null,
       trip.end_address ?? null,
       trip.distance_miles,
       trip.encoded_polyline ?? null,
       trip.category ?? 'unassigned',
+      // Only a one-off import (e.g. from TripLog) brings an existing purpose
+      // note; the phone never sets review fields.
+      trip.trigger_source === 'imported' ? (trip.purpose_note ?? null) : null,
       trip.distance_source,
       trip.trigger_source,
       capturedAt,

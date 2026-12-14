@@ -2,7 +2,14 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ReviewQueue from '../src/components/ReviewQueue';
-import { SessionExpiredError, listTrips, updateTrip, type Trip } from '../src/api';
+import {
+  SessionExpiredError,
+  createTrip,
+  deleteTrip,
+  listTrips,
+  updateTrip,
+  type Trip,
+} from '../src/api';
 
 vi.mock('../src/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/api')>();
@@ -10,6 +17,8 @@ vi.mock('../src/api', async (importOriginal) => {
     ...actual,
     listTrips: vi.fn(),
     updateTrip: vi.fn(),
+    createTrip: vi.fn(),
+    deleteTrip: vi.fn(),
   };
 });
 
@@ -677,5 +686,110 @@ describe('ReviewQueue', () => {
     expect(await screen.findByRole('heading', { name: /session expired/i })).toBeInTheDocument();
     expect(screen.getByText(/reload the page to sign in again/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /reload/i })).toBeInTheDocument();
+  });
+  it('adds a missed drive to the review queue', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listTrips).mockResolvedValue({ trips: [makeTrip()], next_cursor: null });
+    vi.mocked(createTrip).mockImplementation((payload) =>
+      Promise.resolve(
+        makeTrip({
+          ...payload,
+          id: 'manual-1',
+          start_lat: null,
+          start_lng: null,
+          end_lat: null,
+          end_lng: null,
+          start_address: payload.start_address ?? null,
+          end_address: payload.end_address ?? null,
+          purpose_note: payload.purpose_note ?? null,
+          distance_source: 'manual',
+          trigger_source: 'manual',
+        }),
+      ),
+    );
+
+    render(<ReviewQueue />);
+    await screen.findByDisplayValue('Home');
+
+    await user.click(screen.getByRole('button', { name: 'Add a missed drive' }));
+    const form = screen.getByRole('heading', { name: 'Add a missed drive' }).closest('form');
+    expect(form).not.toBeNull();
+    const scope = within(form as HTMLElement);
+
+    // The vehicle starts as the one on the newest drive.
+    expect(scope.getByLabelText('Vehicle')).toHaveValue('Blue Subaru');
+
+    await user.click(scope.getByRole('button', { name: 'Add to review queue' }));
+    expect(scope.getByRole('alert')).toHaveTextContent(/date and the time/i);
+    expect(createTrip).not.toHaveBeenCalled();
+
+    const date = scope.getByLabelText('Date');
+    await user.clear(date);
+    await user.type(date, '2026-11-20');
+    await user.type(scope.getByLabelText('Set off'), '09:00');
+    await user.type(scope.getByLabelText('Arrived (optional)'), '09:30');
+    await user.type(scope.getByLabelText('Miles'), '14.26');
+    await user.type(scope.getByLabelText('End address'), 'Client HQ');
+    await user.click(scope.getByRole('button', { name: 'Business' }));
+    await user.click(scope.getByRole('button', { name: 'Add to review queue' }));
+
+    await waitFor(() => expect(createTrip).toHaveBeenCalledTimes(1));
+    expect(createTrip).toHaveBeenCalledWith({
+      vehicle_name: 'Blue Subaru',
+      started_at: new Date('2026-11-20T09:00').toISOString(),
+      ended_at: new Date('2026-11-20T09:30').toISOString(),
+      distance_miles: 14.3,
+      start_address: null,
+      end_address: 'Client HQ',
+      category: 'business',
+      purpose_note: null,
+    });
+
+    expect(await screen.findByText('14.3')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Add a missed drive' })).not.toBeInTheDocument();
+  });
+
+  it('corrects the distance of a reviewed drive', async () => {
+    const user = userEvent.setup();
+    const trip = makeTrip({ review_status: 'reviewed', category: 'business' });
+    vi.mocked(listTrips).mockResolvedValue({ trips: [trip], next_cursor: null });
+    vi.mocked(updateTrip).mockResolvedValue({
+      ...trip,
+      distance_miles: 10,
+      distance_source: 'manual',
+    });
+
+    render(<ReviewQueue />);
+    await screen.findByDisplayValue('Home');
+
+    await user.click(screen.getByRole('button', { name: /edit addresses/i }));
+    const miles = screen.getByLabelText('Distance (mi)');
+    expect(miles).toHaveValue(12.4);
+    await user.clear(miles);
+    await user.type(miles, '10');
+    await user.click(screen.getByRole('button', { name: /save changes/i }));
+
+    await waitFor(() => expect(updateTrip).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(updateTrip).mock.calls[0]?.[1]).toMatchObject({ distance_miles: 10 });
+  });
+
+  it('deletes a drive after confirming', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listTrips).mockResolvedValue({ trips: [makeTrip()], next_cursor: null });
+    vi.mocked(deleteTrip).mockResolvedValue(undefined);
+    const confirmSpy = vi.spyOn(window, 'confirm');
+
+    render(<ReviewQueue />);
+    await screen.findByDisplayValue('Home');
+
+    confirmSpy.mockReturnValueOnce(false);
+    await user.click(screen.getByRole('button', { name: /delete drive/i }));
+    expect(deleteTrip).not.toHaveBeenCalled();
+
+    confirmSpy.mockReturnValueOnce(true);
+    await user.click(screen.getByRole('button', { name: /delete drive/i }));
+    await waitFor(() => expect(deleteTrip).toHaveBeenCalledWith('trip-1'));
+    await waitFor(() => expect(screen.queryByDisplayValue('Home')).not.toBeInTheDocument());
+    confirmSpy.mockRestore();
   });
 });

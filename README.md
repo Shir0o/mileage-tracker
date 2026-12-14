@@ -2,7 +2,7 @@
 
 A \$0/month personal and business tax mileage tracker built for Pixel 10 Pro, consisting of:
 
-- **`backend/`** — Cloudflare Workers + Cloudflare D1 TypeScript API, Static Assets host, and (Phase 2/3) weekly Google Drive backup Cron + read-only Remote MCP server.
+- **`backend/`** — Cloudflare Workers + Cloudflare D1 TypeScript API, Static Assets host, read-only Remote MCP server for Claude, and (Phase 2) weekly Google Drive backup Cron.
 - **`pwa/`** — Mobile-first Vite + React + TypeScript review queue and tax export PWA hosted on the same Cloudflare Worker origin.
 - **`android/`** — Thin sideloaded Kotlin capture app using Companion Device Manager (`CompanionDeviceService`), `ActivityRecognition` `IN_VEHICLE` Classic Bluetooth fallback, 4-minute disconnect grace window, Room offline buffer, WorkManager sync, and daily health watchdog.
 
@@ -128,9 +128,9 @@ Configure Cloudflare Zero Trust Access (Free Tier) on your Worker custom domain 
 
 | Path(s) | Access Action | Auth Mechanism |
 | --- | --- | --- |
-| `/` (PWA static assets), `/api/*` (except `/api/ingest/*`), `/authorize` (Phase 3) | **Protect** (Allow your personal email / identity provider) | Cloudflare Access JWT (`Cf-Access-Jwt-Assertion`), verified by the Worker against cached JWKS + `aud`/`iss` |
+| `/` (PWA static assets), `/api/*` (except `/api/ingest/*`), `/authorize` | **Protect** (Allow your personal email / identity provider) | Cloudflare Access JWT (`Cf-Access-Jwt-Assertion`), verified by the Worker against cached JWKS + `aud`/`iss` |
 | `/api/ingest/*` | **Bypass** | Scoped Bearer token (`INGEST_TOKEN`) verified with constant-time comparison in the Worker |
-| `/mcp`, `/token`, `/register`, `/.well-known/*` *(Phase 3)* | **Bypass** | OAuth 2.0 via `@cloudflare/workers-oauth-provider` backed by `OAUTH_KV` |
+| `/mcp`, `/token`, `/register`, `/.well-known/*` | **Bypass** | OAuth 2.0 via `@cloudflare/workers-oauth-provider` backed by `OAUTH_KV` |
 
 > **Important:** `backend/wrangler.jsonc` configures `assets.run_worker_first` for `["/api/*", "/mcp", "/.well-known/*", "/authorize", "/token", "/register"]` so those routes always pass through Worker authentication before static asset fallback.
 
@@ -138,25 +138,64 @@ Configure Cloudflare Zero Trust Access (Free Tier) on your Worker custom domain 
 
 1. Deploy once so the Worker has a hostname (Workers → your Worker → Settings → Domains & Routes).
 2. In **Zero Trust → Access → Applications**, add a **Self-hosted** application for that hostname.
-3. Add an **Allow** policy for your own identity (email, Google, etc.). This gates the PWA and the Phase 3 `/authorize` consent page.
-4. Add **Bypass** policies for `/api/ingest/*`, `/mcp`, `/token`, `/register`, and `/.well-known/*` (the Phase 3 paths can be added now). Put these path-specific policies ahead of the catch-all Allow policy.
+3. Add an **Allow** policy for your own identity (email, Google, etc.). This gates the PWA and the `/authorize` consent page.
+4. Add **Bypass** policies for `/api/ingest/*`, `/mcp`, `/token`, `/register`, and `/.well-known/*`. Put these path-specific policies ahead of the catch-all Allow policy.
 5. Copy the application's **Application Audience (AUD) Tag** into `CF_ACCESS_AUD` and your team domain into `CF_ACCESS_TEAM_DOMAIN` in `backend/wrangler.jsonc`, then redeploy.
 
 The Worker independently verifies `Cf-Access-Jwt-Assertion` (RS256 signature against cached JWKS from `https://<team-domain>/cdn-cgi/access/certs`, plus `aud`, `iss`, `exp`, and `nbf`). When a JWT is missing or invalid, `/api/*` returns `401` JSON instead of serving data.
 
 ---
 
-## Backend API (Phase 1)
+## Backend API
 
 | Method | Path | Auth | Behavior |
 | --- | --- | --- | --- |
-| `PUT` | `/api/ingest/trips/:id` | `Authorization: Bearer <INGEST_TOKEN>` | Zod-validated insert using `INSERT OR IGNORE`. Always returns `200 { id, inserted }`; retries and reviewed trips are never overwritten. |
+| `PUT` | `/api/ingest/trips/:id` | `Authorization: Bearer <INGEST_TOKEN>` | Zod-validated insert using `INSERT OR IGNORE`. Always returns `200 { id, inserted }`; retries and reviewed trips are never overwritten. Coordinates are required for `gps_measured` trips and optional otherwise; `purpose_note` is kept only for `imported` trips. |
 | `GET` | `/api/trips` | Cloudflare Access JWT | Newest-first, cursor-paginated list. Filters: `review_status`, `vehicle_name`, `category`, `from`, `to`, `limit` (1–200, default 50), `cursor`. Returns `{ trips, next_cursor }`. |
-| `PATCH` | `/api/trips/:id` | Cloudflare Access JWT | Manual review update of `category`, `purpose_note`, `start_address`, `end_address`, `review_status`. Marking `reviewed` stamps `reviewed_at`; returning to `unreviewed` clears it. |
+| `POST` | `/api/trips` | Cloudflare Access JWT | Add a missed drive by hand (`vehicle_name`, `started_at`, `ended_at`, `distance_miles`, optional addresses, `category`, `purpose_note`). Stored as `manual`, unreviewed. Returns `201 { trip }`. |
+| `PATCH` | `/api/trips/:id` | Cloudflare Access JWT | Manual review update of `category`, `purpose_note`, `start_address`, `end_address`, `distance_miles`, `review_status`. Marking `reviewed` stamps `reviewed_at`; returning to `unreviewed` clears it. Correcting `distance_miles` marks the distance `manual`. |
+| `DELETE` | `/api/trips/:id` | Cloudflare Access JWT | Permanently removes a trip. Returns `{ id, deleted: true }` or `404`. |
 | `GET` | `/api/export.csv` | Cloudflare Access JWT | Tax CSV for `?year=YYYY` or `?from=YYYY-MM-DD&to=YYYY-MM-DD`. Exports reviewed trips only, ordered oldest-first, RFC 4180 escaped. |
 | `GET` | `/api/export/summary` | Cloudflare Access JWT | Per-year ledger for the export screen: reviewed trips and miles by category, plus unreviewed trips and miles, newest year first. Years use the CSV's UTC boundaries. |
 
 Errors are JSON: `{ "error": { "code": "...", "message": "...", "details"?: ... } }`.
+
+---
+
+## Claude MCP connector (read-only)
+
+The Worker serves a read-only remote MCP server at `/mcp` with two tools:
+
+- **`list_trips`** — drives newest first, filtered by `review_status`, `category`, `vehicle_name`, `from`, `to`, `limit`.
+- **`summarize_mileage`** — trips and miles split by category (business, commuting, personal, unassigned), grouped by `total`, `year`, `month` or `vehicle`, for a `year` or `from`/`to` range; `reviewed_only` matches the tax export.
+
+Every query is a `SELECT`; Claude cannot add, edit, classify or delete trips.
+
+**Setup**
+
+1. The OAuth KV namespace `mileage-tracker-OAUTH_KV` is already bound as `OAUTH_KV` in `backend/wrangler.jsonc`.
+2. Make sure Cloudflare Access protects `/authorize` and bypasses `/mcp`, `/token`, `/register`, `/.well-known/*` (see the table above), then deploy.
+3. In Claude: **Settings → Connectors → Add custom connector**, URL `https://<your-worker-host>/mcp`. Claude registers itself, sends you through Access to the consent page, and you choose **Allow read access**.
+
+Then ask things like "How many business miles did I drive in Q3?" or "Which drives still need review?".
+
+---
+
+## Importing trips from TripLog
+
+`backend/scripts/import-triplog.mjs` imports a TripLog CSV export through the ingest endpoint. Imported trips are marked `imported`, keep TripLog's category and purpose, and land in the review queue unreviewed. Row ids are derived from the row, so re-running the import never duplicates or overwrites anything.
+
+```bash
+cd backend
+# 1. Dry run: shows the detected column mapping, totals, and any rows it can't read.
+npm run import:triplog -- ~/Downloads/triplog.csv
+
+# 2. Upload. Use --to with the day before the phone app started, to avoid double-counting.
+MILEAGE_INGEST_TOKEN=... npm run import:triplog -- ~/Downloads/triplog.csv \
+  --url https://<your-worker-host> --to 2026-11-30 --commit
+```
+
+If a column is detected wrongly, name it: `--map distance="Business Miles"`. Use `--km` for kilometres and `TZ=America/Los_Angeles` if the file's times are not in this computer's time zone. TripLog usually exports addresses but not coordinates; that's fine, coordinates are optional for imported trips.
 
 ---
 
@@ -186,4 +225,4 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
    - Grant fine + background location ("Allow all the time"), Bluetooth, Activity Recognition, and Notification permissions.
    - Disable battery optimization ("Unrestricted") and disable unused app hibernation.
    - Pair and label your car Bluetooth device(s) via Companion Device Manager.
-   - Enter your Worker base URL and `INGEST_TOKEN`.
+   - Enter your Worker base URL and `INGEST_TOKEN`. The URL is the Worker's origin only, e.g. `https://mileage-tracker.<your-subdomain>.workers.dev` (or your custom domain), with no `/api` and no trailing slash.

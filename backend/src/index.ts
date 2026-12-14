@@ -1,31 +1,40 @@
 /**
  * Cloudflare Worker entrypoint for the mileage tracker.
  *
- * Route map (Phase 1):
+ * Route map:
  *   PUT   /api/ingest/trips/:id   Android uploads (bearer token)
  *   GET   /api/trips              Review queue + history (Cloudflare Access)
+ *   POST  /api/trips              Add a missed trip by hand (Cloudflare Access)
  *   PATCH /api/trips/:id          Manual review updates (Cloudflare Access)
+ *   DELETE /api/trips/:id         Remove a trip (Cloudflare Access)
  *   GET   /api/export.csv         Tax-year CSV export (Cloudflare Access)
  *   GET   /api/export/summary     Per-year export ledger (Cloudflare Access)
+ *   GET|POST /authorize           MCP consent page (Cloudflare Access)
+ *   POST  /mcp                    Read-only MCP server (OAuth bearer token)
+ *   /token, /register, /.well-known/oauth-*   Served by the OAuth provider
  *   *                             Static PWA assets via the ASSETS binding
  *
- * `/mcp`, `/token`, `/register`, `/authorize`, and `/.well-known/*` are reserved
- * for the Phase 3 read-only MCP server and intentionally never fall through to
- * the single-page-app fallback.
+ * `@cloudflare/workers-oauth-provider` wraps the whole Worker: it answers the
+ * OAuth endpoints, checks tokens on `/mcp`, and hands every other request to
+ * `appHandler` below.
  */
 
+import { OAuthProvider } from '@cloudflare/workers-oauth-provider';
 import { requireAccessAuth, requireIngestAuth } from './auth';
+import { MCP_SCOPE, handleAuthorize } from './mcp/authorize';
+import { mcpHandler } from './mcp/server';
 import { apiError, methodNotAllowed } from './lib/http';
 import { handleExportCsv, handleExportSummary } from './routes/exportImport';
 import { handleIngestTrip } from './routes/ingest';
-import { handleListTrips, handlePatchTrip } from './routes/trips';
+import { handleCreateTrip, handleDeleteTrip, handleListTrips, handlePatchTrip } from './routes/trips';
 import type { Env } from './types';
 
 const INGEST_TRIP_PATH = /^\/api\/ingest\/trips\/([^/]+)$/;
 const TRIP_PATH = /^\/api\/trips\/([^/]+)$/;
-const RESERVED_PHASE_3_PATHS = new Set(['/mcp', '/token', '/register', '/authorize']);
+/** Paths the OAuth provider owns; never let them fall through to the SPA. */
+const OAUTH_PATHS = new Set(['/mcp', '/token', '/register']);
 
-const worker: ExportedHandler<Env> = {
+const appHandler = {
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
       return await routeRequest(request, env);
@@ -33,6 +42,38 @@ const worker: ExportedHandler<Env> = {
       console.error('Unhandled error while serving request', error);
       return apiError(500, 'internal_error', 'Unexpected server error');
     }
+  },
+};
+
+/**
+ * The OAuth provider needs the MCP endpoint's absolute URL as its resource
+ * identifier, and the Worker can be reached on workers.dev or a custom domain,
+ * so build one provider per origin the first time that origin is seen.
+ */
+const providers = new Map<string, OAuthProvider<Env>>();
+
+function providerFor(origin: string): OAuthProvider<Env> {
+  let provider = providers.get(origin);
+  if (provider === undefined) {
+    provider = new OAuthProvider<Env>({
+      apiRoute: '/mcp',
+      apiHandler: mcpHandler,
+      defaultHandler: appHandler,
+      authorizeEndpoint: '/authorize',
+      tokenEndpoint: '/token',
+      clientRegistrationEndpoint: '/register',
+      scopesSupported: [MCP_SCOPE],
+      requiredScopes: [MCP_SCOPE],
+      resourceMetadata: { resource: `${origin}/mcp`, resource_name: 'Mileage Tracker' },
+    });
+    providers.set(origin, provider);
+  }
+  return provider;
+}
+
+const worker: ExportedHandler<Env> = {
+  fetch(request, env, ctx) {
+    return providerFor(new URL(request.url).origin).fetch(request, env, ctx);
   },
 };
 
@@ -67,8 +108,11 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
     if (unauthorized !== null) {
       return unauthorized;
     }
+    if (request.method === 'POST') {
+      return handleCreateTrip(request, env);
+    }
     if (request.method !== 'GET') {
-      return methodNotAllowed(['GET']);
+      return methodNotAllowed(['GET', 'POST']);
     }
     return handleListTrips(request, env);
   }
@@ -79,14 +123,14 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
     if (unauthorized !== null) {
       return unauthorized;
     }
-    if (request.method !== 'PATCH') {
-      return methodNotAllowed(['PATCH']);
+    if (request.method !== 'PATCH' && request.method !== 'DELETE') {
+      return methodNotAllowed(['PATCH', 'DELETE']);
     }
     const id = decodePathSegment(tripMatch[1]);
     if (typeof id !== 'string') {
       return id;
     }
-    return handlePatchTrip(request, env, id);
+    return request.method === 'DELETE' ? handleDeleteTrip(env, id) : handlePatchTrip(request, env, id);
   }
 
   if (pathname === '/api/export.csv') {
@@ -115,8 +159,12 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
     return apiError(404, 'not_found', 'Not found');
   }
 
-  if (RESERVED_PHASE_3_PATHS.has(pathname) || pathname.startsWith('/.well-known/')) {
-    return apiError(404, 'not_implemented', 'This endpoint is reserved for Phase 3');
+  if (pathname === '/authorize') {
+    return handleAuthorize(request, env);
+  }
+
+  if (OAUTH_PATHS.has(pathname) || pathname.startsWith('/.well-known/')) {
+    return apiError(404, 'not_found', 'Not found');
   }
 
   if (env.ASSETS !== undefined) {
