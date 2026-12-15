@@ -16,6 +16,7 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 /** A trip row. Rows are created as soon as recording starts (`completed = 0`). */
 @Entity(
@@ -354,18 +355,27 @@ abstract class LocalDb : RoomDatabase() {
     abstract fun pairedVehicleDao(): PairedVehicleDao
 
     companion object {
-        private const val DATABASE_NAME = "mileage_tracker.db"
-
         @Volatile
         private var instance: LocalDb? = null
 
         fun get(context: Context): LocalDb =
             instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    LocalDb::class.java,
-                    DATABASE_NAME,
-                ).build().also { instance = it }
+                instance ?: create(context.applicationContext).also { instance = it }
             }
+
+        private fun create(context: Context): LocalDb {
+            val passphrase = DatabaseKeyManager(context).getOrCreatePassphrase()
+            val databaseFile = context.getDatabasePath(LocalDbEncryption.DATABASE_NAME)
+            LocalDbMigrator(databaseFile, passphrase).migrateIfNeeded()
+            return Room.databaseBuilder(
+                context,
+                LocalDb::class.java,
+                LocalDbEncryption.DATABASE_NAME,
+            )
+                .openHelperFactory(
+                    SupportOpenHelperFactory(passphrase.toByteArray(Charsets.UTF_8)),
+                )
+                .build()
+        }
     }
 }
