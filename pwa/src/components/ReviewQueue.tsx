@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
-import AddTripForm from './AddTripForm';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   SessionExpiredError,
   deleteTrip,
@@ -11,12 +10,22 @@ import {
   type TripCategory,
   type UpdateTripPayload,
 } from '../api';
+import './ReviewQueue.css';
 
 type Filter = 'unreviewed' | 'all';
 
 type SavingAction = 'confirm' | 'unreview' | 'delete';
 
-type FocusTarget = { id: string } | { undo: string } | 'heading';
+/**
+ * Where focus goes after the next commit. Each request is a fresh object, so
+ * asking for the same place twice still moves focus.
+ */
+type FocusTarget =
+  | { kind: 'drive'; id: string }
+  | { kind: 'category'; id: string }
+  | { kind: 'undo'; id: string }
+  | { kind: 'done' }
+  | { kind: 'heading' };
 
 interface TripDraft {
   category: TripCategory;
@@ -27,23 +36,75 @@ interface TripDraft {
   miles: string;
 }
 
+/** A drive created elsewhere (the Add trip tab); a new nonce means a new drive. */
+export interface AddedTrip {
+  trip: Trip;
+  nonce: number;
+}
+
 /** Backend `MAX_LIMIT`; the queue asks for a full page instead of the default 50. */
 const PAGE_LIMIT = 200;
 
+/** Fetch the next page once this few drives are left after the current one. */
+const PREFETCH_WITHIN = 3;
+
+/** Above this many drives the progress strip is one continuous bar. */
+const MAX_SEGMENTS = 20;
+
 const HEADING_ID = 'review-heading';
+
+const DONE_HEADING_ID = 'review-done-heading';
 
 /** The category glossary is defined once for the whole queue, not per card. */
 const CATEGORY_DEFS_ID = 'category-defs';
 
+const ICON_PROPS = {
+  width: 22,
+  height: 22,
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 2,
+  strokeLinecap: 'round',
+  strokeLinejoin: 'round',
+  'aria-hidden': true,
+  focusable: false,
+} as const;
+
 const CATEGORY_OPTIONS = [
-  { value: 'business', label: 'Business' },
-  { value: 'commuting', label: 'Commuting' },
-  { value: 'personal', label: 'Personal' },
-] as const satisfies ReadonlyArray<{ value: TripCategory; label: string }>;
+  {
+    value: 'business',
+    label: 'Business',
+    icon: (
+      <svg {...ICON_PROPS}>
+        <rect x="3" y="7" width="18" height="13" rx="2" />
+        <path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" />
+      </svg>
+    ),
+  },
+  {
+    value: 'commuting',
+    label: 'Commute',
+    icon: (
+      <svg {...ICON_PROPS}>
+        <path d="M3 12h4l3-8 4 16 3-8h4" />
+      </svg>
+    ),
+  },
+  {
+    value: 'personal',
+    label: 'Personal',
+    icon: (
+      <svg {...ICON_PROPS}>
+        <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
+      </svg>
+    ),
+  },
+] as const satisfies ReadonlyArray<{ value: TripCategory; label: string; icon: ReactNode }>;
 
 const CATEGORY_LABELS: Record<TripCategory, string> = {
   business: 'Business',
-  commuting: 'Commuting',
+  commuting: 'Commute',
   personal: 'Personal',
   unassigned: 'No category',
 };
@@ -80,6 +141,23 @@ function formatTime(value: string): string {
 
 function formatMiles(value: number): string {
   return value.toFixed(1);
+}
+
+/** "26 min", "1 h 5 min"; null when the end time is missing or not after the start. */
+function formatDuration(start: string, end: string | null): string | null {
+  if (end === null) {
+    return null;
+  }
+  const minutes = Math.round((new Date(end).getTime() - new Date(start).getTime()) / 60000);
+  if (!Number.isFinite(minutes) || minutes <= 0) {
+    return null;
+  }
+  if (minutes < 60) {
+    return `${minutes} min`;
+  }
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
 }
 
 function localDayKey(date: Date): string {
@@ -208,12 +286,101 @@ function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T
   return next;
 }
 
-interface ReviewQueueProps {
-  /** Reports the Unreviewed queue's size so the shell can carry it on the Trips tab. */
-  onToReviewChange?: (count: string | null) => void;
+function appendNew(current: Trip[], incoming: Trip[]): Trip[] {
+  const known = new Set(current.map((item) => item.id));
+  return [...current, ...incoming.filter((item) => !known.has(item.id))];
 }
 
-export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {}) {
+/** Newest first, the order the API returns. */
+function insertByStart(current: Trip[], trip: Trip): Trip[] {
+  const next = [...current.filter((item) => item.id !== trip.id), trip];
+  next.sort((a, b) =>
+    a.started_at === b.started_at
+      ? b.id.localeCompare(a.id)
+      : b.started_at.localeCompare(a.started_at),
+  );
+  return next;
+}
+
+/** The drive after `id` in the queue, wrapping round to skipped ones when nothing older is left to load. */
+function nextInQueue(pending: Trip[], id: string, moreToLoad: boolean): Trip | null {
+  const index = pending.findIndex((item) => item.id === id);
+  const after = pending[index + 1];
+  if (after !== undefined) {
+    return after;
+  }
+  if (moreToLoad) {
+    return null;
+  }
+  return pending.find((item) => item.id !== id) ?? null;
+}
+
+interface ProgressStripProps {
+  trips: Trip[];
+  settled: Record<string, Trip>;
+  currentId: string | null;
+  more: boolean;
+}
+
+/** One segment per drive in the loaded queue; a continuous bar once there are too many to read. */
+function ProgressStrip({ trips, settled, currentId, more }: ProgressStripProps) {
+  if (trips.length === 0) {
+    return null;
+  }
+  if (!more && trips.length <= MAX_SEGMENTS) {
+    return (
+      <div
+        className="review-progress"
+        aria-hidden="true"
+        style={{ gridTemplateColumns: `repeat(${trips.length}, minmax(0, 1fr))` }}
+      >
+        {trips.map((trip) => (
+          <span
+            key={trip.id}
+            className={`review-progress__seg${
+              settled[trip.id] !== undefined
+                ? ' review-progress__seg--done'
+                : trip.id === currentId
+                  ? ' review-progress__seg--current'
+                  : ''
+            }`}
+          />
+        ))}
+      </div>
+    );
+  }
+  const reviewed = trips.filter((trip) => settled[trip.id] !== undefined).length;
+  const share = (count: number) => `${(count / trips.length) * 100}%`;
+  return (
+    <div className="review-progress review-progress--bar" aria-hidden="true">
+      <span className="review-progress__fill" style={{ width: share(reviewed) }} />
+      {currentId !== null ? (
+        <span className="review-progress__marker" style={{ width: share(1) }} />
+      ) : null}
+    </div>
+  );
+}
+
+interface ReviewQueueProps {
+  /** Reports the Unreviewed queue's size so the shell can carry it on the Review tab. */
+  onToReviewChange?: (count: string | null) => void;
+  /** Reports the vehicle on the newest loaded drive, to prefill a hand-added one. */
+  onDefaultVehicleChange?: (vehicle: string) => void;
+  /** A drive added elsewhere; it joins the queue as the current drive without a reload. */
+  addedTrip?: AddedTrip | null;
+  /** "Open ledger" on the caught-up screen. */
+  onOpenLedger?: () => void;
+  /** "Add missed drive" on the caught-up screen. */
+  onAddTrip?: () => void;
+}
+
+export default function ReviewQueue({
+  onToReviewChange,
+  onDefaultVehicleChange,
+  addedTrip = null,
+  onOpenLedger,
+  onAddTrip,
+}: ReviewQueueProps = {}) {
   const [filter, setFilter] = useState<Filter>('unreviewed');
   const [trips, setTrips] = useState<Trip[]>([]);
   const [drafts, setDrafts] = useState<Record<string, TripDraft>>({});
@@ -222,21 +389,44 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
-  /** Failures are shown in the card that failed, never above the list. */
+  /** Failures are shown with the drive that failed, never above the queue. */
   const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
   const [sessionExpired, setSessionExpired] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [saving, setSaving] = useState<{ id: string; action: SavingAction } | null>(null);
   const [announcement, setAnnouncement] = useState('');
-  const focusTargetRef = useRef<FocusTarget | null>(null);
+  const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   /** Explicit address disclosure choices; unset falls back to the draft. */
   const [addressOpen, setAddressOpen] = useState<Record<string, boolean>>({});
   /**
    * Drives confirmed in this visit to the Unreviewed queue. They leave the
-   * queue but rest in place as a one-line receipt with Undo, so a mis-tap is
-   * one tap to reverse and the list never jumps under the thumb.
+   * queue as a one-line receipt with Undo, so a mis-tap is one tap to reverse.
    */
   const [settled, setSettled] = useState<Record<string, Trip>>({});
+  /** The most recent confirm, offered for Undo while the queue is still going. */
+  const [lastSettledId, setLastSettledId] = useState<string | null>(null);
+  /** The drive on screen in the Unreviewed queue; null means the first one waiting. */
+  const [currentId, setCurrentId] = useState<string | null>(null);
+  /** Bumped whenever the list is replaced, so a slow older page never lands in the wrong list. */
+  const generationRef = useRef(0);
+  const [handledAddNonce, setHandledAddNonce] = useState<number | null>(
+    addedTrip?.nonce ?? null,
+  );
+
+  // A drive added from another tab joins the queue in place, as the drive on
+  // screen; typed drafts on the other drives survive.
+  if (addedTrip !== null && addedTrip.nonce !== handledAddNonce) {
+    const { trip } = addedTrip;
+    setHandledAddNonce(addedTrip.nonce);
+    if (filter === 'all' || trip.review_status === 'unreviewed') {
+      setTrips((current) => insertByStart(current, trip));
+      setDrafts((current) => ({ ...current, [trip.id]: draftFromTrip(trip) }));
+      setSettled((current) => withoutKey(current, trip.id));
+      setCurrentId(trip.id);
+      setAnnouncement(`Drive added to the review queue: ${formatDateTime(trip.started_at)}.`);
+      setFocusTarget(filter === 'all' ? { kind: 'category', id: trip.id } : { kind: 'drive', id: trip.id });
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -249,6 +439,7 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
         setTrips(response.trips);
         setNextCursor(response.next_cursor);
         setSettled({});
+        setLastSettledId(null);
         setCardErrors({});
         setDrafts((current) => seedDrafts(current, response.trips));
       })
@@ -274,40 +465,93 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
   }, [filter, reloadKey]);
 
   useEffect(() => {
-    const target = focusTargetRef.current;
-    if (target === null) {
+    if (focusTarget === null) {
       return;
     }
-    focusTargetRef.current = null;
-
-    if (target !== 'heading') {
-      const element =
-        'undo' in target
-          ? document.getElementById(`${domId(target.undo)}-undo`)
-          : document.getElementById(`${domId(target.id)}-category`)?.querySelector('button');
-      if (element instanceof HTMLElement) {
-        element.focus();
-        return;
-      }
+    let element: HTMLElement | null = null;
+    switch (focusTarget.kind) {
+      case 'drive':
+        element = document.getElementById(`${domId(focusTarget.id)}-when`);
+        break;
+      case 'category':
+        element =
+          document.getElementById(`${domId(focusTarget.id)}-category`)?.querySelector('button') ??
+          null;
+        break;
+      case 'undo':
+        element = document.getElementById(`${domId(focusTarget.id)}-undo`);
+        break;
+      case 'done':
+        element = document.getElementById(DONE_HEADING_ID);
+        break;
+      case 'heading':
+        break;
     }
-
-    document.getElementById(HEADING_ID)?.focus();
-  });
+    (element ?? document.getElementById(HEADING_ID))?.focus();
+  }, [focusTarget]);
 
   const pending = trips.filter((trip) => settled[trip.id] === undefined);
+  const isQueue = filter === 'unreviewed';
+  const current = isQueue
+    ? (pending.find((trip) => trip.id === currentId) ?? pending[0] ?? null)
+    : null;
+  const currentIndex = current === null ? -1 : pending.indexOf(current);
+  const leftAfterCurrent = pending.length - currentIndex - 1;
+
+  // The queue fetches the next page before the owner reaches the end of this one.
+  const shouldPrefetch =
+    isQueue &&
+    !loading &&
+    !sessionExpired &&
+    error === null &&
+    loadMoreError === null &&
+    nextCursor !== null &&
+    leftAfterCurrent < PREFETCH_WITHIN;
+
+  useEffect(() => {
+    if (!shouldPrefetch || nextCursor === null) {
+      return;
+    }
+    let cancelled = false;
+    listTrips({ ...paramsForFilter(filter), limit: PAGE_LIMIT, cursor: nextCursor })
+      .then((response) => {
+        if (cancelled) {
+          return;
+        }
+        setTrips((existing) => appendNew(existing, response.trips));
+        setNextCursor(response.next_cursor);
+        setDrafts((existing) => seedDrafts(existing, response.trips));
+      })
+      .catch((err: unknown) => {
+        if (cancelled) {
+          return;
+        }
+        if (err instanceof SessionExpiredError) {
+          setSessionExpired(true);
+        } else {
+          setLoadMoreError(describeFailure('loadMore'));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldPrefetch, nextCursor, filter]);
 
   function selectFilter(nextFilter: Filter) {
     if (nextFilter === filter) {
       return;
     }
+    generationRef.current += 1;
     setLoading(true);
     setError(null);
     setLoadMoreError(null);
     setSessionExpired(false);
+    setCurrentId(null);
     setFilter(nextFilter);
   }
 
   function triggerReload() {
+    generationRef.current += 1;
     setLoading(true);
     setError(null);
     setLoadMoreError(null);
@@ -316,16 +560,18 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
   }
 
   function updateDraft(trip: Trip, patch: Partial<TripDraft>) {
-    setDrafts((current) => ({
-      ...current,
-      [trip.id]: { ...(current[trip.id] ?? draftFromTrip(trip)), ...patch },
+    setDrafts((existing) => ({
+      ...existing,
+      [trip.id]: { ...(existing[trip.id] ?? draftFromTrip(trip)), ...patch },
     }));
   }
 
+  /** The All list's explicit "Load older drives". */
   async function handleLoadOlder() {
     if (nextCursor === null) {
       return;
     }
+    const generation = generationRef.current;
 
     setLoadingMore(true);
     setLoadMoreError(null);
@@ -336,21 +582,45 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
         limit: PAGE_LIMIT,
         cursor: nextCursor,
       });
-      setTrips((current) => {
-        const known = new Set(current.map((item) => item.id));
-        return [...current, ...response.trips.filter((item) => !known.has(item.id))];
-      });
+      if (generation !== generationRef.current) {
+        return;
+      }
+      setTrips((existing) => appendNew(existing, response.trips));
       setNextCursor(response.next_cursor);
-      setDrafts((current) => seedDrafts(current, response.trips));
+      setDrafts((existing) => seedDrafts(existing, response.trips));
     } catch (err) {
       if (err instanceof SessionExpiredError) {
         setSessionExpired(true);
-      } else {
+      } else if (generation === generationRef.current) {
         setLoadMoreError(describeFailure('loadMore'));
       }
     } finally {
       setLoadingMore(false);
     }
+  }
+
+  function moveTo(next: Trip | null) {
+    setCurrentId(next?.id ?? null);
+    if (next !== null) {
+      setFocusTarget({ kind: 'drive', id: next.id });
+    } else if (nextCursor === null) {
+      setFocusTarget({ kind: 'done' });
+    } else {
+      setFocusTarget({ kind: 'heading' });
+    }
+  }
+
+  function handleSkip(trip: Trip) {
+    const next = nextInQueue(pending, trip.id, nextCursor !== null);
+    if (next === null) {
+      setAnnouncement(
+        nextCursor !== null ? 'Loading more drives…' : 'This is the only drive left to review.',
+      );
+      return;
+    }
+    setCardErrors((existing) => withoutKey(existing, trip.id));
+    setAnnouncement('Drive skipped. It stays in the queue.');
+    moveTo(next);
   }
 
   async function handleConfirm(trip: Trip) {
@@ -375,45 +645,42 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
       payload.distance_miles = miles;
     }
 
-    const index = pending.findIndex((item) => item.id === trip.id);
-    const nextTrip = index >= 0 ? (pending[index + 1] ?? null) : null;
+    const nextTrip = isQueue ? nextInQueue(pending, trip.id, nextCursor !== null) : null;
 
     setSaving({ id: trip.id, action: 'confirm' });
-    setCardErrors((current) => withoutKey(current, trip.id));
+    setCardErrors((existing) => withoutKey(existing, trip.id));
 
     try {
       const updated = await updateTrip(trip.id, payload);
       const reviewed: Trip = { ...trip, ...payload, ...updated };
 
-      setTrips((current) => current.map((item) => (item.id === trip.id ? reviewed : item)));
-      setDrafts((current) => ({ ...current, [trip.id]: draftFromTrip(reviewed) }));
+      setTrips((existing) => existing.map((item) => (item.id === trip.id ? reviewed : item)));
+      setDrafts((existing) => ({ ...existing, [trip.id]: draftFromTrip(reviewed) }));
 
       const label = formatDateTime(trip.started_at);
       if (isCorrection) {
         setAnnouncement(`Drive updated: ${label}.`);
         // The save control disappears once the draft is clean again, so focus
         // stays in the card rather than falling back to the document.
-        focusTargetRef.current = { id: trip.id };
-      } else {
-        if (filter === 'unreviewed') {
-          setSettled((current) => ({ ...current, [trip.id]: reviewed }));
-        }
+        setFocusTarget({ kind: 'category', id: trip.id });
+      } else if (isQueue) {
+        setSettled((existing) => ({ ...existing, [trip.id]: reviewed }));
+        setLastSettledId(trip.id);
         setAnnouncement(
-          filter === 'unreviewed' && nextCursor === null
+          nextCursor === null
             ? `Drive reviewed: ${label}. ${describeDrives(pending.length - 1)} left.`
             : `Drive reviewed: ${label}.`,
         );
-        if (filter === 'unreviewed') {
-          focusTargetRef.current = nextTrip === null ? 'heading' : { id: nextTrip.id };
-        } else {
-          focusTargetRef.current = { id: trip.id };
-        }
+        moveTo(nextTrip);
+      } else {
+        setAnnouncement(`Drive reviewed: ${label}.`);
+        setFocusTarget({ kind: 'category', id: trip.id });
       }
     } catch (err) {
       if (err instanceof SessionExpiredError) {
         setSessionExpired(true);
       } else {
-        setCardErrors((current) => ({ ...current, [trip.id]: describeFailure('save') }));
+        setCardErrors((existing) => ({ ...existing, [trip.id]: describeFailure('save') }));
       }
     } finally {
       setSaving(null);
@@ -423,7 +690,7 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
   async function handleMarkUnreviewed(trip: Trip) {
     const fromReceipt = settled[trip.id] !== undefined;
     setSaving({ id: trip.id, action: 'unreview' });
-    setCardErrors((current) => withoutKey(current, trip.id));
+    setCardErrors((existing) => withoutKey(existing, trip.id));
 
     try {
       const updated = await updateTrip(trip.id, { review_status: 'unreviewed' });
@@ -434,24 +701,31 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
         reviewed_at: null,
       };
 
-      setTrips((current) =>
-        current.map((item) => (item.id === trip.id ? unreviewed : item)),
+      setTrips((existing) =>
+        existing.map((item) => (item.id === trip.id ? unreviewed : item)),
       );
-      setSettled((current) => withoutKey(current, trip.id));
-      setDrafts((current) => ({ ...current, [trip.id]: draftFromTrip(unreviewed) }));
+      setSettled((existing) => withoutKey(existing, trip.id));
+      setLastSettledId((existing) => (existing === trip.id ? null : existing));
+      setDrafts((existing) => ({ ...existing, [trip.id]: draftFromTrip(unreviewed) }));
       setAnnouncement(
         fromReceipt
           ? `Undone. Drive back in the queue: ${formatDateTime(trip.started_at)}.`
           : `Drive marked unreviewed: ${formatDateTime(trip.started_at)}.`,
       );
-      focusTargetRef.current = { id: trip.id };
+      if (fromReceipt) {
+        // The undone drive comes straight back on screen to be fixed.
+        setCurrentId(trip.id);
+        setFocusTarget({ kind: 'drive', id: trip.id });
+      } else {
+        setFocusTarget({ kind: 'category', id: trip.id });
+      }
     } catch (err) {
       if (err instanceof SessionExpiredError) {
         setSessionExpired(true);
       } else {
-        setCardErrors((current) => ({ ...current, [trip.id]: describeFailure('unreview') }));
+        setCardErrors((existing) => ({ ...existing, [trip.id]: describeFailure('unreview') }));
         if (fromReceipt) {
-          focusTargetRef.current = { undo: trip.id };
+          setFocusTarget({ kind: 'undo', id: trip.id });
         }
       }
     } finally {
@@ -459,56 +733,49 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
     }
   }
 
-  function handleCreated(trip: Trip) {
-    // Slot the new drive into the newest-first list where it belongs.
-    setTrips((current) => {
-      const next = [...current, trip];
-      next.sort((a, b) =>
-        a.started_at === b.started_at ? b.id.localeCompare(a.id) : b.started_at.localeCompare(a.started_at),
-      );
-      return next;
-    });
-    setDrafts((current) => ({ ...current, [trip.id]: draftFromTrip(trip) }));
-    setAnnouncement(`Drive added to the review queue: ${formatDateTime(trip.started_at)}.`);
-    focusTargetRef.current = { id: trip.id };
-  }
-
   async function handleDelete(trip: Trip) {
     const label = formatDateTime(trip.started_at);
-    if (!window.confirm(`Delete the ${formatMiles(trip.distance_miles)} mi drive on ${label}? This can't be undone.`)) {
+    if (
+      !window.confirm(
+        `Delete the ${formatMiles(trip.distance_miles)} mi drive on ${label}? This can't be undone.`,
+      )
+    ) {
       return;
     }
+    const nextTrip = isQueue ? nextInQueue(pending, trip.id, nextCursor !== null) : null;
     setSaving({ id: trip.id, action: 'delete' });
-    setCardErrors((current) => withoutKey(current, trip.id));
+    setCardErrors((existing) => withoutKey(existing, trip.id));
     try {
       await deleteTrip(trip.id);
-      setTrips((current) => current.filter((item) => item.id !== trip.id));
-      setDrafts((current) => withoutKey(current, trip.id));
+      setTrips((existing) => existing.filter((item) => item.id !== trip.id));
+      setDrafts((existing) => withoutKey(existing, trip.id));
       setAnnouncement(`Drive deleted: ${label}.`);
-      focusTargetRef.current = 'heading';
+      if (isQueue) {
+        moveTo(nextTrip);
+      } else {
+        setFocusTarget({ kind: 'heading' });
+      }
     } catch (err) {
       if (err instanceof SessionExpiredError) {
         setSessionExpired(true);
       } else {
-        setCardErrors((current) => ({ ...current, [trip.id]: describeFailure('delete') }));
+        setCardErrors((existing) => ({ ...existing, [trip.id]: describeFailure('delete') }));
       }
     } finally {
       setSaving(null);
     }
   }
 
+  const settledTrips = trips.filter((trip) => settled[trip.id] !== undefined);
+  const settledMiles = settledTrips.reduce((sum, trip) => sum + trip.distance_miles, 0);
   const pendingMiles = pending.reduce((sum, trip) => sum + trip.distance_miles, 0);
-  const countLabel = `${pending.length}${nextCursor !== null ? '+' : ''}`;
-  const summary =
-    pending.length === 0
-      ? null
-      : filter === 'unreviewed'
-        ? `${countLabel} to review · ${formatMiles(pendingMiles)} mi`
-        : `${countLabel} ${pending.length === 1 && nextCursor === null ? 'drive' : 'drives'} · ${formatMiles(pendingMiles)} mi`;
-  const queueClear = pending.length === 0 && nextCursor === null;
+  const more = nextCursor !== null;
+  const countLabel = `${pending.length}${more ? '+' : ''}`;
+  const queueClear = pending.length === 0 && !more;
   // Only the Unreviewed filter knows how many drives are left; under All the
   // tab keeps the last count it was given.
-  const toReview = !loading && filter === 'unreviewed' && error === null ? countLabel : null;
+  const toReview = !loading && isQueue && error === null ? countLabel : null;
+  const defaultVehicle = trips[0]?.vehicle_name ?? '';
 
   useEffect(() => {
     if (toReview !== null) {
@@ -516,29 +783,69 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
     }
   }, [toReview, onToReviewChange]);
 
-  function renderCard(trip: Trip) {
-    const draft = drafts[trip.id] ?? draftFromTrip(trip);
-    const isSaving = saving?.id === trip.id;
-    const isConfirming = isSaving && saving?.action === 'confirm';
-    const isUnreviewing = isSaving && saving?.action === 'unreview';
-    const isDeleting = isSaving && saving?.action === 'delete';
-    const needsCategory = draft.category === 'unassigned';
+  useEffect(() => {
+    if (defaultVehicle !== '') {
+      onDefaultVehicleChange?.(defaultVehicle);
+    }
+  }, [defaultVehicle, onDefaultVehicleChange]);
+
+  const ready = !loading && !sessionExpired && !(error !== null && trips.length === 0);
+
+  function renderSummary(): ReactNode {
+    if (!ready) {
+      return null;
+    }
+    if (!isQueue) {
+      return pending.length === 0 ? null : (
+        <p className="review__summary">
+          {`${countLabel} ${pending.length === 1 && !more ? 'drive' : 'drives'} · ${formatMiles(pendingMiles)} mi`}
+        </p>
+      );
+    }
+    const total = `${trips.length}${more ? '+' : ''}`;
+    if (current !== null) {
+      return (
+        <p className="review__summary">
+          <span className="visually-hidden">Drive </span>
+          <strong>{`${trips.indexOf(current) + 1} of ${total}`}</strong>
+          {` · ${formatMiles(pendingMiles)} mi left`}
+          <span className="visually-hidden">
+            {`, ${settledTrips.length} reviewed this visit`}
+          </span>
+        </p>
+      );
+    }
+    if (queueClear && settledTrips.length > 0) {
+      return (
+        <p className="review__summary">
+          <strong>{`${total} of ${total}`}</strong> · done
+        </p>
+      );
+    }
+    return null;
+  }
+
+  function renderGlossary() {
+    return (
+      <details className="glossary review-glossary">
+        <summary>What counts as business?</summary>
+        <p className="chip-hint" id={CATEGORY_DEFS_ID}>
+          Business — a drive for a client, job site, or work errand. Commute — your regular trip
+          to your usual workplace. Personal — any other drive.
+        </p>
+      </details>
+    );
+  }
+
+  function renderRoute(trip: Trip, draft: TripDraft) {
     const tripDomId = domId(trip.id);
-    const timeId = `${tripDomId}-time`;
-    const metaId = `${tripDomId}-meta`;
-    const hintId = `${tripDomId}-category-hint`;
-    const errorId = `${tripDomId}-error`;
     const addressesId = `${tripDomId}-addresses`;
-    const label = formatDateTime(trip.started_at);
-    const isReviewed = trip.review_status === 'reviewed';
-    const cardError = cardErrors[trip.id];
     // Addresses are summarised per field, so a half-known route never
     // claims to have none.
     const startAddress = draft.start_address.trim();
     const endAddress = draft.end_address.trim();
     const hasStart = startAddress !== '';
     const hasEnd = endAddress !== '';
-    const hasBothAddresses = hasStart && hasEnd;
     const addressSummary = hasStart
       ? `${startAddress} to ${hasEnd ? endAddress : 'Add destination'}`
       : hasEnd
@@ -546,7 +853,319 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
         : 'Add addresses';
     // Captures that already know the route rest collapsed; a drive with
     // a missing address opens straight into the fields it needs.
-    const addressOpenNow = addressOpen[trip.id] ?? !hasBothAddresses;
+    const openNow = addressOpen[trip.id] ?? !(hasStart && hasEnd);
+
+    return (
+      <div className="route">
+        <button
+          type="button"
+          className="route__toggle"
+          aria-expanded={openNow}
+          aria-controls={addressesId}
+          aria-label={`${addressSummary}, ${openNow ? 'hide' : 'edit'} addresses`}
+          onClick={() =>
+            setAddressOpen((existing) => ({ ...existing, [trip.id]: !openNow }))
+          }
+        >
+          <svg
+            className="route__line"
+            width="14"
+            height="74"
+            viewBox="0 0 14 74"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <circle cx="7" cy="6" r="5" fill="none" stroke="currentColor" strokeWidth="2" />
+            <line
+              x1="7"
+              y1="13"
+              x2="7"
+              y2="61"
+              stroke="var(--progress-track)"
+              strokeWidth="2"
+              strokeDasharray="3 4"
+            />
+            <circle cx="7" cy="68" r="6" fill="currentColor" />
+          </svg>
+          <span className="route__places" aria-hidden="true">
+            <span className={`route__place route__place--start${hasStart ? '' : ' route__place--missing'}`}>
+              {hasStart ? startAddress : 'Add start'}
+            </span>
+            <span className={`route__place route__place--end${hasEnd ? '' : ' route__place--missing'}`}>
+              {hasEnd ? endAddress : 'Add destination'}
+            </span>
+          </span>
+          <span className="route__action" aria-hidden="true">
+            {openNow ? 'Hide' : 'Edit'}
+          </span>
+        </button>
+
+        <div className="route__panel" id={addressesId} hidden={!openNow}>
+          <label className="field">
+            <span className="field__label">Start address</span>
+            <input
+              type="text"
+              autoComplete="street-address"
+              enterKeyHint="next"
+              value={draft.start_address}
+              onChange={(event) => updateDraft(trip, { start_address: event.target.value })}
+              placeholder="Add start address"
+            />
+          </label>
+
+          <label className="field">
+            <span className="field__label">End address</span>
+            <input
+              type="text"
+              autoComplete="street-address"
+              enterKeyHint="next"
+              value={draft.end_address}
+              onChange={(event) => updateDraft(trip, { end_address: event.target.value })}
+              placeholder="Add destination"
+            />
+          </label>
+
+          <label className="field">
+            <span className="field__label">Distance (mi)</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="0.1"
+              value={draft.miles}
+              onChange={(event) => updateDraft(trip, { miles: event.target.value })}
+            />
+          </label>
+        </div>
+      </div>
+    );
+  }
+
+  function renderPurpose(trip: Trip, draft: TripDraft) {
+    return (
+      <label className="field drive-card__purpose">
+        <span className="field__label">Purpose note</span>
+        <input
+          type="text"
+          enterKeyHint="done"
+          value={draft.purpose_note}
+          onChange={(event) => updateDraft(trip, { purpose_note: event.target.value })}
+          placeholder={
+            draft.category === 'business' ? 'Who or what was it for?' : 'e.g. Client site visit'
+          }
+        />
+      </label>
+    );
+  }
+
+  function renderTiles(trip: Trip, draft: TripDraft, labelId: string, compact: boolean) {
+    return (
+      <div
+        className={`category-tiles review-tiles${compact ? ' review-tiles--compact' : ''}`}
+        role="group"
+        aria-labelledby={labelId}
+        aria-describedby={CATEGORY_DEFS_ID}
+        id={`${domId(trip.id)}-category`}
+      >
+        {CATEGORY_OPTIONS.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            className="category-tile"
+            aria-pressed={draft.category === option.value}
+            onClick={() => updateDraft(trip, { category: option.value })}
+          >
+            {option.icon}
+            <span>{option.label}</span>
+          </button>
+        ))}
+      </div>
+    );
+  }
+
+  function renderDelete(trip: Trip) {
+    const isSaving = saving?.id === trip.id;
+    const isDeleting = isSaving && saving?.action === 'delete';
+    return (
+      <div className="drive-card__foot">
+        <button
+          type="button"
+          className="drive-card__delete"
+          disabled={isSaving}
+          aria-label={`Delete drive, ${formatDateTime(trip.started_at)}`}
+          onClick={() => void handleDelete(trip)}
+        >
+          {isDeleting ? 'Deleting…' : 'Delete drive'}
+        </button>
+      </div>
+    );
+  }
+
+  function renderCardTop(trip: Trip, headingLevel: 'h2' | 'h3', badge: ReactNode) {
+    const tripDomId = domId(trip.id);
+    const duration = formatDuration(trip.started_at, trip.ended_at);
+    const Heading = headingLevel;
+    return (
+      <div className="drive-card__top">
+        <Heading className="drive-card__when" id={`${tripDomId}-when`} tabIndex={-1}>
+          <time dateTime={trip.started_at}>
+            {`${formatDay(trip.started_at)} · ${formatTime(trip.started_at)}`}
+          </time>
+        </Heading>
+        <p className="drive-card__meta" id={`${tripDomId}-meta`}>
+          {duration === null ? trip.vehicle_name : `${trip.vehicle_name} · ${duration}`}
+        </p>
+        {badge}
+      </div>
+    );
+  }
+
+  function renderMiles(trip: Trip, draft: TripDraft) {
+    const miles = changedMiles(trip, draft) ?? trip.distance_miles;
+    return (
+      <p className="drive-card__miles">
+        <span className="figure drive-card__figure">{formatMiles(miles)}</span>
+        <span className="drive-card__unit"> mi</span>
+      </p>
+    );
+  }
+
+  function renderReceipt(trip: Trip, inline: boolean) {
+    const tripDomId = domId(trip.id);
+    const isUndoing = saving?.id === trip.id;
+    const cardError = cardErrors[trip.id];
+    const label = formatDateTime(trip.started_at);
+    const Tag = inline ? 'div' : 'li';
+
+    return (
+      <Tag className={`review-receipt${inline ? ' review-receipt--inline' : ''}`} key={trip.id}>
+        <p className="review-receipt__text">
+          {inline ? <span className="review-receipt__stamp">Reviewed</span> : null}
+          <span className="review-receipt__line">
+            <span className="visually-hidden">{label}, </span>
+            <strong>{CATEGORY_LABELS[trip.category]}</strong>
+            {` · ${formatMiles(trip.distance_miles)} mi · ${formatTime(trip.started_at)}`}
+          </span>
+        </p>
+        <button
+          type="button"
+          className="review-receipt__undo"
+          id={`${tripDomId}-undo`}
+          disabled={isUndoing}
+          aria-label={`Undo review, ${label}`}
+          onClick={() => void handleMarkUnreviewed(trip)}
+        >
+          {isUndoing ? 'Undoing…' : 'Undo'}
+        </button>
+        {cardError !== undefined ? (
+          <p className="card-alert review-receipt__alert" role="alert">
+            {cardError}
+          </p>
+        ) : null}
+      </Tag>
+    );
+  }
+
+  /** The Unreviewed queue: one drive, its category choice under the thumb. */
+  function renderFocus(trip: Trip) {
+    const draft = drafts[trip.id] ?? draftFromTrip(trip);
+    const tripDomId = domId(trip.id);
+    const isSaving = saving?.id === trip.id;
+    const isConfirming = isSaving && saving?.action === 'confirm';
+    const needsCategory = draft.category === 'unassigned';
+    const hintId = `${tripDomId}-category-hint`;
+    const errorId = `${tripDomId}-error`;
+    const labelId = `${tripDomId}-category-label`;
+    const cardError = cardErrors[trip.id];
+    const describedBy =
+      [needsCategory ? hintId : null, cardError !== undefined ? errorId : null]
+        .filter(Boolean)
+        .join(' ') || undefined;
+    const lastReceipt =
+      lastSettledId !== null && settled[lastSettledId] !== undefined
+        ? (trips.find((item) => item.id === lastSettledId) ?? null)
+        : null;
+
+    return (
+      <div className="review-focus">
+        <article
+          className="card drive-card"
+          key={trip.id}
+          aria-labelledby={`${tripDomId}-when ${tripDomId}-meta`}
+        >
+          {renderCardTop(trip, 'h2', null)}
+          {renderMiles(trip, draft)}
+          {renderRoute(trip, draft)}
+          {renderPurpose(trip, draft)}
+          {renderDelete(trip)}
+        </article>
+
+        <div className="review-dock">
+          <div className="review-dock__head">
+            <p className="label" id={labelId}>
+              This drive was…
+            </p>
+            {renderGlossary()}
+          </div>
+          {renderTiles(trip, draft, labelId, false)}
+          {needsCategory ? (
+            <p className="chip-hint review-dock__hint" id={hintId}>
+              No category yet. Choose one to confirm this drive.
+            </p>
+          ) : null}
+          {cardError !== undefined ? (
+            <p className="card-alert review-dock__alert" id={errorId} role="alert">
+              {cardError}
+            </p>
+          ) : null}
+          <div className="review-dock__actions">
+            <button
+              type="button"
+              className="btn btn--primary review-dock__confirm"
+              disabled={isSaving}
+              aria-disabled={needsCategory ? 'true' : undefined}
+              aria-describedby={describedBy}
+              onClick={() => {
+                if (!needsCategory) {
+                  void handleConfirm(trip);
+                }
+              }}
+            >
+              {isConfirming
+                ? 'Saving…'
+                : cardError !== undefined
+                  ? 'Try confirming again'
+                  : 'Confirm & next'}
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost review-dock__skip"
+              disabled={isSaving}
+              onClick={() => handleSkip(trip)}
+            >
+              Skip
+            </button>
+          </div>
+          {lastReceipt !== null ? renderReceipt(lastReceipt, true) : null}
+        </div>
+      </div>
+    );
+  }
+
+  /** Under All: every loaded drive as a compact, editable card. */
+  function renderListCard(trip: Trip) {
+    const draft = drafts[trip.id] ?? draftFromTrip(trip);
+    const isSaving = saving?.id === trip.id;
+    const isConfirming = isSaving && saving?.action === 'confirm';
+    const isUnreviewing = isSaving && saving?.action === 'unreview';
+    const needsCategory = draft.category === 'unassigned';
+    const tripDomId = domId(trip.id);
+    const hintId = `${tripDomId}-category-hint`;
+    const errorId = `${tripDomId}-error`;
+    const labelId = `${tripDomId}-category-label`;
+    const label = formatDateTime(trip.started_at);
+    const isReviewed = trip.review_status === 'reviewed';
+    const cardError = cardErrors[trip.id];
     const canSaveChanges = isReviewed && draftDiffersFromTrip(trip, draft);
     const describedBy =
       [needsCategory ? hintId : null, cardError !== undefined ? errorId : null]
@@ -554,124 +1173,25 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
         .join(' ') || undefined;
 
     return (
-      <article className="trip-card" key={trip.id} aria-labelledby={`${timeId} ${metaId}`}>
-        <header className="trip-card__head">
-          <p className="trip-card__meta" id={metaId}>
-            <span className="trip-card__miles">{formatMiles(trip.distance_miles)}</span>
-            <span className="trip-card__unit"> mi</span>
-            <span className="trip-card__vehicle">{` · ${trip.vehicle_name}`}</span>
-          </p>
-          <time className="trip-card__time" id={timeId} dateTime={trip.started_at}>
-            <span className="visually-hidden">{label}</span>
-            <span aria-hidden="true">{formatTime(trip.started_at)}</span>
-          </time>
-          {/* In the Unreviewed queue every card is unreviewed, so the stamp
-              only earns its place where the two states mix. */}
-          {filter === 'all' ? (
-            <span className={`badge badge--${trip.review_status}`}>
-              {isReviewed ? 'Reviewed' : 'Unreviewed'}
-            </span>
-          ) : null}
-        </header>
+      <article
+        className="card drive-card drive-card--compact"
+        key={trip.id}
+        aria-labelledby={`${tripDomId}-when ${tripDomId}-meta`}
+      >
+        {renderCardTop(
+          trip,
+          'h3',
+          <span className={`badge badge--${trip.review_status}`}>
+            {isReviewed ? 'Reviewed' : 'Unreviewed'}
+          </span>,
+        )}
+        {renderMiles(trip, draft)}
+        {renderRoute(trip, draft)}
 
-        <div className="addr">
-          <button
-            type="button"
-            className="addr__toggle"
-            aria-expanded={addressOpenNow}
-            aria-controls={addressesId}
-            aria-label={`${addressSummary}, ${addressOpenNow ? 'hide' : 'edit'} addresses`}
-            onClick={() =>
-              setAddressOpen((current) => ({
-                ...current,
-                [trip.id]: !addressOpenNow,
-              }))
-            }
-          >
-            <span className="addr__summary" aria-hidden="true">
-              {hasStart || hasEnd ? (
-                <>
-                  <span
-                    className={`addr__place addr__place--start${hasStart ? '' : ' addr__place--missing'}`}
-                  >
-                    {hasStart ? startAddress : 'Add start'}
-                  </span>
-                  <span className="addr__arrow" aria-hidden="true">
-                    →
-                  </span>
-                  <span
-                    className={`addr__place addr__place--end${hasEnd ? '' : ' addr__place--missing'}`}
-                  >
-                    {hasEnd ? endAddress : 'Add destination'}
-                  </span>
-                </>
-              ) : (
-                <span className="addr__place addr__place--missing">Add addresses</span>
-              )}
-            </span>
-            <span className="addr__action" aria-hidden="true">
-              {addressOpenNow ? 'Hide' : 'Edit'}
-            </span>
-          </button>
-
-          <div className="addr__panel" id={addressesId} hidden={!addressOpenNow}>
-            <label className="field">
-              <span className="field__label">Start address</span>
-              <input
-                type="text"
-                autoComplete="street-address"
-                enterKeyHint="next"
-                value={draft.start_address}
-                onChange={(event) => updateDraft(trip, { start_address: event.target.value })}
-                placeholder="Add start address"
-              />
-            </label>
-
-            <label className="field">
-              <span className="field__label">End address</span>
-              <input
-                type="text"
-                autoComplete="street-address"
-                enterKeyHint="next"
-                value={draft.end_address}
-                onChange={(event) => updateDraft(trip, { end_address: event.target.value })}
-                placeholder="Add destination"
-              />
-            </label>
-
-            <label className="field">
-              <span className="field__label">Distance (mi)</span>
-              <input
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="0.1"
-                value={draft.miles}
-                onChange={(event) => updateDraft(trip, { miles: event.target.value })}
-              />
-            </label>
-          </div>
-        </div>
-
-        <div
-          className="chips"
-          role="group"
-          aria-label="Category"
-          aria-describedby={CATEGORY_DEFS_ID}
-          id={`${tripDomId}-category`}
-        >
-          {CATEGORY_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              className="chip"
-              aria-pressed={draft.category === option.value}
-              onClick={() => updateDraft(trip, { category: option.value })}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
+        <p className="label drive-card__label" id={labelId}>
+          Category
+        </p>
+        {renderTiles(trip, draft, labelId, true)}
 
         {needsCategory ? (
           <p className="chip-hint" id={hintId}>
@@ -681,18 +1201,7 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
           </p>
         ) : null}
 
-        <label className="field">
-          <span className="field__label">Purpose note</span>
-          <input
-            type="text"
-            enterKeyHint="done"
-            value={draft.purpose_note}
-            onChange={(event) => updateDraft(trip, { purpose_note: event.target.value })}
-            placeholder={
-              draft.category === 'business' ? 'Who or what was it for?' : 'e.g. Client site visit'
-            }
-          />
-        </label>
+        {renderPurpose(trip, draft)}
 
         {cardError !== undefined ? (
           <p className="card-alert" id={errorId} role="alert">
@@ -701,7 +1210,7 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
         ) : null}
 
         {isReviewed ? (
-          <div className="trip-card__actions">
+          <div className="drive-card__actions">
             {/* A reviewed record has nothing left to confirm. Only a real edit
                 earns a commit, so the reversible action is the action at rest. */}
             {canSaveChanges ? (
@@ -728,7 +1237,7 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
             </button>
           </div>
         ) : (
-          <div className="trip-card__actions">
+          <div className="drive-card__actions">
             <button
               type="button"
               className="btn btn--primary btn--block"
@@ -751,103 +1260,183 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
           </div>
         )}
 
-        <button
-          type="button"
-          className="trip-card__danger"
-          disabled={isSaving}
-          aria-label={`Delete drive, ${label}`}
-          onClick={() => void handleDelete(trip)}
-        >
-          {isDeleting ? 'Deleting…' : 'Delete drive'}
-        </button>
+        {renderDelete(trip)}
       </article>
     );
   }
 
-  function renderReceipt(trip: Trip) {
-    const tripDomId = domId(trip.id);
-    const isUndoing = saving?.id === trip.id;
-    const cardError = cardErrors[trip.id];
-    const label = formatDateTime(trip.started_at);
-
+  function renderDone() {
+    const reviewedCount = settledTrips.length;
     return (
-      <div className="receipt" key={trip.id}>
-        <p className="receipt__text">
-          <span className="receipt__stamp">Reviewed</span>
-          <span>
-            <span className="visually-hidden">{label}, </span>
-            <strong>{CATEGORY_LABELS[trip.category]}</strong>
-            {` · ${formatMiles(trip.distance_miles)} mi · ${formatTime(trip.started_at)}`}
-          </span>
-        </p>
-        <button
-          type="button"
-          className="receipt__undo"
-          id={`${tripDomId}-undo`}
-          disabled={isUndoing}
-          aria-label={`Undo review, ${label}`}
-          onClick={() => void handleMarkUnreviewed(trip)}
-        >
-          {isUndoing ? 'Undoing…' : 'Undo'}
-        </button>
-        {cardError !== undefined ? (
-          <p className="card-alert receipt__alert" role="alert">
-            {cardError}
+      <div className="review-done">
+        <section className="card review-done__card" aria-labelledby={DONE_HEADING_ID}>
+          <svg
+            className="review-done__check"
+            width="72"
+            height="72"
+            viewBox="0 0 72 72"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <circle cx="36" cy="36" r="34" />
+            <path d="M22 37l9 9 19-20" />
+          </svg>
+          <h2 id={DONE_HEADING_ID} tabIndex={-1}>
+            All caught up
+          </h2>
+          <p className="review-done__text">
+            {reviewedCount > 0
+              ? `${describeDrives(reviewedCount)} reviewed, ${formatMiles(settledMiles)} mi.`
+              : 'No drives are waiting for review.'}
+            <br />
+            Reviewed drives stay under All if you need to change one.
           </p>
+        </section>
+
+        {reviewedCount > 0 ? (
+          <>
+            <p className="label review-done__label" id="review-done-list">
+              Just reviewed
+            </p>
+            <ul className="review-done__list" aria-labelledby="review-done-list">
+              {settledTrips.map((trip) => renderReceipt(trip, false))}
+            </ul>
+          </>
+        ) : null}
+
+        {onOpenLedger !== undefined || onAddTrip !== undefined ? (
+          <div className="review-done__actions">
+            {onOpenLedger !== undefined ? (
+              <button type="button" className="btn btn--primary" onClick={onOpenLedger}>
+                Open ledger
+              </button>
+            ) : null}
+            {onAddTrip !== undefined ? (
+              <button type="button" className="btn btn--quiet" onClick={onAddTrip}>
+                Add missed drive
+              </button>
+            ) : null}
+          </div>
         ) : null}
       </div>
     );
   }
 
-  return (
-    <section className="review" aria-labelledby={HEADING_ID}>
-      <div className="review__head">
-        <div className="review__title">
-          <h2 id={HEADING_ID} tabIndex={-1}>
-            Trips
-          </h2>
-          {!loading && summary !== null ? (
-            <p className="review__summary">{summary}</p>
-          ) : null}
-        </div>
-        <div className="segmented" role="group" aria-label="Trip filter">
+  function renderQueue() {
+    if (current !== null) {
+      return renderFocus(current);
+    }
+    if (queueClear) {
+      return renderDone();
+    }
+    // Every loaded drive is settled but older ones remain on the server.
+    return loadMoreError !== null ? (
+      <div className="state state--error" role="alert">
+        <p>{loadMoreError}</p>
+        <button type="button" className="btn btn--primary" onClick={() => setLoadMoreError(null)}>
+          Try again
+        </button>
+      </div>
+    ) : (
+      <p className="state" role="status">
+        Loading more drives…
+      </p>
+    );
+  }
+
+  function renderList() {
+    return (
+      <>
+        {trips.length > 0 ? (
+          <div className="review-list">
+            {groupByDay(trips).map((group) => (
+              <section className="review-day" key={group.key} aria-label={group.label}>
+                <h2 className="review-day__head">
+                  <span>{group.label}</span>
+                  <span className="review-day__miles">{formatMiles(group.miles)} mi</span>
+                </h2>
+                <div className="review-day__list">{group.trips.map(renderListCard)}</div>
+              </section>
+            ))}
+          </div>
+        ) : null}
+
+        {queueClear ? (
+          <p className="state state--empty">
+            No trips have been captured yet. Drives appear here once your phone syncs them.
+          </p>
+        ) : null}
+
+        {loadMoreError !== null ? (
+          <p className="card-alert" role="alert">
+            {loadMoreError}
+          </p>
+        ) : null}
+
+        {more ? (
           <button
             type="button"
-            aria-pressed={filter === 'unreviewed'}
-            onClick={() => selectFilter('unreviewed')}
+            className="btn btn--quiet btn--block"
+            disabled={loadingMore}
+            onClick={() => void handleLoadOlder()}
           >
-            Unreviewed
+            {loadingMore ? 'Loading older drives…' : 'Load older drives'}
           </button>
-          <button type="button" aria-pressed={filter === 'all'} onClick={() => selectFilter('all')}>
-            All
-          </button>
-        </div>
-        {pending.length > 0 ? (
-          <details className="glossary">
-            <summary>What counts as business?</summary>
-            <p className="chip-hint" id={CATEGORY_DEFS_ID}>
-              Business — a drive for a client, job site, or work errand. Commuting — your regular
-              trip to your usual workplace. Personal — any other drive.
-            </p>
-          </details>
         ) : null}
-      </div>
+      </>
+    );
+  }
+
+  const showStrip = ready && isQueue && (current !== null || (queueClear && settledTrips.length > 0));
+
+  return (
+    <section
+      className={`review${isQueue ? ' review--queue' : ' review--list'}`}
+      aria-labelledby={HEADING_ID}
+    >
+      <header className="review-head">
+        <div className="review-head__title">
+          <h1 id={HEADING_ID} tabIndex={-1}>
+            Review
+          </h1>
+          {renderSummary()}
+        </div>
+        {showStrip ? (
+          <ProgressStrip
+            trips={trips}
+            settled={settled}
+            currentId={current?.id ?? null}
+            more={more}
+          />
+        ) : null}
+        <div className="review-head__tools">
+          <div className="segmented review-head__filter" role="group" aria-label="Trip filter">
+            <button
+              type="button"
+              aria-pressed={filter === 'unreviewed'}
+              onClick={() => selectFilter('unreviewed')}
+            >
+              Unreviewed
+            </button>
+            <button
+              type="button"
+              aria-pressed={filter === 'all'}
+              onClick={() => selectFilter('all')}
+            >
+              All
+            </button>
+          </div>
+          {!isQueue && ready && pending.length > 0 ? renderGlossary() : null}
+        </div>
+      </header>
 
       <p className="visually-hidden" role="status">
         {announcement}
       </p>
 
-      {!sessionExpired && !loading ? (
-        <AddTripForm
-          defaultVehicle={trips[0]?.vehicle_name ?? ''}
-          onCreated={handleCreated}
-          onSessionExpired={() => setSessionExpired(true)}
-        />
-      ) : null}
-
       {sessionExpired ? (
         <div className="state state--session" role="alert">
-          <h3>Session expired</h3>
+          <h2>Session expired</h2>
           <p>Your Cloudflare Access session has ended. Reload the page to sign in again.</p>
           <button type="button" className="btn btn--primary" onClick={() => window.location.reload()}>
             Reload
@@ -857,58 +1446,17 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
         <p className="state" role="status">
           Loading trips…
         </p>
-      ) : error && trips.length === 0 ? (
+      ) : error !== null && trips.length === 0 ? (
         <div className="state state--error" role="alert">
           <p>{error}</p>
           <button type="button" className="btn btn--primary" onClick={triggerReload}>
             Try again
           </button>
         </div>
+      ) : isQueue ? (
+        renderQueue()
       ) : (
-        <>
-          {trips.length > 0 ? (
-            <div className="trip-list">
-              {groupByDay(trips).map((group) => (
-                <section className="day" key={group.key} aria-label={group.label}>
-                  <h3 className="day__head">
-                    <span>{group.label}</span>
-                    <span className="day__miles">{formatMiles(group.miles)} mi</span>
-                  </h3>
-                  <div className="day__list">
-                    {group.trips.map((trip) =>
-                      settled[trip.id] !== undefined ? renderReceipt(trip) : renderCard(trip),
-                    )}
-                  </div>
-                </section>
-              ))}
-            </div>
-          ) : null}
-
-          {queueClear ? (
-            <p className="state state--empty">
-              {filter === 'unreviewed'
-                ? "You're all caught up. No unreviewed trips. Reviewed drives stay under All if you need to change one."
-                : 'No trips have been captured yet. Drives appear here once your phone syncs them.'}
-            </p>
-          ) : null}
-
-          {loadMoreError !== null ? (
-            <p className="card-alert" role="alert">
-              {loadMoreError}
-            </p>
-          ) : null}
-
-          {nextCursor !== null ? (
-            <button
-              type="button"
-              className="btn btn--quiet btn--block"
-              disabled={loadingMore}
-              onClick={() => void handleLoadOlder()}
-            >
-              {loadingMore ? 'Loading older drives…' : 'Load older drives'}
-            </button>
-          ) : null}
-        </>
+        renderList()
       )}
     </section>
   );

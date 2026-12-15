@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
-import { fetchExportSummary, listTrips, type Trip } from '../src/api';
+import { createTrip, fetchExportSummary, listTrips, type Trip } from '../src/api';
 
 vi.mock('../src/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/api')>();
@@ -10,6 +10,7 @@ vi.mock('../src/api', async (importOriginal) => {
     ...actual,
     listTrips: vi.fn(),
     updateTrip: vi.fn(),
+    createTrip: vi.fn(),
     fetchExportCsv: vi.fn(),
     fetchExportSummary: vi.fn(),
   };
@@ -54,14 +55,15 @@ describe('App', () => {
 
     render(<App />);
 
-    await user.type(await screen.findByLabelText('Purpose note'), 'Parking permit run');
+    const review = screen.getByRole('region', { name: 'Review' });
+    await user.type(await within(review).findByLabelText('Purpose note'), 'Parking permit run');
 
     await user.click(screen.getByRole('button', { name: 'Ledger' }));
-    expect(screen.getByRole('heading', { name: 'Export' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Ledger' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /^Review/ }));
 
-    expect(screen.getByLabelText('Purpose note')).toHaveValue('Parking permit run');
+    expect(within(review).getByLabelText('Purpose note')).toHaveValue('Parking permit run');
     expect(listTrips).toHaveBeenCalledTimes(1);
   });
 
@@ -95,5 +97,69 @@ describe('App', () => {
 
     expect(screen.getByRole('button', { name: 'Add trip' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('heading', { level: 1, name: 'Add a missed drive' })).toBeInTheDocument();
+  });
+
+  it('moves from the caught-up screen to the ledger or the add screen', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listTrips).mockResolvedValue({ trips: [], next_cursor: null });
+
+    render(<App />);
+
+    await user.click(await screen.findByRole('button', { name: 'Open ledger' }));
+    expect(screen.getByRole('button', { name: 'Ledger' })).toHaveAttribute('aria-current', 'page');
+
+    await user.click(screen.getByRole('button', { name: /^Review/ }));
+    await user.click(screen.getByRole('button', { name: 'Add missed drive' }));
+    expect(screen.getByRole('button', { name: 'Add trip' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('puts a drive added on the Add trip tab into the queue without reloading it', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listTrips).mockResolvedValue({ trips: [makeTrip()], next_cursor: null });
+    vi.mocked(createTrip).mockImplementation((payload) =>
+      Promise.resolve(
+        makeTrip({
+          ...payload,
+          id: 'manual-1',
+          start_lat: null,
+          start_lng: null,
+          end_lat: null,
+          end_lng: null,
+          start_address: payload.start_address ?? null,
+          end_address: payload.end_address ?? null,
+          purpose_note: payload.purpose_note ?? null,
+          distance_source: 'manual',
+          trigger_source: 'manual',
+        }),
+      ),
+    );
+
+    render(<App />);
+
+    const review = screen.getByRole('region', { name: 'Review' });
+    await user.type(await within(review).findByLabelText('Purpose note'), 'Parking permit run');
+
+    await user.click(screen.getByRole('button', { name: 'Add trip' }));
+    const add = screen.getByRole('region', { name: 'Add a missed drive' });
+    const scope = within(add);
+
+    // The vehicle starts as the one on the newest drive in the queue.
+    expect(scope.getByLabelText('Vehicle')).toHaveValue('Blue Subaru');
+
+    const date = scope.getByLabelText('Date');
+    await user.clear(date);
+    await user.type(date, '2026-11-20');
+    await user.type(scope.getByLabelText('Set off'), '09:00');
+    await user.type(scope.getByLabelText('Miles'), '14.26');
+    await user.click(scope.getByRole('button', { name: 'Business' }));
+    await user.click(scope.getByRole('button', { name: 'Add to review queue' }));
+
+    expect(await within(review).findByText('14.3')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Review/ })).toHaveAttribute('aria-current', 'page');
+    expect(listTrips).toHaveBeenCalledTimes(1);
+
+    // The draft typed on the other drive survived.
+    await user.click(within(review).getByRole('button', { name: 'Skip' }));
+    expect(within(review).getByLabelText('Purpose note')).toHaveValue('Parking permit run');
   });
 });

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import ReviewQueue from './components/ReviewQueue';
+import type { Trip } from './api';
+import ReviewQueue, { type AddedTrip } from './components/ReviewQueue';
 import ExportView from './components/ExportView';
 import AddTripScreen from './components/AddTripScreen';
 
@@ -54,36 +55,56 @@ const TABS: ReadonlyArray<{ id: Tab; label: string; icon: ReactNode }> = [
  */
 export default function App() {
   const [tab, setTab] = useState<Tab>('trips');
+  /**
+   * The add screen mounts on first visit: its form reads the default vehicle
+   * once, and by then the queue has usually reported the newest drive's.
+   */
+  const [addMounted, setAddMounted] = useState(false);
   /** The Unreviewed queue's own count ("5", or "200+" while older pages remain). */
   const [toReview, setToReview] = useState<string | null>(null);
   /** Vehicle of the last drive added by hand, to prefill the next one. */
   const [addedVehicle, setAddedVehicle] = useState('');
-  /**
-   * Bumped when a drive is added from the Add trip tab, to remount the queue so
-   * it reloads and shows the new drive. (Interim: this discards unsaved drafts
-   * in the queue; ReviewQueue should refresh in place instead.)
-   */
-  const [queueKey, setQueueKey] = useState(0);
+  /** Vehicle on the newest drive in the queue, until one has been added by hand. */
+  const [queueVehicle, setQueueVehicle] = useState('');
+  /** The last drive added from the Add trip tab; the queue slots it in without reloading. */
+  const [addedTrip, setAddedTrip] = useState<AddedTrip | null>(null);
+
+  function selectTab(next: Tab) {
+    if (next === 'add') {
+      setAddMounted(true);
+    }
+    setTab(next);
+  }
+
+  function handleCreated(trip: Trip) {
+    setAddedVehicle(trip.vehicle_name);
+    setAddedTrip((previous) => ({ trip, nonce: (previous?.nonce ?? 0) + 1 }));
+    setTab('trips');
+  }
 
   return (
     <div className="app">
       <main className="app-main">
         {/* All views stay mounted so switching tabs never discards typed drafts. */}
         <div hidden={tab !== 'trips'}>
-          <ReviewQueue key={queueKey} onToReviewChange={setToReview} />
+          <ReviewQueue
+            onToReviewChange={setToReview}
+            onDefaultVehicleChange={setQueueVehicle}
+            addedTrip={addedTrip}
+            onOpenLedger={() => selectTab('export')}
+            onAddTrip={() => selectTab('add')}
+          />
         </div>
         <div hidden={tab !== 'export'}>
           <ExportView active={tab === 'export'} onReviewDrives={() => setTab('trips')} />
         </div>
         <div hidden={tab !== 'add'}>
-          <AddTripScreen
-            defaultVehicle={addedVehicle}
-            onCreated={(trip) => {
-              setAddedVehicle(trip.vehicle_name);
-              setQueueKey((key) => key + 1);
-              setTab('trips');
-            }}
-          />
+          {addMounted ? (
+            <AddTripScreen
+              defaultVehicle={addedVehicle || queueVehicle}
+              onCreated={handleCreated}
+            />
+          ) : null}
         </div>
       </main>
 
@@ -95,7 +116,7 @@ export default function App() {
               type="button"
               className="tab-button"
               aria-current={tab === id ? 'page' : undefined}
-              onClick={() => setTab(id)}
+              onClick={() => selectTab(id)}
             >
               {icon}
               {label}
