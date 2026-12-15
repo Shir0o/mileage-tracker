@@ -381,8 +381,8 @@ async function main() {
   }
   console.log('\nFirst trips:');
   for (const trip of trips.slice(0, 5)) {
-    const { started_at: started, distance_miles: distance, category, start_address: from, end_address: to } = trip.payload;
-    console.log(`  ${started}  ${distance} mi  ${category}  ${from ?? '?'} → ${to ?? '?'}`);
+    const { started_at: started, distance_miles: distance, category } = trip.payload;
+    console.log(`  ${started}  ${distance} mi  ${category}`);
   }
 
   if (!options.commit) {

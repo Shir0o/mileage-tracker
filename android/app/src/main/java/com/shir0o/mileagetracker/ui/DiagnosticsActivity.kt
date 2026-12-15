@@ -431,7 +431,7 @@ private fun DiagnosticsScreen() {
                                     app.database.pairedVehicleDao().delete(vehicle.macAddress)
                                     app.diagnostics(
                                         "pairing",
-                                        "Removed vehicle ${vehicle.vehicleName} (${vehicle.macAddress})",
+                                        "Removed vehicle ${vehicle.vehicleName}",
                                     )
                                 }
                             }) {
@@ -477,8 +477,8 @@ private fun DiagnosticsScreen() {
                         Button(onClick = {
                             val url = backendUrl.trim()
                             when {
-                                !url.startsWith("https://") && !url.startsWith("http://") -> {
-                                    showToast(context, "URL must start with http:// or https://")
+                                !url.startsWith("https://") -> {
+                                    showToast(context, "URL must start with https://")
                                 }
                                 ingestToken.isBlank() -> {
                                     showToast(context, "Ingest token is required")
@@ -602,7 +602,7 @@ private fun DiagnosticsScreen() {
                     val observing = DevicePresenceRegistrar.observe(context, candidate.associationId)
                     app.diagnostics(
                         "pairing",
-                        "Paired ${candidate.macAddress} as $trimmed; presence observing=$observing",
+                        "Paired vehicle as $trimmed; presence observing=$observing",
                     )
                     namingCandidate = null
                     showToast(context, "$trimmed paired")
