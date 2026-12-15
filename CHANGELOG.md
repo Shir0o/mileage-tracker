@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/Shir0o/mileage-tracker/compare/v0.8.1...v0.9.0) (2026-12-15)
+
+
+### Features
+
+* **privacy:** encrypt LocalDb with SQLCipher and Keystore key (closes [#43](https://github.com/Shir0o/mileage-tracker/issues/43)) ([#45](https://github.com/Shir0o/mileage-tracker/issues/45)) ([0b1a788](https://github.com/Shir0o/mileage-tracker/commit/0b1a78855452ae8200c7dfc48e76a05367ed7323))
+
 ## [0.8.1](https://github.com/Shir0o/mileage-tracker/compare/v0.8.0...v0.8.1) (2026-12-15)
 
 
