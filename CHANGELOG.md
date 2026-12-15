@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/Shir0o/mileage-tracker/compare/v0.6.0...v0.7.0) (2026-12-15)
+
+
+### Features
+
+* **mcp:** allow read-write trip access ([#38](https://github.com/Shir0o/mileage-tracker/issues/38)) ([7155d4f](https://github.com/Shir0o/mileage-tracker/commit/7155d4fe9eb33823eaa496c02dc18b82d4e0cd81))
+
 ## [0.6.0](https://github.com/Shir0o/mileage-tracker/compare/v0.5.0...v0.6.0) (2026-12-15)
 
 
