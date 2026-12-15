@@ -166,7 +166,7 @@ class TripForegroundService : Service() {
         change.finalizedTrip?.let { persistFinalized(it) }
         change.startedTripId?.let { newTripId ->
             createTripRow(newTripId, mac, label)
-            app.diagnostics(TAG, "Trip $newTripId started for $label ($mac)")
+            app.diagnostics(TAG, "Trip $newTripId started for $label")
         }
         if (change.resumedTripId != null) {
             app.diagnostics(TAG, "Trip ${change.resumedTripId} resumed for $label")
@@ -191,7 +191,7 @@ class TripForegroundService : Service() {
         if (machine.tripId != null) {
             checkpoint(machine.tripId!!)
         }
-        app.diagnostics(TAG, "Car $mac disconnected; grace window started")
+        app.diagnostics(TAG, "Car disconnected; grace window started")
         startGraceTicker()
         publish()
     }

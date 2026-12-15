@@ -67,7 +67,7 @@ class CarCompanionService : CompanionDeviceService() {
 
         when (event.event) {
             DevicePresenceEvent.EVENT_BT_CONNECTED -> {
-                app.diagnostics(TAG, "BT connected: $displayName ($mac)")
+                app.diagnostics(TAG, "BT connected: $displayName")
                 startTripService(
                     TripForegroundService.startIntent(this, mac, displayName),
                     "connect",
@@ -75,7 +75,7 @@ class CarCompanionService : CompanionDeviceService() {
             }
 
             DevicePresenceEvent.EVENT_BT_DISCONNECTED -> {
-                app.diagnostics(TAG, "BT disconnected: $displayName ($mac)")
+                app.diagnostics(TAG, "BT disconnected: $displayName")
                 startTripService(
                     TripForegroundService.commandIntent(
                         this,
