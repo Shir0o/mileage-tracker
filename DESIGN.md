@@ -1,101 +1,108 @@
 ---
 name: Mileage Tracker
-description: A single-column, forest-green review queue for tax-ready mileage records.
+description: A cool-grey, one-drive-at-a-time review flow for tax-ready mileage records, with ink for actions and one electric-blue accent for selection.
 colors:
-  forest: "#14532d"
-  forest-deep: "#0f3f23"
-  forest-wash: "#e7f2ea"
-  amber-ink: "#7a4500"
-  ink: "#171a16"
-  ink-muted: "#5a6159"
-  line: "#d9ddd5"
-  border-control: "#858d83"
-  placeholder: "#6b736a"
-  field: "#f3f4f1"
+  field: "#edeff2"
   card-white: "#ffffff"
-  danger: "#b42318"
-  danger-wash: "#fef3f2"
-  amber-wash: "#fff7e6"
-  amber-line: "#f0d7a5"
-  success-wash: "#e7f6ea"
+  ink: "#0e1116"
+  ink-2: "#3a414b"
+  muted: "#555c66"
+  control-border: "#a3aab5"
+  hairline: "#dce0e5"
+  progress-track: "#c9ced6"
+  accent: "#2140e8"
+  accent-hover: "#1530b8"
+  accent-soft: "#e8ecfd"
+  danger: "#b3261e"
+  danger-soft: "#fdeeec"
+  danger-border: "#f1c0bb"
+  warning-ink: "#6b3f00"
+  warning-ink-strong: "#4f2d00"
+  warning-soft: "#fff4dc"
+  warning-border: "#ecd08f"
+  success-text: "#0b5a3a"
+  success-soft: "#e3f4ea"
 typography:
+  display-figure:
+    fontFamily: "'Space Grotesk', 'Inter', ui-sans-serif, system-ui, sans-serif"
+    fontSize: "4.5rem"
+    fontWeight: 600
+    lineHeight: 0.9
+    letterSpacing: "-0.04em"
   headline:
-    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
-    fontSize: "1.35rem"
+    fontFamily: "'Space Grotesk', 'Inter', ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.625rem"
     fontWeight: 700
-    lineHeight: 1.2
+    lineHeight: 1.15
     letterSpacing: "-0.02em"
-  title:
-    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
-    fontSize: "1.15rem"
-    fontWeight: 700
-    lineHeight: 1.45
-    letterSpacing: "-0.01em"
   body:
-    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+    fontFamily: "'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif"
     fontSize: "1rem"
     fontWeight: 400
     lineHeight: 1.45
   meta:
-    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+    fontFamily: "'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif"
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.45
   label:
-    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+    fontFamily: "'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif"
     fontSize: "0.8125rem"
-    fontWeight: 650
+    fontWeight: 600
     lineHeight: 1.45
   badge:
-    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+    fontFamily: "'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif"
     fontSize: "0.75rem"
     fontWeight: 600
     lineHeight: 1.45
     letterSpacing: "0.01em"
 rounded:
-  control: "10px"
-  md: "12px"
-  lg: "16px"
+  control: "12px"
+  button: "16px"
+  category: "18px"
+  list: "20px"
+  card: "24px"
   pill: "999px"
 components:
   button-primary:
-    backgroundColor: "{colors.forest}"
+    backgroundColor: "{colors.ink}"
     textColor: "{colors.card-white}"
-    rounded: "{rounded.control}"
+    rounded: "{rounded.button}"
     padding: "0 18px"
-    height: "44px"
+    height: "52px"
   button-primary-hover:
-    backgroundColor: "{colors.forest-deep}"
+    backgroundColor: "{colors.ink-2}"
     textColor: "{colors.card-white}"
-    rounded: "{rounded.control}"
+    rounded: "{rounded.button}"
     padding: "0 18px"
-    height: "44px"
-  button-block:
-    backgroundColor: "{colors.forest}"
-    textColor: "{colors.card-white}"
-    rounded: "{rounded.control}"
-    padding: "0 18px"
-    height: "44px"
-    width: "100%"
+    height: "52px"
   button-quiet:
-    backgroundColor: "transparent"
-    textColor: "{colors.forest}"
-    rounded: "{rounded.control}"
+    backgroundColor: "{colors.card-white}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.button}"
     padding: "0 18px"
-    height: "44px"
-    width: "100%"
+    height: "48px"
+  button-ghost:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink-2}"
+    rounded: "{rounded.button}"
+    padding: "0 18px"
+    height: "48px"
+  category-tile:
+    backgroundColor: "{colors.card-white}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.category}"
+    height: "68px"
+  category-tile-selected:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.card-white}"
+    rounded: "{rounded.category}"
+    height: "68px"
   chip:
     backgroundColor: "{colors.card-white}"
     textColor: "{colors.ink}"
     rounded: "{rounded.pill}"
-    padding: "0 15px"
-    height: "44px"
-  chip-selected:
-    backgroundColor: "{colors.forest}"
-    textColor: "{colors.card-white}"
-    rounded: "{rounded.pill}"
-    padding: "0 15px"
-    height: "44px"
+    height: "48px"
   segmented-option-selected:
     backgroundColor: "{colors.card-white}"
     textColor: "{colors.ink}"
@@ -104,277 +111,215 @@ components:
     height: "44px"
   tab-button:
     backgroundColor: "transparent"
-    textColor: "{colors.ink-muted}"
-    rounded: "{rounded.md}"
+    textColor: "{colors.muted}"
+    rounded: "{rounded.control}"
     height: "52px"
   tab-button-active:
-    backgroundColor: "{colors.forest-wash}"
-    textColor: "{colors.forest}"
-    rounded: "{rounded.md}"
+    backgroundColor: "transparent"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.control}"
     height: "52px"
+  tab-count:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.card-white}"
+    rounded: "{rounded.pill}"
+    padding: "1px 6px"
   badge-unreviewed:
-    backgroundColor: "{colors.amber-wash}"
-    textColor: "{colors.amber-ink}"
+    backgroundColor: "{colors.warning-soft}"
+    textColor: "{colors.warning-ink}"
     rounded: "{rounded.pill}"
     padding: "5px 10px"
   badge-reviewed:
-    backgroundColor: "{colors.success-wash}"
-    textColor: "{colors.forest}"
+    backgroundColor: "{colors.success-soft}"
+    textColor: "{colors.success-text}"
     rounded: "{rounded.pill}"
     padding: "5px 10px"
   input:
     backgroundColor: "{colors.card-white}"
     textColor: "{colors.ink}"
     rounded: "{rounded.control}"
-    padding: "10px 12px"
-    height: "44px"
-  trip-card:
+    padding: "10px 14px"
+    height: "46px"
+  card:
     backgroundColor: "{colors.card-white}"
-    rounded: "{rounded.lg}"
-    padding: "16px"
-  panel:
-    backgroundColor: "{colors.card-white}"
-    rounded: "{rounded.lg}"
-    padding: "18px"
+    rounded: "{rounded.card}"
+    padding: "20px"
 ---
 
 # Design System: Mileage Tracker
 
 ## Overview
 
-**Creative North Star: "The Pocket Ledger"**
+**Creative North Star: "The Single Lane"**
 
-This is a working record book that fits one hand: a warm grey field, white sheets, and exactly one ink colour that means *confirmed*. Nothing on screen is decorative. Every element is either a record (time, vehicle, miles, address), a classification (business, commuting, personal), or a stamp (Reviewed / Unreviewed). The visual world was built to survive a phone in daylight, one thumb, and a tax-season backlog — so it trades flourish for legibility, target size, and a single accent that never competes with the data.
+One drive, one decision, then the next. The redesigned app takes the old stack of review forms and narrows it to a single lane: the Review tab shows one drive at a time as one large white card, with the category choice and the commit pushed down toward the thumb. A segmented progress strip at the top says how far through the queue you are, and when the queue is empty the screen says "All caught up". The rest of the interface stays out of that lane: a cool grey field, white cards, ink-black primary actions, and one electric-blue accent that appears only where something is selected, linked, focused, or done.
 
-The density is deliberately uneven: the shell is quiet and wide-margined, while each drive expands into a small form (three address/note fields plus a category row) that the owner must clear. The result reads as a stack of forms on paper rather than a feed. Depth comes from one ambient shadow and hairline sage borders, never from elevation tiers, gradients, or imagery.
+The product is used one-handed on a phone, so the design favours large figures and large targets over density. The miles for a drive are the biggest thing on its card (Space Grotesk, 72px). Actions are 52px tall. Everything else is small, quiet, and grey.
 
-There is no icon set, no logo in the UI, no webfont, no dark theme, and no illustration. The only authored graphic in the product is the app icon: a forest-green square carrying a white road that bends into a check mark, with a forest dashed centre line and a single mint start stop — a captured drive becoming a confirmed record. The same geometry ships as the PWA SVG/PNG set and the Android adaptive icon (with a monochrome layer for themed icons). Motion is limited to 120ms colour, border, and shadow transitions plus a 1px press translation; the translation is removed under `prefers-reduced-motion`.
+The theme is light only (`color-scheme: light`). There is no dark theme, no illustration, and no webfont loaded from a network: Inter and Space Grotesk are self-hosted through `@fontsource` and bundled with the app, so they work offline. Navigation and a few controls use stroke icons (a check, a ledger grid, a plus, and the category and route glyphs), drawn as inline SVG with `currentColor`.
 
 **Key Characteristics:**
-- One forest-green accent (`#14532d`) on a warm off-white field (`#f3f4f1`); no second brand hue.
-- One focus language: a 2px solid forest outline at 2px offset, fields included.
-- System sans-serif only, 16px base, six sizes from 12–21.6px, no display scale.
-- A single 720px column; cards stacked at 14px gaps; fixed bottom tab bar.
-- Every interactive control is at least 44px tall, navigation 52px.
-- One container recipe: white fill, 16px radius, 1px sage seam, one soft ambient shadow. Interactive boundaries wear a darker control border instead of the seam.
-- Pills for categorical and status selection; 10px radius for action controls.
-- Light-only, `color-scheme: light`, no `prefers-color-scheme` branch.
-- All system states are text: no spinners, skeletons, or state icons.
+- Cool grey field (`#edeff2`) with white cards at a 24px radius and one soft shadow.
+- Ink (`#0e1116`) fills the primary action; it is the only filled button colour.
+- One accent, electric blue (`#2140e8`), for selection, links, the focus ring, the current-drive marker, the tab count, and the done check.
+- Inter for body text, Space Grotesk for headings and for figures (miles, totals).
+- Three tabs in a fixed bottom bar: Review, Ledger, Add trip.
+- A single column capped at 720px, with 16px gutters.
+- Every tappable control is at least 44px tall; primary actions are 52px.
 
 ## Colors
 
-A near-monochrome warm-grey surface system interrupted by a single deep forest green, with amber and red reserved exclusively for state.
+A cool neutral surface system, ink for commitment, and one blue for choice. Amber, red, and green exist only to report state.
 
 ### Primary
-- **Deep Forest** (`#14532d`): The only brand colour. Fills the primary button, the selected category chip, the active tab text, and the app's `theme-color`. Also carries the single focus ring: `:focus-visible` draws a 2px solid forest outline at 2px offset on every focusable control.
-- **Forest Shade** (`#0f3f23`): Primary button hover and the pressed fill of an already-selected chip.
-- **Forest Wash** (`#e7f2ea`): Active-tab fill and the lightest sanctioned green.
+- **Ink** (`#0e1116`): Body and heading text, the primary button fill, the selected year pill, the reviewed segments of the progress strip, and the app's `theme-color`. **Ink 2** (`#3a414b`) is the primary button's hover and pressed fill, field labels, and ghost-button text.
 
-### Secondary
-- **Amber Ink** (`#7a4500`): The densest text colour used on amber — the unreviewed badge label and, unusually, the session banner's button fill. It is a status colour that has drifted into a call to action.
+### Accent
+- **Electric Blue** (`#2140e8`): The only accent. It fills the selected category tile and chip, the current segment in the progress strip, the Review tab's count pill, and the done check on the caught-up screen. It colours links, the glossary and disclosure toggles, the "Edit" route action, a missing address, and Undo. It is also the focus ring colour and the border colour on hover and focus. **Accent Hover** (`#1530b8`) is the pressed fill of a selected tile or chip and the link hover. **Accent Soft** (`#e8ecfd`) is the hover wash behind Undo.
 
 ### Neutral
-- **Ledger Field** (`#f3f4f1`): Page background, the manifest `background_color`, and the press fill under quiet actions, unselected chips, and inactive tabs. A warm grey with a faint green cast, not a pure grey.
-- **Sheet White** (`#ffffff`): Every card, panel, input, chip, and the tab bar at 96% alpha.
-- **Near-Black Ink** (`#171a16`): Body and heading text, and the miles figure (17.56:1 on white).
-- **Muted Moss** (`#5a6159`): Secondary text — subtitles, the card timestamp and vehicle line, field labels, chip hints, inactive tabs, empty-state copy, and the label of a blocked confirm (6.39:1 on white, 5.78:1 on the field).
-- **Hairline Sage** (`#d9ddd5`): Container seams only — card and panel edges, the tab bar's top edge, the hint divider. At 1.38:1 against white it is a seam, deliberately below the 3:1 non-text mark, and it is never the sole boundary of a control.
-- **Control Border** (`#8a9288`): Every interactive boundary — chip, text input, select, quiet action, and blocked confirm at rest. 3.21:1 on white, so a control's edge carries the affordance the container seam does not.
-- **Placeholder Moss** (`#6b736a`): Placeholder and example text only. 4.90:1 on white, clearing AA for text at the one place the old palette failed it.
+- **Field** (`#edeff2`): Page background, the manifest `background_color`, and the pressed fill under quiet controls.
+- **Card White** (`#ffffff`): Cards, inputs, tiles, chips, the selected segmented option, and the tab bar.
+- **Muted** (`#555c66`): Secondary text: summaries, the vehicle and duration line, hints, inactive tabs, empty-state copy, and the label of a blocked button.
+- **Control Border** (`#a3aab5`): Every interactive boundary: inputs, tiles, chips, quiet buttons, the blocked confirm.
+- **Hairline** (`#dce0e5`): Container seams only: the tab bar's top edge, the route panel divider, table rules, the receipt separators, and the segmented track.
+- **Progress Track** (`#c9ced6`): The unfilled part of the progress strip and the dotted route line.
 
 ### Semantic
-- **Signal Red** (`#b42318`) on **Red Wash** (`#fef3f2`): Error text and error state panel only, with an off-token `#f2c3bf` border.
-- **Amber Wash** (`#fff7e6`), **Amber Line** (`#f0d7a5`), **Amber Ink** (`#7a4500`): Unreviewed badge and the session-expired banner. `--warning-soft` and `--warning-border` are tokenised; the amber ink family (`#5d3a00` copy, `#4a2d00` heading, `#623700` hover) exists only inside that banner and is not tokenised.
-- **Success Wash** (`#e7f6ea`) with Deep Forest text: Reviewed badge. `--success-text` is an alias of `--primary`, not a separate colour. `--focus` is likewise an alias of `--primary`.
+- **Danger** (`#b3261e`) on **Danger Soft** (`#fdeeec`) with **Danger Border** (`#f1c0bb`): error panels, card alerts, and the "Delete drive" text.
+- **Warning** (`#6b3f00` ink, `#4f2d00` strong ink) on **Warning Soft** (`#fff4dc`) with **Warning Border** (`#ecd08f`): the Unreviewed badge, the "not in the CSV yet" box on the Ledger, and the session-expired notice.
+- **Success** (`#0b5a3a`) on **Success Soft** (`#e3f4ea`): the Reviewed badge, the receipt stamp, and the "every drive is reviewed" line.
+
+The stylesheet notes that every text and background pair in the status palette holds 4.5:1 or better.
 
 ### Named Rules
-**The One Green Rule.** Forest green means *action*, *affirmative state*, or *focus* — a button, the selected chip, the active tab, the reviewed badge, the one focus ring. It is never used as decoration, a tint behind body copy, or a second status colour. Amber (`#fff7e6` / `#7a4500`) and red (`#fef3f2` / `#b42318`) are the only other filled colours, and both are strictly status.
+**The Ink Commits Rule.** Primary actions (Confirm & next, Add to review queue, Download CSV, Reload) are ink-filled. The accent is never a button fill for a commit; it marks what is chosen, linked, focused, or finished.
 
-**The One Focus Language Rule.** Every focusable control — buttons, chips, segments, tabs, text inputs, the select — takes the same 2px solid forest outline at 2px offset. Fields additionally deepen their border to forest underneath the outline; they do not substitute a ring, a glow, or a second colour. Do not add a third focus language.
-
-*Incumbent gap:* the palette has no tonal or dark-mode layer. `--surface-muted` (`#f8faf7`) is declared and never referenced; `#7a4500` / `#5d3a00` / `#4a2d00` / `#623700` (amber ink family), and `#bbf7d0` (icon mint) are hardcoded literals outside `:root`. The mint in the icon has no counterpart in the UI. Container hairlines are still 1.38:1 on white — below the 3:1 non-text mark and deliberately kept as a seam, because the control border now carries every interactive edge.
+**The One Focus Language Rule.** Every focusable control takes the same 2px solid accent outline at 2px offset (`:focus-visible`). Inputs additionally turn their border blue underneath it.
 
 ## Typography
 
-**Display Font:** none — the system UI stack (`ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif`)
-**Body Font:** the same stack
-**Label/Mono Font:** none; labels are the body stack at 13px/650
+**Display Font:** Space Grotesk (500, 600, 700), then Inter, then the system sans stack.
+**Body Font:** Inter (400, 500, 600, 700), then `ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif`.
 
-**Character:** Utilitarian and slightly mechanical. The screen reads as an instrument panel for records: tight, neutral letterforms, near-black ink, no editorial serif and no mono voice. Positive tracking survives only in the 12px badge; negative tracking appears only in headings and the miles figure.
+**Character:** Plain and exact. Inter carries all reading and control text; Space Grotesk is reserved for page titles, the "All caught up" title, and any number that is a fact the owner checks.
 
 ### Hierarchy
-- **Headline** (700, 1.35rem / 21.6px, 1.2, -0.02em): The app title only — "Mileage Tracker", one per screen.
-- **Title** (700, 1.15rem / 18.4px, 1.45, -0.01em): Section headings ("Trips", "Export") and the miles figure in a card head. Panel `h3` sits lower at 1rem/700 with no custom tracking.
-- **Body** (400, 1rem / 16px, 1.45): Input values, button labels (at 650), chip labels (at 650), general copy.
-- **Meta** (400, 0.875rem / 14px, 1.45): The header subtitle, the panel intro, and the vehicle · address line on each card.
-- **Label** (650, 0.8125rem / 13px, 1.45): Field labels and the card timestamp. The chip hint and the hint paragraph share this size at 400 weight, the hint at 1.5 line-height. Sentence case, no uppercase, no letter-spacing.
-- **Badge** (600, 0.75rem / 12px, 0.01em): Reviewed / Unreviewed pills — the smallest type in the system.
+- **Display figure** (Space Grotesk 600, 4.5rem / 72px, line-height 0.9, -0.04em): the miles on the current drive card. The compact cards in the All list use 2.5rem. Below 375px wide the figure drops to 3.75rem. The `mi` unit beside it is Space Grotesk 500 at 1.375rem in Muted.
+- **Headline** (Space Grotesk 700, 1.625rem / 26px, 1.15, -0.02em): the one page title per screen: "Review", "Ledger", "Add a missed drive". The caught-up title is 1.75rem at 600.
+- **Body** (Inter 400, 1rem / 16px, 1.45): general copy and input values; button labels are 600.
+- **Meta** (Inter, 0.875rem / 14px): summaries, the drive time, receipts, and table text.
+- **Label** (Inter 600, 0.8125rem / 13px, in Ink 2): field labels and group labels such as "This drive was…".
+- **Badge** (Inter 600, 0.75rem / 12px, 0.01em): Reviewed and Unreviewed pills. Tab labels are also 12px.
 
-The size set spans 12→21.6px across six declared sizes, with ratios drifting from 1.17 (headline-to-title) down to 1.08 (meta-to-label). It is a literal set of per-element decisions, not a modular scale. Weights are 400, 650, and 700; 600 survives only on the 12px status badge, deliberately re-tiered below the 650 interactive controls.
+Figures are tabular (`font-variant-numeric: tabular-nums` on `:root`), so miles and times align. The `.figure` class (Space Grotesk 600, -0.04em) is shared by the drive card and the Ledger's lead number.
 
 ### Named Rules
-**The System Sans Rule.** No webfonts, no display face, no mono. The stack is downloaded zero bytes and renders offline — this is a zero-recurring-cost product constraint as much as a visual one.
-
-**The Two-Track Rule.** Headings are bold with negative tracking; interactive and small text is 13–16px at 650 weight, and status badges drop to 600 at 12px. Never use heading tracking on body copy, and never use a size below 12px.
-
-Figures are tabular (`font-variant-numeric: tabular-nums` on `:root`), so miles and times align down the column.
+**The Figures Are Display Rule.** A number the owner verifies (miles, totals) is set in Space Grotesk and tightly tracked; copy around it stays in Inter.
 
 ## Layout
 
-One column, mobile-first, capped at **720px** and centred. The base stylesheet is the phone layout; a single breakpoint at **760px** loosens spacing rather than changing structure.
+One column, mobile-first, capped at **720px** and centred. The base stylesheet is the phone layout; a single breakpoint at **760px** raises the top padding to 40px, widens the tab bar's side padding, and adjusts the day headings in the All list.
 
-- Header: `calc(16px + safe-area-inset-top) 16px 8px`, title 21.6px with a 14px subtitle that changes with the active tab.
-- Main: `8px 16px calc(96px + safe-area-inset-bottom)` — the bottom padding is the tab bar's reserved height.
-- Stack rhythm: 14px between cards, 14px between the section head and the list, 14px between the card head and the chip row, 12px between the three fields inside a card, 8px between chips, 4px inside the segmented track.
-- At ≥760px: header top padding 32px, main bottom 120px, card and panel padding 20px, tab bar padding 24px horizontal.
-
-There is **no spacing token layer**. Every value is a literal (4/6/8/10/12/14/16/18/20/24/36), and the two container paddings disagree: trip cards are 16px, panels are 18px.
-
-Density is form-dense, not list-dense. A trip card is roughly 440px tall by declaration math (16px padding + 48px head + 58px chip row + three ~81px labelled field blocks + 58px action + 16px padding), rising to about 465px when the "no category yet" hint appears, so about one and a half drives fit a phone screen at a time. The queue is therefore a stack of forms, and scroll length grows linearly with unreviewed drives.
+- Main: `24px 16px calc(112px + safe-area-inset-bottom)`. The bottom padding clears the fixed tab bar, and `scroll-padding-bottom` keeps focused elements above it.
+- Each tab owns exactly one `h1`. Ledger and Add trip stack their content with 12px gaps; Review uses a 12px flex column.
+- In the queue view Review fills the space above the tab bar (`min-height` of the viewport minus the bar), so the dock of category tiles and actions rests at the bottom of the screen.
+- Cards hold 20px of padding (18px on the Add trip card). Spacing values are literal pixels; there is no spacing token layer.
 
 ### Named Rules
-**The 720 Rule.** Content never exceeds 720px, and the page never gains a second column. A desktop visit is a wider phone, not a dashboard.
+**The 720 Rule.** Content never exceeds 720px and the page never gains a second column.
 
-**The Thumb-Bottom Rule.** The primary action of each card is full-width and at the card's bottom; the only persistent navigation is a fixed bottom bar padded for the home indicator.
-
-*Incumbent gap:* the API accepts vehicle, category, and date-range filters, but the UI exposes only `Unreviewed` / `All`. Pagination is now explicit — the queue asks for a 200-row page (the backend's `MAX_LIMIT`) and offers a "Load older drives" action when a cursor remains — but history beyond the loaded pages stays out of view until it is asked for. Export now has its own tab and picks years with pills instead of a native `<select>`, and both page heads use the same title-plus-summary block, so the heading sits identically on each tab.
+**The Thumb-Bottom Rule.** On Review, the category choice and the commit sit in a dock pushed to the bottom of the screen. The only persistent navigation is the fixed bottom bar, padded for the home indicator.
 
 ## Elevation & Depth
 
-The system is **flat with one shadow**, not layered. There is exactly one shadow token, applied to cards and panels:
+Flat with one shadow. White cards float on the grey field with a single token:
 
-### Shadow Vocabulary
-- **Card Ambient** (`box-shadow: 0 1px 2px rgba(20, 30, 20, 0.06), 0 8px 24px rgba(20, 30, 20, 0.05)`): Lifts white containers off the field. Used on `.trip-card` and `.panel` only.
+- **Card Ambient** (`0 1px 2px rgba(14, 17, 22, 0.06), 0 8px 24px rgba(14, 17, 22, 0.06)`): cards and state panels.
 
-Two other depth cues exist: the fixed tab bar uses translucent white (`rgba(255,255,255,0.96)`) plus `backdrop-filter: blur(12px)` and a hairline top border instead of a shadow, and the selected segment carries an off-token `0 1px 2px rgba(20,30,20,0.14)`.
-
-### Named Rules
-**The One Shadow Rule.** Cards and panels are the only elevated surfaces. Chips, badges, inputs, segmented options, and tab buttons stay shadowless; state is expressed by fill and border, not by lift.
-
-*Incumbent gap:* the segmented control's pressed shadow is a third shadow value in a system that documents one. Either promote it or remove it.
+The tab bar is solid white with a 1px Hairline top edge and no shadow. The selected segmented option carries a small off-token `0 1px 2px rgba(14, 17, 22, 0.14)`. The drive card eases in on each new drive (180ms rise and fade), disabled under `prefers-reduced-motion`.
 
 ## Shapes
 
-Corners are the system's only ornament, and they are strictly tiered by role:
+Corners are tiered by role, all tokenised in `:root`:
 
-- **10px** (un-tokenised literal): every action control — primary and quiet buttons, text and select inputs.
-- **12px** (`--radius-md`): bottom tab buttons.
-- **16px** (`--radius-lg`): cards, panels, and every state panel.
-- **999px**: chips, badges, and the segmented track/option. Pills are reserved for *selection and status*, never for a commit action.
+- **12px** (`--radius-control`): inputs, selects, the tab buttons, the route toggle, the readiness note.
+- **16px** (`--radius-button`): every button.
+- **18px** (`--radius-category`): the category tiles.
+- **20px** (`--radius-list`): the receipt rows and the list of receipts on the caught-up screen.
+- **24px** (`--radius-card`): cards and state panels.
+- **999px** (`--radius-pill`): chips, badges, the segmented control, the tab count.
 
-Borders are 1px throughout, in two weights of intent: container edges use Hairline Sage (`#d9ddd5`), interactive edges use Control Border (`#8a9288`), state panels swap to their own tint (red or amber), the `.btn` base carries a transparent 1px border so variants can swap colour without shifting layout, and the segmented options have no border at all. There are no gradients, no clipping, no inner shadows, and no dividers except the `border-top` above a hint paragraph.
-
-The app icon echoes the language: a 512px square at 112px radius (≈22%) in Deep Forest, a 28px white route curve with round caps, and two 30px mint nodes ringed in white.
-
-### Named Rules
-**The Two-Border Rule.** A container edge is a seam (`#d9ddd5`, 1.38:1) and must stay quiet. Anything you can tap or type into wears the control border (`#8a9288`, 3.21:1). Never let a control's only boundary be the seam, and never promote a card's seam to control weight.
-
-**The Pill-Is-A-Choice Rule.** If a control commits work (Confirm Reviewed, Download CSV, Reload), it is 10px. If it classifies or reports (Business, Unreviewed, Reviewed), it is a pill. A pill must never be the primary action.
+Borders are 1px. Container seams use Hairline; anything you tap or type into uses Control Border, and turns blue on hover. The app icon (a forest-green square carrying a white check-shaped road) predates this palette and is unchanged.
 
 ## Components
 
 ### Buttons
-- **Shape:** 10px radius, 44px minimum height, inline-flex centred, a 1px border that is transparent on primary and Control Border on quiet, `0 18px` padding, weight 650, 120ms background/border transition.
-- **Primary:** Deep Forest fill with white label — the one committing action per card.
-- **Quiet:** transparent fill, Control Border stroke, Deep Forest label. Used for reversible or secondary queue work: "Mark unreviewed" and "Load older drives". Hover darkens the border to Deep Forest; press fills with Ledger Field.
-- **Block:** `width: 100%` with 14px top margin — used for Confirm Reviewed, Mark unreviewed, Load older drives, the tax-export download, Reload, and Try again.
-- **Hover / Focus:** Hover deepens primary to `#0f3f23`. Press (`:active`) moves the control down 1px: primary fills with `#0f3f23`, quiet fills with `#f3f4f1`. Focus is the global 2px forest outline at 2px offset; there is no ripple.
-- **Disabled:** `opacity: 0.62` with `cursor: progress` while a request is in flight, and the label switches to "Saving…", "Marking…", or "Preparing…" — progress is communicated as text, not a spinner.
-- **Blocked:** a control that is focusable but cannot act (`aria-disabled="true"`, the category-gated Confirm) is *not* dimmed. It becomes a white-filled, Control-Border-stroked, Muted-Moss-labelled button at full opacity, keeps the full-strength focus ring, and points `aria-describedby` at the reason. Unavailability is stated, not faded.
-- **Secondary / Ghost:** not implemented beyond Quiet. The session banner overrides the *primary* to amber (`#7a4500`, hover `#623700`).
-- **Download:** the CSV control is a real `<button>`, not a link. It fetches the file through the same session guard as the JSON calls and only then saves a blob, so an expired session cannot masquerade as a `.csv`.
+- **Shape:** 16px radius, inline-flex centred, 48px minimum height, weight 600, 120ms colour transition.
+- **Primary:** Ink fill, white label, 52px tall. Hover and pressed fill is Ink 2; pressed also moves down 1px.
+- **Quiet:** white fill with a Control Border stroke and an ink label; hover darkens the border to ink. Used for secondary actions such as "Add missed drive", "Mark unreviewed", and "Load older drives".
+- **Ghost:** transparent, Ink 2 text, a faint ink wash on hover. Used for Skip.
+- **Block:** `width: 100%` with a 14px top margin (the dock and card action groups zero this and use their own gaps).
+- **In flight:** `opacity: 0.62` with `cursor: progress`, and the label changes to text ("Saving…", "Adding…", "Preparing…", "Undoing…"). There are no spinners.
+- **Blocked:** a control that is focusable but cannot act (`aria-disabled="true"`, the category-gated confirm) is not dimmed: it is a white button with a Control Border stroke and Muted label, keeps its full focus ring, and is described by the hint above it.
+- **Download:** the CSV control is a real `<button>` that fetches through the same session guard as the JSON calls and only then saves a blob.
+
+### Category tiles
+Three tiles in an equal-width grid with 8px gaps: Business, Commute, Personal. Each is 68px tall with an icon above the label, white with a Control Border stroke, 18px radius. Selected (`aria-pressed="true"`) is the accent fill with white text; hover turns the stroke blue; press moves down 1px. Beside the "This drive was…" label, a "What counts as business?" disclosure holds the category definitions, and the tiles point at it. When no tile is selected a hint reads "No category yet. Choose one to confirm this drive." The same tiles are used on the Add trip card.
 
 ### Chips
-- **Style:** 44px pill, white fill, 1px Control Border (`#8a9288`), near-black label at 650 weight, `0 15px` padding; wraps in an 8px-gap row 14px below the card header.
-- **State:** rest stroke is the control border; hover turns the stroke Deep Forest with no fill change; `aria-pressed="true"` fills Deep Forest with white text. Press moves 1px down — an unselected chip fills with Ledger Field, a selected one with Forest Shade.
-- **Hint:** when no chip is pressed the card prints a 13px Muted Moss sentence directly under the row — "No category yet. Choose one to confirm this drive." Exactly three chips exist — Business, Commuting, Personal — with no icons, counts, or per-chip colour.
+Single-choice pills (48px, white, Control Border stroke, 15px type at 500 weight). Today they carry the Ledger's tax-year picker (44px, 18px side padding), where the selected year fills with ink rather than blue.
 
-### Cards / Containers
-- **Corner Style:** 16px radius.
-- **Background:** Sheet White on Ledger Field.
-- **Shadow Strategy:** the single Card Ambient token (see Elevation & Depth).
-- **Border:** 1px Hairline Sage seam.
-- **Internal Padding:** 16px on trip cards, 18px on panels, 20px for both at ≥760px.
+### Segmented control
+A pill track in Hairline with two 44px options, Unreviewed and All. The pressed option is a white pill with ink text at 700; the other is muted.
+
+### Progress strip
+At the top of the Review queue, one 4px segment per drive with 4px gaps: reviewed drives are ink, the current drive is accent, the rest are Progress Track. With more than 20 drives, or while older pages remain to load, it becomes one continuous bar: reviewed in ink with a small accent marker for the current drive. The title row beside it reads "{n} of {total} · {miles} mi left".
+
+### Drive card (signature)
+One drive at a time, as one large white card. The top row has the day and time ("Yesterday · 2:05 PM", 14px at 600) with the vehicle and duration at the right in Muted; the Reviewed or Unreviewed badge appears there too under All. Below is the miles figure in display type. Below that is the route: a hollow start dot, a dashed line, and a filled end dot with the two addresses at 600. A blue "Edit" action, or a blue missing address, opens a panel with the address and distance fields. A "Purpose note" field and a small, quiet "Delete drive" action in danger text close the card.
+
+### Dock: Confirm & next and Skip
+Under the card, the dock holds the "This drive was…" label and glossary toggle, the three category tiles, any hint or card alert, and then two actions on one row: a full-width ink **Confirm & next** (52px) and a 88px ghost **Skip**. Confirm is blocked until a category is chosen. A successful confirm moves to the next drive; Skip moves past a drive without reviewing it.
+
+### All caught up
+When the Unreviewed queue is empty, the card holds a blue circle with a white check, the title "All caught up", and a line explaining that reviewed drives stay under All. Below it, a "Just reviewed" list shows each drive confirmed in this visit as a one-line receipt (category, miles, time) with a blue **Undo** that returns the drive to the queue. While the queue is still going, the most recent confirm is offered the same way as an inline receipt with a green "Reviewed" stamp. Two actions rest at the bottom: an ink **Open ledger** and a quiet **Add missed drive**.
+
+### All list
+Under the All filter, drives are filed under sticky day headings ("Today", "Yesterday", or a short date) with the day's miles at the right; cards inside a day sit 10px apart and days 18px apart. Cards are compact (2.5rem figure) and carry the badge. A reviewed card offers "Save changes" (only once something is edited) and "Mark unreviewed". When more rows exist the list ends with a quiet "Load older drives".
 
 ### Inputs / Fields
-- **Style:** full-width, 44px, 10px radius, 1px Control Border, white fill, 10px/12px padding, 16px text. Label sits above at 13px/650 in Muted Moss with a 6px gap; the field block is 12px from its neighbour.
-- **Focus:** the global 2px forest outline at 2px offset, plus the border deepening to Deep Forest. There is no glow and no second ring.
-- **Placeholder:** `#6b736a` (4.90:1 on white) — now a token, and now legible. It carries example text ("Add start address", "Add destination", "e.g. Client site visit"), never the field's label.
-- **Input attributes:** the two address fields opt into `autoComplete="street-address"`; `enterKeyHint` steps next / next / done across the three fields.
-- **Error / Disabled:** no field-level error or disabled styling exists. Errors surface only as a page-level red state panel. The tax-year `<select>` inherits the field border and radius but keeps native chrome — no `appearance` reset, no custom arrow, no hover state.
+Full-width, 46px, 12px radius, 1px Control Border, white fill, 10px/14px padding, 15px text, with the label above in 13px/600 Ink 2. Focus is the accent outline plus a blue border. Placeholders use Muted. Errors are stated in the card that failed (a Danger Soft box directly above the action), not in a toast; the page-level red state panel is used only when the first load fails.
 
-### Navigation
-- **Bottom tab bar:** fixed, full-bleed, `rgba(255,255,255,0.96)` with 12px backdrop blur, 1px top Hairline Sage, inner row capped at 720px with 8px gap and 8px/16px padding (10px/24px at ≥760px), padded for `safe-area-inset-bottom`.
-- **Tab button:** 52px tall, 12px radius, weight 650, transparent with Muted Moss text; the current tab (`aria-current="page"`) fills Forest Wash and turns the label Deep Forest. Press moves 1px down and fills an inactive tab with Ledger Field; the current tab keeps its wash.
-- **Segmented filter:** pill track (`#e6e9e1`, 4px padding, 4px gap) holding two 44px pill options; the pressed option is white with a subtle shadow and near-black label, the unpressed one muted with no border. Press moves 1px down with no fill change. It sits in the section head, right-aligned and wrapping at a 12px gap.
-- **Two tabs only:** Trips, Export. (The second tab was called "Settings" but held nothing except the tax export, so it is named for what it does.) Both views stay mounted and are toggled with `hidden`, so switching tabs never discards typed drafts.
-- **Queue count on the tab:** the Trips tab carries the Unreviewed queue's count ("3", or "200+" while older pages remain) in a small Amber Wash pill with Amber Ink text, so the queue stays visible from Export. Its accessible name reads "Trips, 3 to review". The count updates only from the Unreviewed filter and is hidden at zero.
+### Navigation: the tab bar
+Fixed, full-bleed white with a 1px Hairline top edge and the inner row capped at 720px, padded for the home indicator. Three equal buttons, each a 22px stroke icon above a 12px label, 52px tall: **Review** (check), **Ledger** (grid), **Add trip** (plus). The current tab (`aria-current="page"`) is ink at 600; the others are Muted at 500. Press moves a tab down 1px. The Review tab carries the Unreviewed queue's count ("3", or "200+" while older pages remain) in a small accent pill; its hidden text reads ", 3 to review". All three views stay mounted and are toggled with `hidden`, so switching tabs never discards typed drafts; the Add trip form mounts on first visit.
 
-### Queue Head
-The section heading "Trips" (1.6rem/700) carries a 14px/650 Muted Moss summary directly under it — "5 to review · 47.7 mi" in Unreviewed, "6 drives · 49.9 mi" in All, with a `+` after the count while a cursor remains. The app title above it is a small 1rem forest wordmark; there is no subtitle. The category glossary rests as a one-line `<details>` ("What counts as business?") whose paragraph keeps `id="category-defs"`, so every category group still describes itself by it.
+### Ledger
+The Ledger tab (internally the export view) shows one tax year before it is downloaded. Its head is "Ledger" with the muted line "Reviewed drives as a tax-ready CSV". Year pills (`role="group"`, "Tax year", 44px, 18px side padding) come from the ledger: every year with a drive, plus the current one; the selected year is ink-filled. A white card leads with "Business miles in {year}" and the business total as a 4rem display figure with a muted `mi` unit, over a table with a row per category (right-aligned drive count and miles; the first row at 600 weight, "No category" muted) ruled off by a 2px ink line above a bold Total row. Below the card one statement says whether the year is finished: a white outlined line (green text when every drive is reviewed), or, when drives remain, an outlined 56px row ("4 drives (38.7 mi) aren't in the CSV yet. Review them", with a chevron) that goes to the Review tab, followed by a muted note about any uncategorised drives. A full-width ink **Download {year} CSV** follows, with "Reviewed drives only, oldest first." and a "What's in the file?" disclosure. The ledger is re-read each time the tab opens. If it can't load, a muted sentence says so and the download still works.
 
-### Day Groups
-Drives are filed under sticky day headings — "Today", "Yesterday", or a short weekday date (year only when it differs) — with the day's total miles right-aligned. Cards inside a day sit 10px apart; days sit 18px apart. Because the day is stated once, a card shows only its time.
+### Add trip
+"Add a missed drive": one white card holding the date on its own full-width row, then set-off and arrival (optional) times side by side so the native pickers never clip, a route block (start address, destination), miles (set in display type) beside vehicle, and a purpose note, then the category tiles and a full-width ink **Add to review queue**. A saved drive lands in the review queue and the app switches to Review.
 
-### Receipt (confirmed this visit)
-In the Unreviewed queue a confirmed drive does not vanish: it collapses in place into a one-line receipt on `--surface-muted` — "Reviewed · Business · 4.8 mi · 5:20 PM" with a quiet "Undo" beside it. Undo un-reviews the drive and restores its card with the chosen category still pressed. Receipts clear when the filter changes or the queue reloads; they are not `article`s and do not count toward "drives left".
-
-### Card Alerts
-A failed save or un-review is stated inside the card that failed, in a Red Wash box directly above its action, and the confirm label becomes "Try confirming again". Each action has its own sentence. The page-level red panel is used only when the first load fails.
-
-### Trip Review Card (signature)
-*Current layout (supersedes the order described below):* head row with the miles figure (1.5rem/700, tabular) leading, then `mi · vehicle`, then the time at the right; the Reviewed/Unreviewed badge appears only under All. Below it the route summary, then the three category chips as one equal-width row (they never wrap), then the purpose note, then the action. A typical card is ~310–340px at 390px wide, down from ~390–415px, so two drives fit above the tab bar.
-
-The defining pattern: one card per captured drive, and the card *is* the review form. The head row puts the start time at 13px/650 in Muted Moss, then a meta line whose miles figure is the dominant element (18.4px/700 ink) followed by `mi · vehicle` in 14px muted, with the status badge pushed right. Below it a three-chip category row, then Start address, End address, Purpose note as stacked labelled inputs, then a full-width Confirm Reviewed button, then — on a reviewed card — a quiet "Mark unreviewed".
-
-Behaviour that belongs to the design, not just the code:
-- **Category gates the confirm.** A drive captured with no category renders the chip row unpressed, prints the hint, and leaves Confirm visibly blocked (control border, muted label, `aria-disabled="true"`, described by the hint). One tap on a chip releases it.
-- **Every repeated control carries the drive.** The article is named by its time and meta via `aria-labelledby`, and the buttons read "Confirm Reviewed, {time}" / "Mark unreviewed, {time}", so a linear pass never hears the same control name twice without knowing which drive it belongs to.
-- **Focus and announcement route forward.** A successful confirm moves focus to the next drive's first chip (or the section heading when the queue empties) and announces into a mounted visually-hidden `role="status"` line: "Drive reviewed: {time}. {n} drives left." when the queue is provably complete, otherwise "Drive reviewed: {time}." Un-review announces "Drive marked unreviewed: {time}." and returns focus to that card.
-- **Drafts survive.** Drafts live in a record keyed by trip id, seeded only for ids that are new, so a filter switch, a page load, or a tab switch keeps typing intact.
-- **Reviewed cards are reversible.** Under the All filter a reviewed card carries the quiet "Mark unreviewed" action; the badge flips back and `reviewed_at` clears.
-
-### Queue Pagination
-Below the list, when `next_cursor` is not null, a quiet full-width action reads "Load older drives" (and "Loading older drives…" while in flight). It appends the next 200-row page, deduplicating by id, and preserves drafts. The empty state only claims "You're all caught up. No unreviewed trips." when there is no cursor left — a short first page can no longer masquerade as an empty queue.
-
-### Export Page (the year ledger)
-The Export tab shows the export for one year before it is downloaded.
-
-- **Head:** the same block as Trips: "Export" at 1.6rem/700 with a 14px/650 Muted Moss line, "Reviewed drives as a tax-ready CSV".
-- **Year pills:** the tax years are chips (`aria-pressed`, a `role="group"` named "Tax year"), at least 72px and at most 120px wide, wrapping at a 6px gap. The years come from the ledger: every year that holds a drive, plus the current year. If the ledger can't be read, they fall back to the current year and four prior.
-- **Lead figure:** "Business miles in {year}" (13px/650 muted) above the business total at 2rem/700 tabular. This is the deductible number, so it leads.
-- **Category table:** a real `<table>` (visually-hidden caption and column headers) with rows for Business, Commuting and Personal: label in ink at 650, drive count in 14px muted, miles right-aligned at 650. Rows are separated by hairline seams. A "No category" row appears in Amber Ink only when reviewed drives are still unassigned. The Total row is ruled off with a 2px ink line, like a column sum.
-- **Readiness:** one statement between the ledger and the download. If the year is clean, a Success Wash line reads "Every {year} drive is reviewed." If it isn't, an Amber Wash box says "3 drives (35.4 mi) from {year} still need review. The CSV leaves them out." and/or notes unassigned reviewed drives, with a quiet full-width "Review them now" that switches to the Trips tab. A year with no drives says so in plain muted text.
-- **Download:** the full-width primary "Download {year} CSV" ("Preparing…" while in flight). The `role="status"` outcome line and the in-panel red alert are unchanged.
-- **What's in the file?:** the column list rests closed as a one-line disclosure, styled like the category glossary, above a hairline seam.
-- The ledger is re-read each time the tab opens, so it reflects drives confirmed a moment ago. While it loads the panel says "Adding up {year}…". If it fails, a muted sentence says the totals couldn't load and the download still works. Data comes from `GET /api/export/summary`, which uses the CSV's own UTC year boundaries, so the Total row matches the CSV's row count.
-
-### State Panels
-`state` is a white 16px-radius card with 24px/18px padding and centred muted copy; the empty variant grows to 36px top/bottom. Error: Red Wash fill, `#f2c3bf` border, Signal Red text, primary button. Session: Amber Wash fill, Amber Line border, `#5d3a00` copy, `#4a2d00` heading, amber button. Loading is a bare centred 16px paragraph in a white state card (`role="status"`, "Loading trips…") with no skeleton, spinner, or delay treatment. An error raised while cards are already on screen renders above the list rather than at the failing card.
+### State panels
+`state` is a white card with 24px/18px padding and centred muted copy; the empty variant is taller. Error is Danger Soft with a Danger Border and a primary button; session-expired is Warning Soft with a Warning Border and a warning-ink button.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** keep Deep Forest (`#14532d`) for the one committing action per card, full-width at the card's bottom.
-- **Do** hold every tappable control at 44px minimum and the tab buttons at 52px.
-- **Do** build containers from the same three parts: white fill, 16px radius, 1px `#d9ddd5` seam, Card Ambient shadow.
-- **Do** give every interactive boundary the control border (`#8a9288`) and leave container seams at `#d9ddd5`.
-- **Do** use one focus language everywhere: 2px solid `#14532d` at 2px offset; let a field deepen its own border underneath rather than inventing a ring.
-- **Do** reserve 999px pills for category, filter, and status; use 10px for actions and 12px for tab buttons.
-- **Do** use the system sans stack at 16px base — no webfonts, no monospace, no display face.
-- **Do** keep the single 720px column, 16px gutters, and bottom padding of `96px + safe-area`.
-- **Do** express progress and emptiness as text ("Saving…", "Loading trips…", "Loading older drives…", "You're all caught up.") rather than adding icons.
-- **Do** name repeated controls after the record they act on, and announce results through the mounted `role="status"` line instead of a toast.
-- **Do** render a blocked control as an outlined, fully legible button with the reason attached, so the owner can focus it and hear why it is inert.
-- **Do** re-check contrast when touching secondary text: Muted Moss passes at 5.78:1 on the field, placeholders at 4.90:1 on white.
+- **Do** keep ink for the one committing action on a screen and accent blue for selection, links, focus, and the done check.
+- **Do** show one drive at a time on Review, with the category choice and Confirm & next in the bottom dock.
+- **Do** set miles and totals in Space Grotesk with tight tracking.
+- **Do** use the same three-part container: white fill, 24px radius, Card Ambient shadow.
+- **Do** give every interactive boundary the Control Border and keep Hairline for container seams.
+- **Do** hold every tappable control at 44px minimum, primary actions at 52px, and tabs at 52px.
+- **Do** report progress and failures as text ("Saving…", "Couldn't save this drive…") and announce results through the mounted `role="status"` line.
+- **Do** keep a reversal beside every confirmed drive on the caught-up screen.
 
 ### Don't:
-- **Don't** introduce a second brand hue. Amber is status, red is error; green is action, affirmative state, and focus — none of them is a second accent.
-- **Don't** add shadows to chips, badges, inputs, segmented options, or tab buttons; the system has one shadow and it belongs to containers.
-- **Don't** use 16px radius for a control or a pill for a commit action.
-- **Don't** add an icon set, icon font, illustration, or photography; the incumbent has none and no icon grid has been decided.
-- **Don't** add another hardcoded colour literal outside `:root`. The segmented track and error border are now `--track` and `--danger-border`; `#bbf7d0` and the amber banner ink family are existing strays, not precedent.
-- **Don't** rely on placeholder text as a label, or on `opacity: 0.62` to say a control is *blocked*. Opacity belongs only to an in-flight `:disabled` control.
-- **Don't** create a second focus treatment. The forest outline is the system ring, fields included.
-- **Don't** end a list silently when more rows exist — the terminal affordance is the quiet "Load older drives" action, and the empty state must wait until the cursor is null.
-- **Don't** ship a dark theme until a real token layer exists — the stylesheet declares `color-scheme: light` and every surface is hardcoded.
+- **Don't** add a second accent hue. Amber and red are status; blue is choice.
+- **Don't** fill a commit button with blue, or use a pill for a commit action.
+- **Don't** add shadows to tiles, chips, badges, inputs, or tab buttons.
+- **Don't** add a dark theme until a token layer for it exists.
+- **Don't** rely on placeholder text as a label, or on opacity to say a control is blocked; opacity is for in-flight `:disabled` only.
+- **Don't** create a second focus treatment.
+- **Don't** end a list silently when more rows exist: the terminal affordance is "Load older drives".

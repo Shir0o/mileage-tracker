@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ReviewQueue from '../src/components/ReviewQueue';
 import {
   SessionExpiredError,
-  createTrip,
   deleteTrip,
   listTrips,
   updateTrip,
@@ -17,7 +16,6 @@ vi.mock('../src/api', async (importOriginal) => {
     ...actual,
     listTrips: vi.fn(),
     updateTrip: vi.fn(),
-    createTrip: vi.fn(),
     deleteTrip: vi.fn(),
   };
 });
@@ -53,6 +51,20 @@ beforeEach(() => {
   vi.resetAllMocks();
 });
 
+/** Mocks both filters: the Unreviewed queue and the All list. */
+function mockFilters(unreviewed: Trip[], all: Trip[]) {
+  vi.mocked(listTrips).mockImplementation((params) =>
+    Promise.resolve({
+      trips: params?.review_status === 'unreviewed' ? unreviewed : all,
+      next_cursor: null,
+    }),
+  );
+}
+
+function confirmButton() {
+  return screen.getByRole('button', { name: /^(Confirm & next|Try confirming again|Saving…)$/ });
+}
+
 describe('ReviewQueue', () => {
   it('asks for a full page and refetches when switching to All', async () => {
     const user = userEvent.setup();
@@ -64,17 +76,13 @@ describe('ReviewQueue', () => {
       category: 'personal',
     });
 
-    vi.mocked(listTrips).mockImplementation((params) =>
-      Promise.resolve({
-        trips: params?.review_status === 'unreviewed' ? [unreviewedTrip] : [reviewedTrip, unreviewedTrip],
-        next_cursor: null,
-      }),
-    );
+    mockFilters([unreviewedTrip], [reviewedTrip, unreviewedTrip]);
 
     render(<ReviewQueue />);
 
     expect(await screen.findByDisplayValue('Home')).toBeInTheDocument();
     expect(listTrips).toHaveBeenCalledWith({ review_status: 'unreviewed', limit: 200 });
+    expect(screen.getByRole('heading', { level: 1, name: 'Review' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Unreviewed' })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -84,6 +92,7 @@ describe('ReviewQueue', () => {
     await user.click(screen.getByRole('button', { name: 'All' }));
 
     expect(await screen.findByDisplayValue('Gym')).toBeInTheDocument();
+    expect(screen.getAllByRole('article')).toHaveLength(2);
     expect(listTrips).toHaveBeenLastCalledWith({ limit: 200 });
     expect(screen.getByRole('button', { name: 'Unreviewed' })).toHaveAttribute(
       'aria-pressed',
@@ -92,7 +101,51 @@ describe('ReviewQueue', () => {
     expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('confirms a category, edited addresses and purpose, then removes the trip from Unreviewed', async () => {
+  it('shows one drive at a time with its position and a progress strip', async () => {
+    vi.mocked(listTrips).mockResolvedValue({
+      trips: [
+        makeTrip({ id: 'trip-1', distance_miles: 12.4 }),
+        makeTrip({ id: 'trip-2', start_address: 'Depot', distance_miles: 3.1 }),
+      ],
+      next_cursor: null,
+    });
+
+    render(<ReviewQueue />);
+
+    await screen.findByDisplayValue('Home');
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.queryByDisplayValue('Depot')).not.toBeInTheDocument();
+
+    const card = screen.getByRole('article');
+    expect(card).toHaveAccessibleName(/Blue Subaru · 30 min/);
+    expect(within(card).getByText('12.4')).toBeInTheDocument();
+
+    const summary = document.querySelector('.review__summary');
+    expect(summary).toHaveTextContent('Drive 1 of 2 · 15.5 mi left, 0 reviewed this visit');
+
+    const strip = document.querySelector('.review-progress');
+    expect(strip).toHaveAttribute('aria-hidden', 'true');
+    const segments = strip?.querySelectorAll('.review-progress__seg') ?? [];
+    expect(segments).toHaveLength(2);
+    expect(segments[0]).toHaveClass('review-progress__seg--current');
+    expect(segments[1]).not.toHaveClass('review-progress__seg--current');
+  });
+
+  it('falls back to one continuous progress bar for a long queue', async () => {
+    vi.mocked(listTrips).mockResolvedValue({
+      trips: Array.from({ length: 25 }, (_, index) => makeTrip({ id: `trip-${index}` })),
+      next_cursor: null,
+    });
+
+    render(<ReviewQueue />);
+
+    await screen.findByDisplayValue('Home');
+    expect(document.querySelector('.review-progress--bar')).toBeInTheDocument();
+    expect(document.querySelectorAll('.review-progress__seg')).toHaveLength(0);
+    expect(document.querySelector('.review__summary')).toHaveTextContent('1 of 25');
+  });
+
+  it('confirms a category, edited addresses and purpose, then shows the caught-up state', async () => {
     const user = userEvent.setup();
     const trip = makeTrip();
     const reviewedTrip = makeTrip({
@@ -112,14 +165,18 @@ describe('ReviewQueue', () => {
 
     await screen.findByDisplayValue('Home');
 
-    // The addresses rest collapsed when the capture already has both, so the
-    // edit path is the disclosure rather than a permanently open field.
+    // The route rests as a summary when the capture already has both ends;
+    // tapping it opens the real fields.
     await user.click(screen.getByRole('button', { name: /edit addresses/i }));
 
     await user.click(screen.getByRole('button', { name: 'Business' }));
     expect(screen.getByRole('button', { name: 'Business' })).toHaveAttribute(
       'aria-pressed',
       'true',
+    );
+    expect(screen.getByLabelText('Purpose note')).toHaveAttribute(
+      'placeholder',
+      'Who or what was it for?',
     );
 
     const startInput = screen.getByLabelText('Start address');
@@ -131,7 +188,7 @@ describe('ReviewQueue', () => {
     await user.type(endInput, '2 Market St');
 
     await user.type(screen.getByLabelText('Purpose note'), 'Client site visit');
-    await user.click(screen.getByRole('button', { name: /Confirm this drive/ }));
+    await user.click(confirmButton());
 
     await waitFor(() =>
       expect(updateTrip).toHaveBeenCalledWith(trip.id, {
@@ -143,10 +200,17 @@ describe('ReviewQueue', () => {
       }),
     );
 
-    expect(await screen.findByText(/all caught up/i)).toBeInTheDocument();
+    const done = await screen.findByRole('heading', { name: 'All caught up' });
+    expect(done).toHaveFocus();
+    expect(screen.getByText(/1 drive reviewed, 12\.4 mi\./)).toBeInTheDocument();
     expect(screen.getByText(/reviewed drives stay under all/i)).toBeInTheDocument();
+    expect(document.querySelector('.review__summary')).toHaveTextContent('1 of 1 · done');
     expect(document.getElementById('category-defs')).toBeNull();
-    expect(screen.queryByDisplayValue('1 Main St')).not.toBeInTheDocument();
+    expect(screen.queryByRole('article')).not.toBeInTheDocument();
+
+    const list = screen.getByRole('list', { name: 'Just reviewed' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(list).getByRole('listitem')).toHaveTextContent(/Business · 12\.4 mi/);
   });
 
   it('blocks confirm until the drive has a category', async () => {
@@ -157,7 +221,7 @@ describe('ReviewQueue', () => {
 
     await screen.findByDisplayValue('Home');
 
-    const confirm = screen.getByRole('button', { name: /Confirm this drive/ });
+    const confirm = confirmButton();
     expect(confirm).toHaveAttribute('aria-disabled', 'true');
     expect(confirm).toHaveAccessibleDescription(/choose one to confirm/i);
     expect(screen.getByText(/no category yet/i)).toBeInTheDocument();
@@ -165,40 +229,116 @@ describe('ReviewQueue', () => {
     await user.click(confirm);
     expect(updateTrip).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole('button', { name: 'Commuting' }));
+    await user.click(screen.getByRole('button', { name: 'Commute' }));
 
-    expect(screen.getByRole('button', { name: /Confirm this drive/ })).not.toHaveAttribute(
-      'aria-disabled',
-    );
+    expect(confirmButton()).not.toHaveAttribute('aria-disabled');
     expect(screen.queryByText(/no category yet/i)).not.toBeInTheDocument();
   });
 
-  it('compares Business, Commuting and Personal in the group description', async () => {
+  it('confirm moves to the next drive, focuses it and announces what is left', async () => {
+    const user = userEvent.setup();
+    const first = makeTrip({ id: 'trip-1' });
+    const second = makeTrip({
+      id: 'trip-2',
+      start_address: 'Depot',
+      started_at: '2026-11-25T17:05:00.000Z',
+    });
+
+    vi.mocked(listTrips).mockResolvedValue({ trips: [first, second], next_cursor: null });
+    vi.mocked(updateTrip).mockResolvedValue({
+      ...first,
+      category: 'business',
+      review_status: 'reviewed',
+    });
+
+    render(<ReviewQueue />);
+
+    await screen.findByDisplayValue('Home');
+    await user.click(screen.getByRole('button', { name: 'Business' }));
+    await user.click(confirmButton());
+
+    expect(await screen.findByDisplayValue('Depot')).toBeInTheDocument();
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(within(screen.getByRole('article')).getByRole('heading', { level: 2 })).toHaveFocus();
+    expect(screen.getByRole('status')).toHaveTextContent(/drive reviewed/i);
+    expect(screen.getByRole('status')).toHaveTextContent(/1 drive left/i);
+    expect(document.querySelector('.review__summary')).toHaveTextContent(
+      'Drive 2 of 2 · 12.4 mi left, 1 reviewed this visit',
+    );
+
+    const segments = document.querySelectorAll('.review-progress__seg');
+    expect(segments[0]).toHaveClass('review-progress__seg--done');
+    expect(segments[1]).toHaveClass('review-progress__seg--current');
+
+    // The new drive starts with no category chosen.
+    expect(screen.getByRole('button', { name: 'Business' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    // The confirmed drive stays one tap from Undo while the queue goes on.
+    expect(screen.getByRole('button', { name: /Undo review/ })).toBeInTheDocument();
+  });
+
+  it('skips to the next drive without saving and keeps the skipped draft', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listTrips).mockResolvedValue({
+      trips: [makeTrip({ id: 'trip-1' }), makeTrip({ id: 'trip-2', start_address: 'Depot' })],
+      next_cursor: null,
+    });
+
+    render(<ReviewQueue />);
+
+    await screen.findByDisplayValue('Home');
+    await user.type(screen.getByLabelText('Purpose note'), 'Site survey');
+    await user.click(screen.getByRole('button', { name: 'Personal' }));
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+
+    expect(await screen.findByDisplayValue('Depot')).toBeInTheDocument();
+    expect(updateTrip).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Purpose note')).toHaveValue('');
+    expect(screen.getByRole('status')).toHaveTextContent(/skipped/i);
+    expect(document.querySelector('.review__summary')).toHaveTextContent('2 of 2');
+
+    // Past the end, the queue comes round to the skipped drive, draft intact.
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+
+    expect(await screen.findByDisplayValue('Site survey')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Personal' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(updateTrip).not.toHaveBeenCalled();
+  });
+
+  it('describes the categories on the choice and states the glossary once', async () => {
     vi.mocked(listTrips).mockResolvedValue({ trips: [makeTrip()], next_cursor: null });
 
     render(<ReviewQueue />);
 
     await screen.findByDisplayValue('Home');
 
-    const group = screen.getByRole('group', { name: 'Category' });
+    const group = screen.getByRole('group', { name: 'This drive was…' });
     expect(group).toHaveAccessibleDescription(
       /business — a drive for a client, job site, or work errand\./i,
     );
-    expect(group).toHaveAccessibleDescription(
-      /commuting — your regular trip to your usual workplace\./i,
-    );
+    expect(group).toHaveAccessibleDescription(/commute — your regular trip to your usual workplace\./i);
     expect(group).toHaveAccessibleDescription(/personal — any other drive\./i);
+    expect(within(group).getAllByRole('button')).toHaveLength(3);
+    expect(document.querySelectorAll('#category-defs')).toHaveLength(1);
   });
 
-  it('states the category glossary once for the whole queue', async () => {
+  it('states the category glossary once for the whole All list', async () => {
+    const user = userEvent.setup();
     const first = makeTrip({ id: 'trip-1' });
     const second = makeTrip({ id: 'trip-2', start_address: 'Depot' });
 
-    vi.mocked(listTrips).mockResolvedValue({ trips: [first, second], next_cursor: null });
+    mockFilters([first, second], [first, second]);
 
     render(<ReviewQueue />);
 
     await screen.findByDisplayValue('Home');
+    await user.click(screen.getByRole('button', { name: 'All' }));
+    await screen.findByDisplayValue('Depot');
 
     const definitions = document.querySelectorAll('#category-defs');
     expect(definitions).toHaveLength(1);
@@ -210,12 +350,13 @@ describe('ReviewQueue', () => {
 
     for (const group of groups) {
       expect(group).toHaveAttribute('aria-describedby', 'category-defs');
-      expect(group).toHaveAccessibleDescription(/commuting — your regular trip/i);
+      expect(group).toHaveAccessibleDescription(/commute — your regular trip/i);
     }
   });
 
   it('names the failed operation instead of printing an HTTP status', async () => {
-    vi.mocked(listTrips).mockRejectedValue(new Error('Request failed (500)'));
+    const user = userEvent.setup();
+    vi.mocked(listTrips).mockRejectedValueOnce(new Error('Request failed (500)'));
 
     render(<ReviewQueue />);
 
@@ -223,6 +364,10 @@ describe('ReviewQueue', () => {
       await screen.findByText("Couldn't load your drives. Try again."),
     ).toBeInTheDocument();
     expect(screen.queryByText(/request failed/i)).not.toBeInTheDocument();
+
+    vi.mocked(listTrips).mockResolvedValue({ trips: [makeTrip()], next_cursor: null });
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByDisplayValue('Home')).toBeInTheDocument();
   });
 
   it('says the save failed and keeps the typed draft', async () => {
@@ -235,49 +380,91 @@ describe('ReviewQueue', () => {
     await screen.findByDisplayValue('Home');
     await user.type(screen.getByLabelText('Purpose note'), 'Client site visit');
     await user.click(screen.getByRole('button', { name: 'Business' }));
-    await user.click(screen.getByRole('button', { name: /Confirm this drive/ }));
+    await user.click(confirmButton());
 
     expect(
       await screen.findByText("Couldn't save this drive. Your edits are still here, so try again."),
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Purpose note')).toHaveValue('Client site visit');
+    expect(screen.getByRole('button', { name: 'Try confirming again' })).toHaveAccessibleDescription(
+      /couldn't save this drive/i,
+    );
     expect(screen.queryByText(/request failed/i)).not.toBeInTheDocument();
   });
 
-  it('loads older drives and appends them without losing drafts', async () => {
+  it('loads the next page before the queue runs out', async () => {
     const user = userEvent.setup();
-    const first = makeTrip({ id: 'trip-1' });
+    vi.mocked(listTrips)
+      .mockResolvedValueOnce({
+        trips: [makeTrip({ id: 'trip-1' }), makeTrip({ id: 'trip-2', start_address: 'Depot' })],
+        next_cursor: 'cursor-2',
+      })
+      .mockResolvedValueOnce({
+        trips: [makeTrip({ id: 'trip-3', start_address: 'Yard' })],
+        next_cursor: null,
+      });
+
+    render(<ReviewQueue />);
+
+    await user.type(await screen.findByLabelText('Purpose note'), 'Site survey');
+
+    await waitFor(() =>
+      expect(listTrips).toHaveBeenLastCalledWith({
+        review_status: 'unreviewed',
+        limit: 200,
+        cursor: 'cursor-2',
+      }),
+    );
+    await waitFor(() =>
+      expect(document.querySelector('.review__summary')).toHaveTextContent('1 of 3'),
+    );
+    expect(screen.getByLabelText('Purpose note')).toHaveValue('Site survey');
+    expect(listTrips).toHaveBeenCalledTimes(2);
+  });
+
+  it('loads older drives under All and appends them without losing drafts', async () => {
+    const user = userEvent.setup();
+    const first = makeTrip({ id: 'trip-1', review_status: 'reviewed', category: 'business' });
     const older = makeTrip({ id: 'trip-2', start_address: 'Depot' });
 
     vi.mocked(listTrips)
+      .mockResolvedValueOnce({ trips: [], next_cursor: null })
       .mockResolvedValueOnce({ trips: [first], next_cursor: 'cursor-2' })
       .mockResolvedValueOnce({ trips: [older], next_cursor: null });
 
     render(<ReviewQueue />);
+
+    await screen.findByRole('heading', { name: 'All caught up' });
+    await user.click(screen.getByRole('button', { name: 'All' }));
 
     await user.type(await screen.findByLabelText('Purpose note'), 'Site survey');
     await user.click(screen.getByRole('button', { name: 'Load older drives' }));
 
     expect(await screen.findByDisplayValue('Depot')).toBeInTheDocument();
     expect(screen.getByDisplayValue('Site survey')).toBeInTheDocument();
-    expect(listTrips).toHaveBeenLastCalledWith({
-      review_status: 'unreviewed',
-      limit: 200,
-      cursor: 'cursor-2',
-    });
+    expect(listTrips).toHaveBeenLastCalledWith({ limit: 200, cursor: 'cursor-2' });
     expect(
       screen.queryByRole('button', { name: 'Load older drives' }),
     ).not.toBeInTheDocument();
   });
 
   it('does not claim the queue is clear while older drives remain', async () => {
-    vi.mocked(listTrips).mockResolvedValueOnce({ trips: [], next_cursor: 'cursor-2' });
+    const user = userEvent.setup();
+    vi.mocked(listTrips)
+      .mockResolvedValueOnce({ trips: [], next_cursor: 'cursor-2' })
+      .mockRejectedValueOnce(new Error('Request failed (500)'))
+      .mockResolvedValueOnce({ trips: [makeTrip()], next_cursor: null });
 
     render(<ReviewQueue />);
 
     expect(
-      await screen.findByRole('button', { name: 'Load older drives' }),
+      await screen.findByText("Couldn't load older drives. Try again."),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/all caught up/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByDisplayValue('Home')).toBeInTheDocument();
     expect(screen.queryByText(/all caught up/i)).not.toBeInTheDocument();
   });
 
@@ -290,12 +477,7 @@ describe('ReviewQueue', () => {
       reviewed_at: '2026-11-24T09:00:00.000Z',
     });
 
-    vi.mocked(listTrips).mockImplementation((params) =>
-      Promise.resolve({
-        trips: params?.review_status === 'unreviewed' ? [] : [reviewed],
-        next_cursor: null,
-      }),
-    );
+    mockFilters([], [reviewed]);
     vi.mocked(updateTrip).mockResolvedValue({
       ...reviewed,
       review_status: 'unreviewed',
@@ -322,37 +504,6 @@ describe('ReviewQueue', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/marked unreviewed/i);
   });
 
-  it('names each card, moves focus to the next drive and announces the result', async () => {
-    const user = userEvent.setup();
-    const first = makeTrip({ id: 'trip-1' });
-    const second = makeTrip({
-      id: 'trip-2',
-      start_address: 'Depot',
-      started_at: '2026-11-25T17:05:00.000Z',
-    });
-
-    vi.mocked(listTrips).mockResolvedValue({ trips: [first, second], next_cursor: null });
-    vi.mocked(updateTrip).mockResolvedValue({
-      ...first,
-      category: 'business',
-      review_status: 'reviewed',
-    });
-
-    render(<ReviewQueue />);
-
-    await screen.findByDisplayValue('Home');
-    expect(screen.getAllByRole('article')[0]).toHaveAccessibleName(/Blue Subaru/);
-
-    const firstCard = screen.getAllByRole('article')[0];
-    await user.click(within(firstCard).getByRole('button', { name: 'Business' }));
-    await user.click(within(firstCard).getByRole('button', { name: /Confirm this drive/ }));
-
-    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(1));
-    expect(screen.getByRole('button', { name: 'Business' })).toHaveFocus();
-    expect(screen.getByRole('status')).toHaveTextContent(/drive reviewed/i);
-    expect(screen.getByRole('status')).toHaveTextContent(/1 drive left/i);
-  });
-
   it('offers only the reversible action on a drive that is already reviewed', async () => {
     const user = userEvent.setup();
     const reviewed = makeTrip({
@@ -362,12 +513,7 @@ describe('ReviewQueue', () => {
       reviewed_at: '2026-11-24T09:00:00.000Z',
     });
 
-    vi.mocked(listTrips).mockImplementation((params) =>
-      Promise.resolve({
-        trips: params?.review_status === 'unreviewed' ? [] : [reviewed],
-        next_cursor: null,
-      }),
-    );
+    mockFilters([], [reviewed]);
 
     render(<ReviewQueue />);
 
@@ -396,12 +542,7 @@ describe('ReviewQueue', () => {
       reviewed_at: '2026-11-24T09:00:00.000Z',
     });
 
-    vi.mocked(listTrips).mockImplementation((params) =>
-      Promise.resolve({
-        trips: params?.review_status === 'unreviewed' ? [] : [legacy],
-        next_cursor: null,
-      }),
-    );
+    mockFilters([], [legacy]);
     vi.mocked(updateTrip).mockResolvedValue({ ...legacy, category: 'business' });
 
     render(<ReviewQueue />);
@@ -440,20 +581,12 @@ describe('ReviewQueue', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/drive updated/i);
   });
 
-  it('rests complete addresses behind a summary and keeps edited values in the payload', async () => {
+  it('rests complete addresses behind the route and keeps edited values in the payload', async () => {
     const user = userEvent.setup();
     const trip = makeTrip();
-    const reviewedTrip = makeTrip({
-      id: trip.id,
-      category: 'business',
-      start_address: '12 Elm St',
-      purpose_note: 'Parts run',
-      review_status: 'reviewed',
-      reviewed_at: '2026-11-24T09:00:00.000Z',
-    });
 
     vi.mocked(listTrips).mockResolvedValue({ trips: [trip], next_cursor: null });
-    vi.mocked(updateTrip).mockResolvedValue(reviewedTrip);
+    vi.mocked(updateTrip).mockResolvedValue({ ...trip, review_status: 'reviewed' });
 
     render(<ReviewQueue />);
 
@@ -463,6 +596,7 @@ describe('ReviewQueue', () => {
 
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(toggle).toHaveAccessibleName('Home to Office, edit addresses');
+    expect(toggle.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     expect(panel).toHaveAttribute('hidden');
 
     await user.click(toggle);
@@ -478,6 +612,12 @@ describe('ReviewQueue', () => {
     await user.type(startInput, '12 Elm St');
     await user.type(screen.getByLabelText('Purpose note'), 'Parts run');
 
+    const miles = screen.getByLabelText('Distance (mi)');
+    await user.clear(miles);
+    await user.type(miles, '10');
+    // The big figure follows the corrected distance.
+    expect(screen.getByText('10.0')).toBeInTheDocument();
+
     await user.click(screen.getByRole('button', { name: /hide addresses/i }));
     expect(document.getElementById(panelId)).toHaveAttribute('hidden');
     expect(screen.getByRole('button', { name: /edit addresses/i })).toHaveAccessibleName(
@@ -485,7 +625,7 @@ describe('ReviewQueue', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'Business' }));
-    await user.click(screen.getByRole('button', { name: /Confirm this drive/ }));
+    await user.click(confirmButton());
 
     await waitFor(() =>
       expect(updateTrip).toHaveBeenCalledWith(trip.id, {
@@ -494,6 +634,7 @@ describe('ReviewQueue', () => {
         end_address: 'Office',
         purpose_note: 'Parts run',
         review_status: 'reviewed',
+        distance_miles: 10,
       }),
     );
   });
@@ -532,8 +673,8 @@ describe('ReviewQueue', () => {
       end: null,
       openAtRest: true,
       summary: 'Add addresses',
-      startText: null,
-      endText: null,
+      startText: 'Add start',
+      endText: 'Add destination',
     },
   ])(
     'summarises a partial address pair per field: $label',
@@ -558,18 +699,13 @@ describe('ReviewQueue', () => {
       const collapsed = screen.getByRole('button', { name: `${summary}, edit addresses` });
       expect(collapsed).toHaveAttribute('aria-expanded', 'false');
 
-      const startPlace = collapsed.querySelector('.addr__place--start');
-      const endPlace = collapsed.querySelector('.addr__place--end');
-
-      if (startText === null) {
-        expect(collapsed.querySelector('.addr__summary')?.textContent).toBe('Add addresses');
-        expect(startPlace).toBeNull();
-        expect(endPlace).toBeNull();
-        return;
-      }
+      const startPlace = collapsed.querySelector('.route__place--start');
+      const endPlace = collapsed.querySelector('.route__place--end');
 
       expect(startPlace?.textContent).toBe(startText);
       expect(endPlace?.textContent).toBe(endText);
+      expect(startPlace?.classList.contains('route__place--missing')).toBe(start === null);
+      expect(endPlace?.classList.contains('route__place--missing')).toBe(end === null);
       // Collapsing hides the panel but never discards the stored values.
       expect(screen.getByLabelText('Start address')).toHaveValue(start ?? '');
       expect(screen.getByLabelText('End address')).toHaveValue(end ?? '');
@@ -594,41 +730,29 @@ describe('ReviewQueue', () => {
     expect(screen.getByLabelText('Start address')).toHaveValue('');
   });
 
-  it('states how many drives are left and how far they add up to', async () => {
-    vi.mocked(listTrips).mockResolvedValue({
-      trips: [
-        makeTrip({ id: 'trip-1', distance_miles: 12.4 }),
-        makeTrip({ id: 'trip-2', distance_miles: 3.1 }),
-      ],
-      next_cursor: null,
-    });
+  it('files drives under All by day with the day total', async () => {
+    const user = userEvent.setup();
+    const trips = [
+      makeTrip({ id: 'trip-1', started_at: '2026-11-25T18:00:00.000Z', distance_miles: 2 }),
+      makeTrip({ id: 'trip-2', started_at: '2026-11-25T17:00:00.000Z', distance_miles: 3 }),
+      makeTrip({ id: 'trip-3', started_at: '2026-11-20T17:00:00.000Z', distance_miles: 4 }),
+    ];
+    mockFilters(trips, trips);
 
     render(<ReviewQueue />);
 
-    expect(await screen.findByText('2 to review · 15.5 mi')).toBeInTheDocument();
-  });
+    await screen.findByDisplayValue('Home');
+    await user.click(screen.getByRole('button', { name: 'All' }));
 
-  it('files drives under a heading for their day with the day total', async () => {
-    vi.mocked(listTrips).mockResolvedValue({
-      trips: [
-        makeTrip({ id: 'trip-1', started_at: '2026-11-25T18:00:00.000Z', distance_miles: 2 }),
-        makeTrip({ id: 'trip-2', started_at: '2026-11-25T17:00:00.000Z', distance_miles: 3 }),
-        makeTrip({ id: 'trip-3', started_at: '2026-11-20T17:00:00.000Z', distance_miles: 4 }),
-      ],
-      next_cursor: null,
-    });
-
-    render(<ReviewQueue />);
-
-    await screen.findByText(/to review/);
-    const days = document.querySelectorAll('.day');
-    expect(days).toHaveLength(2);
+    await waitFor(() => expect(document.querySelectorAll('.review-day')).toHaveLength(2));
+    expect(screen.getByText('3 drives · 9.0 mi')).toBeInTheDocument();
+    const days = document.querySelectorAll('.review-day');
     expect(within(days[0] as HTMLElement).getAllByRole('article')).toHaveLength(2);
-    expect(days[0].querySelector('.day__miles')).toHaveTextContent('5.0 mi');
-    expect(days[1].querySelector('.day__miles')).toHaveTextContent('4.0 mi');
+    expect(days[0].querySelector('.review-day__miles')).toHaveTextContent('5.0 mi');
+    expect(days[1].querySelector('.review-day__miles')).toHaveTextContent('4.0 mi');
   });
 
-  it('leaves a receipt with Undo in place of a confirmed drive', async () => {
+  it('lists receipts with Undo on the caught-up screen, and Undo brings the drive back', async () => {
     const user = userEvent.setup();
     const trip = makeTrip();
     vi.mocked(listTrips).mockResolvedValue({ trips: [trip], next_cursor: null });
@@ -640,7 +764,7 @@ describe('ReviewQueue', () => {
 
     await screen.findByDisplayValue('Home');
     await user.click(screen.getByRole('button', { name: 'Business' }));
-    await user.click(screen.getByRole('button', { name: /Confirm this drive/ }));
+    await user.click(confirmButton());
 
     const undo = await screen.findByRole('button', { name: /Undo review/ });
     expect(screen.queryAllByRole('article')).toHaveLength(0);
@@ -651,24 +775,70 @@ describe('ReviewQueue', () => {
     await waitFor(() =>
       expect(updateTrip).toHaveBeenLastCalledWith(trip.id, { review_status: 'unreviewed' }),
     );
-    expect(await screen.findByRole('article')).toBeInTheDocument();
+    const card = await screen.findByRole('article');
     expect(screen.getByRole('button', { name: 'Business' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    expect(screen.getByRole('button', { name: 'Business' })).toHaveFocus();
+    expect(within(card).getByRole('heading', { level: 2 })).toHaveFocus();
     expect(screen.getByRole('status')).toHaveTextContent(/undone/i);
+    expect(screen.queryByText(/all caught up/i)).not.toBeInTheDocument();
+  });
+
+  it('undoes the last confirm mid-queue and puts that drive back on screen', async () => {
+    const user = userEvent.setup();
+    const first = makeTrip({ id: 'trip-1' });
+    const second = makeTrip({ id: 'trip-2', start_address: 'Depot' });
+    vi.mocked(listTrips).mockResolvedValue({ trips: [first, second], next_cursor: null });
+    vi.mocked(updateTrip)
+      .mockResolvedValueOnce({ ...first, category: 'personal', review_status: 'reviewed' })
+      .mockResolvedValueOnce({ ...first, category: 'personal', review_status: 'unreviewed' });
+
+    render(<ReviewQueue />);
+
+    await screen.findByDisplayValue('Home');
+    await user.click(screen.getByRole('button', { name: 'Personal' }));
+    await user.click(confirmButton());
+    await screen.findByDisplayValue('Depot');
+
+    expect(document.querySelector('.review-receipt--inline')).toHaveTextContent(
+      /Reviewed.*Personal · 12\.4 mi/,
+    );
+    await user.click(screen.getByRole('button', { name: /Undo review/ }));
+
+    expect(await screen.findByDisplayValue('Home')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Undo review/ })).not.toBeInTheDocument();
+    expect(document.querySelector('.review__summary')).toHaveTextContent('1 of 2');
+  });
+
+  it('offers the ledger and a missed drive once the queue is cleared', async () => {
+    const user = userEvent.setup();
+    const onOpenLedger = vi.fn();
+    const onAddTrip = vi.fn();
+    vi.mocked(listTrips).mockResolvedValue({ trips: [], next_cursor: null });
+
+    render(<ReviewQueue onOpenLedger={onOpenLedger} onAddTrip={onAddTrip} />);
+
+    expect(await screen.findByRole('heading', { name: 'All caught up' })).toBeInTheDocument();
+    expect(screen.getByText(/no drives are waiting for review/i)).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Just reviewed' })).not.toBeInTheDocument();
+    expect(document.querySelector('.review-progress')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Open ledger' }));
+    expect(onOpenLedger).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Add missed drive' }));
+    expect(onAddTrip).toHaveBeenCalledTimes(1);
   });
 
   it('states a failure inside the card that failed, with wording for that action', async () => {
     const user = userEvent.setup();
     const reviewed = makeTrip({ category: 'business', review_status: 'reviewed' });
-    vi.mocked(listTrips).mockResolvedValue({ trips: [reviewed], next_cursor: null });
+    mockFilters([], [reviewed]);
     vi.mocked(updateTrip).mockRejectedValue(new Error('Request failed (500)'));
 
     render(<ReviewQueue />);
 
-    await screen.findByRole('article');
+    await screen.findByText(/all caught up/i);
     await user.click(screen.getByRole('button', { name: 'All' }));
     const card = await screen.findByRole('article');
     await user.click(within(card).getByRole('button', { name: /Mark unreviewed/ }));
@@ -687,72 +857,57 @@ describe('ReviewQueue', () => {
     expect(screen.getByText(/reload the page to sign in again/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /reload/i })).toBeInTheDocument();
   });
-  it('adds a missed drive to the review queue', async () => {
+
+  it('slots a drive added elsewhere into the queue as the current drive, keeping drafts', async () => {
     const user = userEvent.setup();
+    const onDefaultVehicleChange = vi.fn();
     vi.mocked(listTrips).mockResolvedValue({ trips: [makeTrip()], next_cursor: null });
-    vi.mocked(createTrip).mockImplementation((payload) =>
-      Promise.resolve(
-        makeTrip({
-          ...payload,
-          id: 'manual-1',
-          start_lat: null,
-          start_lng: null,
-          end_lat: null,
-          end_lng: null,
-          start_address: payload.start_address ?? null,
-          end_address: payload.end_address ?? null,
-          purpose_note: payload.purpose_note ?? null,
-          distance_source: 'manual',
-          trigger_source: 'manual',
-        }),
-      ),
+
+    const { rerender } = render(
+      <ReviewQueue addedTrip={null} onDefaultVehicleChange={onDefaultVehicleChange} />,
     );
 
-    render(<ReviewQueue />);
-    await screen.findByDisplayValue('Home');
+    await user.type(await screen.findByLabelText('Purpose note'), 'Parking permit run');
+    expect(onDefaultVehicleChange).toHaveBeenLastCalledWith('Blue Subaru');
 
-    await user.click(screen.getByRole('button', { name: 'Add a missed drive' }));
-    const form = screen.getByRole('heading', { name: 'Add a missed drive' }).closest('form');
-    expect(form).not.toBeNull();
-    const scope = within(form as HTMLElement);
-
-    // The vehicle starts as the one on the newest drive.
-    expect(scope.getByLabelText('Vehicle')).toHaveValue('Blue Subaru');
-
-    await user.click(scope.getByRole('button', { name: 'Add to review queue' }));
-    expect(scope.getByRole('alert')).toHaveTextContent(/date and the time/i);
-    expect(createTrip).not.toHaveBeenCalled();
-
-    const date = scope.getByLabelText('Date');
-    await user.clear(date);
-    await user.type(date, '2026-11-20');
-    await user.type(scope.getByLabelText('Set off'), '09:00');
-    await user.type(scope.getByLabelText('Arrived (optional)'), '09:30');
-    await user.type(scope.getByLabelText('Miles'), '14.26');
-    await user.type(scope.getByLabelText('End address'), 'Client HQ');
-    await user.click(scope.getByRole('button', { name: 'Business' }));
-    await user.click(scope.getByRole('button', { name: 'Add to review queue' }));
-
-    await waitFor(() => expect(createTrip).toHaveBeenCalledTimes(1));
-    expect(createTrip).toHaveBeenCalledWith({
-      vehicle_name: 'Blue Subaru',
-      started_at: new Date('2026-11-20T09:00').toISOString(),
-      ended_at: new Date('2026-11-20T09:30').toISOString(),
-      distance_miles: 14.3,
+    const added = makeTrip({
+      id: 'manual-1',
+      started_at: '2026-11-20T09:00:00.000Z',
+      ended_at: '2026-11-20T09:30:00.000Z',
       start_address: null,
       end_address: 'Client HQ',
+      distance_miles: 14.3,
       category: 'business',
-      purpose_note: null,
+      distance_source: 'manual',
+      trigger_source: 'manual',
     });
 
+    rerender(
+      <ReviewQueue
+        addedTrip={{ trip: added, nonce: 1 }}
+        onDefaultVehicleChange={onDefaultVehicleChange}
+      />,
+    );
+
     expect(await screen.findByText('14.3')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Add a missed drive' })).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/drive added to the review queue/i);
+    expect(screen.getByRole('article').querySelector('h2')).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Business' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    // Newest first: the older hand-added drive sits second of two.
+    expect(document.querySelector('.review__summary')).toHaveTextContent('2 of 2');
+    expect(listTrips).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(await screen.findByDisplayValue('Parking permit run')).toBeInTheDocument();
   });
 
   it('corrects the distance of a reviewed drive', async () => {
     const user = userEvent.setup();
     const trip = makeTrip({ review_status: 'reviewed', category: 'business' });
-    vi.mocked(listTrips).mockResolvedValue({ trips: [trip], next_cursor: null });
+    mockFilters([], [trip]);
     vi.mocked(updateTrip).mockResolvedValue({
       ...trip,
       distance_miles: 10,
@@ -760,6 +915,8 @@ describe('ReviewQueue', () => {
     });
 
     render(<ReviewQueue />);
+    await screen.findByText(/all caught up/i);
+    await user.click(screen.getByRole('button', { name: 'All' }));
     await screen.findByDisplayValue('Home');
 
     await user.click(screen.getByRole('button', { name: /edit addresses/i }));
@@ -773,9 +930,12 @@ describe('ReviewQueue', () => {
     expect(vi.mocked(updateTrip).mock.calls[0]?.[1]).toMatchObject({ distance_miles: 10 });
   });
 
-  it('deletes a drive after confirming', async () => {
+  it('deletes a drive after confirming and moves on', async () => {
     const user = userEvent.setup();
-    vi.mocked(listTrips).mockResolvedValue({ trips: [makeTrip()], next_cursor: null });
+    vi.mocked(listTrips).mockResolvedValue({
+      trips: [makeTrip(), makeTrip({ id: 'trip-2', start_address: 'Depot' })],
+      next_cursor: null,
+    });
     vi.mocked(deleteTrip).mockResolvedValue(undefined);
     const confirmSpy = vi.spyOn(window, 'confirm');
 
@@ -789,7 +949,9 @@ describe('ReviewQueue', () => {
     confirmSpy.mockReturnValueOnce(true);
     await user.click(screen.getByRole('button', { name: /delete drive/i }));
     await waitFor(() => expect(deleteTrip).toHaveBeenCalledWith('trip-1'));
-    await waitFor(() => expect(screen.queryByDisplayValue('Home')).not.toBeInTheDocument());
+    expect(await screen.findByDisplayValue('Depot')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('Home')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/drive deleted/i);
     confirmSpy.mockRestore();
   });
 });

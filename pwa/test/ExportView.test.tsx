@@ -181,6 +181,8 @@ describe('ExportView', () => {
     expect(table).toHaveTextContent('Commuting1 drive30.0 mi');
     expect(table).toHaveTextContent('Total4 drives1,250.5 mi');
     expect(screen.getByText(`Every ${CURRENT_YEAR} drive is reviewed.`)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Ledger' })).toBeInTheDocument();
+    expect(screen.getByText('Reviewed drives only, oldest first.')).toBeInTheDocument();
   });
 
   it('warns before export when the year still has drives to review', async () => {
@@ -194,12 +196,12 @@ describe('ExportView', () => {
     render(<ExportView onReviewDrives={onReviewDrives} />);
 
     expect(await screen.findByText(/3 drives \(24\.1 mi\)/)).toBeInTheDocument();
-    expect(screen.getByText(/The CSV leaves them out/)).toBeInTheDocument();
+    expect(screen.getByText(/aren't in the CSV yet/)).toBeInTheDocument();
     // Years come from the ledger, not a fixed window.
     expect(screen.getByRole('button', { name: String(CURRENT_YEAR - 3) })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: String(CURRENT_YEAR - 1) })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Review them now' }));
+    await user.click(screen.getByRole('button', { name: /Review them/ }));
     expect(onReviewDrives).toHaveBeenCalledTimes(1);
   });
 

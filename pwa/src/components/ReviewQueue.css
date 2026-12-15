@@ -1,0 +1,631 @@
+/* Review: one drive at a time. The drive is one large card; the category
+   choice and the commit sit below it, pushed down to the thumb. */
+
+.review {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* The queue fills the space above the tab bar so the dock rests at the bottom. */
+.review.review--queue {
+  min-height: calc(
+    100dvh - 136px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+  );
+}
+
+/* ---- Head: title, position, progress ---------------------------------- */
+
+.review .review-head {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 4px 2px;
+}
+
+.review .review-head__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.review .review-head h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.625rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.review .review__summary {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.review .review__summary strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.review .review-progress {
+  display: grid;
+  gap: 4px;
+}
+
+.review .review-progress__seg {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--progress-track);
+  transition: background-color 200ms ease;
+}
+
+.review .review-progress__seg--done {
+  background: var(--ink);
+}
+
+.review .review-progress__seg--current {
+  background: var(--accent);
+}
+
+/* Too many drives to read as segments: one bar, reviewed in ink, the current
+   drive as an accent marker right after it. */
+.review .review-progress--bar {
+  display: flex;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--progress-track);
+}
+
+.review .review-progress__fill {
+  background: var(--ink);
+  transition: width 200ms ease;
+}
+
+.review .review-progress__marker {
+  min-width: 6px;
+  background: var(--accent);
+}
+
+.review .review-head__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.review .review-head__filter button {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 0.875rem;
+}
+
+/* ---- The drive card ---------------------------------------------------- */
+
+.review .review-focus {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.review .drive-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: drive-in 180ms ease-out;
+}
+
+@keyframes drive-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.review .drive-card__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.review .drive-card__when {
+  margin: 0;
+  border-radius: 4px;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+
+.review .drive-card__meta {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-align: right;
+}
+
+.review .drive-card__top .badge {
+  flex: none;
+}
+
+.review .drive-card__miles {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  margin: 0;
+}
+
+.review .drive-card__figure {
+  color: var(--ink);
+  font-size: 4.5rem;
+  line-height: 0.9;
+}
+
+.review .drive-card__unit {
+  padding-bottom: 6px;
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 500;
+}
+
+/* The route: hollow start, dashed line, filled end. Tapping it opens the
+   address and distance fields. */
+.review .route__toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: 100%;
+  min-height: 44px;
+  margin: -6px 0;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.review .route__toggle:hover {
+  background: var(--bg);
+}
+
+.review .route__line {
+  flex: none;
+  margin-top: 4px;
+  color: var(--ink);
+}
+
+.review .route__places {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 22px;
+  min-width: 0;
+  min-height: 78px;
+}
+
+.review .route__place {
+  display: block;
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.review .route__place--missing {
+  color: var(--accent);
+}
+
+.review .route__action {
+  flex: none;
+  align-self: center;
+  color: var(--accent);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.review .route__panel {
+  margin-top: 4px;
+  padding-top: 2px;
+  border-top: 1px solid var(--hairline);
+}
+
+.review .route__panel[hidden] {
+  display: none;
+}
+
+.review .drive-card .field {
+  margin-top: 0;
+}
+
+.review .route__panel .field {
+  margin-top: 12px;
+}
+
+/* Delete stays available but out of the way: small, quiet, danger text. */
+.review .drive-card__foot {
+  display: flex;
+  justify-content: flex-end;
+  margin: -8px -8px -12px 0;
+}
+
+.review .drive-card__delete {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--danger);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.review .drive-card__delete:hover {
+  background: var(--danger-soft);
+}
+
+.review .drive-card__delete:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+/* ---- The dock: category, confirm, skip -------------------------------- */
+
+.review .review-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.review .review-dock__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+  padding: 0 4px;
+}
+
+.review .review-dock__head .label {
+  margin: 0;
+}
+
+.review .review-glossary {
+  flex: 0 1 auto;
+  text-align: right;
+}
+
+.review .review-glossary[open] {
+  flex-basis: 100%;
+}
+
+.review .review-glossary .chip-hint {
+  margin: 0 0 4px;
+  text-align: left;
+}
+
+.review .review-head__tools .review-glossary[open] .chip-hint {
+  margin-bottom: 0;
+}
+
+.review .review-tiles .category-tile {
+  min-height: 76px;
+  padding: 6px 4px;
+}
+
+.review .review-tiles--compact .category-tile {
+  min-height: 60px;
+}
+
+.review .review-tiles .category-tile svg {
+  flex: none;
+}
+
+.review .review-dock__hint {
+  margin: 0;
+  padding: 0 4px;
+}
+
+.review .review-dock__alert {
+  margin: 0;
+}
+
+.review .review-dock__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.review .review-dock__confirm {
+  flex: 1 1 auto;
+}
+
+.review .review-dock__skip {
+  flex: none;
+  width: 88px;
+  min-height: 52px;
+}
+
+/* ---- Receipts and Undo -------------------------------------------------- */
+
+.review .review-receipt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  padding: 6px 8px 6px 16px;
+}
+
+.review .review-receipt--inline {
+  border-radius: var(--radius-list);
+  background: var(--surface);
+}
+
+.review .review-receipt__text {
+  display: flex;
+  flex: 1 1 0;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+
+.review .review-receipt__line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review .review-receipt__text strong {
+  font-weight: 600;
+}
+
+.review .review-receipt__stamp {
+  flex: none;
+  color: var(--success-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.review .review-receipt__undo {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.review .review-receipt__undo:hover {
+  background: var(--accent-soft);
+}
+
+.review .review-receipt__undo:disabled {
+  opacity: 0.62;
+  cursor: progress;
+}
+
+.review .review-receipt__alert {
+  flex: 1 1 100%;
+  margin: 0 8px 8px 0;
+}
+
+/* ---- All caught up ------------------------------------------------------ */
+
+.review .review-done {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.review .review-done__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 28px 20px 24px;
+  text-align: center;
+}
+
+.review .review-done__check circle {
+  fill: var(--accent);
+}
+
+.review .review-done__check path {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.review .review-done__card h2 {
+  margin: 0;
+  border-radius: 4px;
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.review .review-done__text {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.review .review-done__label {
+  margin: 8px 4px 0;
+}
+
+.review .review-done__list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-list);
+  background: var(--surface);
+  list-style: none;
+}
+
+.review .review-done__list .review-receipt + .review-receipt {
+  border-top: 1px solid var(--hairline);
+}
+
+.review .review-done__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.review .review-done__actions .btn {
+  flex: 1 1 0;
+  min-height: 52px;
+}
+
+/* ---- All: a compact list of cards --------------------------------------- */
+
+.review .review-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.review .review-day__head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0 -16px 8px;
+  padding: 8px 20px 6px;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.review .review-day__miles {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.review .review-day__list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.review .drive-card--compact {
+  gap: 12px;
+}
+
+.review .drive-card--compact .drive-card__figure {
+  font-size: 2.5rem;
+}
+
+.review .drive-card--compact .drive-card__unit {
+  padding-bottom: 2px;
+  font-size: 1.125rem;
+}
+
+.review .drive-card__label {
+  margin: 0 0 -4px;
+}
+
+.review .drive-card .chip-hint {
+  margin: -4px 0 0;
+}
+
+.review .drive-card .card-alert {
+  margin: 0;
+}
+
+.review .drive-card__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.review .drive-card__actions .btn--block {
+  margin-top: 0;
+}
+
+/* ---- States -------------------------------------------------------------- */
+
+.review .state--session h2 {
+  margin: 0 0 6px;
+  color: var(--warning-ink-strong);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+@media (min-width: 760px) {
+  .review.review--queue {
+    min-height: calc(
+      100dvh - 152px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+    );
+  }
+
+  .review .review-day__head {
+    margin-inline: 0;
+    padding-inline: 4px;
+  }
+}
+
+@media (max-width: 374px) {
+  .review .drive-card__figure {
+    font-size: 3.75rem;
+  }
+
+  .review .review-dock__skip {
+    width: 72px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review .drive-card {
+    animation: none;
+  }
+
+  .review .route__toggle:active,
+  .review .review-receipt__undo:active {
+    transform: none;
+  }
+}

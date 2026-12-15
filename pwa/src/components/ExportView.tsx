@@ -8,6 +8,7 @@ import {
   type ExportYearSummary,
   type MileageTally,
 } from '../api';
+import './ExportView.css';
 
 const CURRENT_YEAR = new Date().getFullYear();
 /** Used only when the ledger cannot be read: the current year and four prior. */
@@ -169,7 +170,7 @@ export default function ExportView({ active = true, onReviewDrives }: ExportView
   return (
     <section className="export" aria-labelledby={HEADING_ID}>
       <div className="page-head">
-        <h2 id={HEADING_ID}>Export</h2>
+        <h1 id={HEADING_ID}>Ledger</h1>
         <p className="page-head__summary">Reviewed drives as a tax-ready CSV</p>
       </div>
 
@@ -201,7 +202,7 @@ export default function ExportView({ active = true, onReviewDrives }: ExportView
             ))}
           </div>
 
-          <div className="panel ledger">
+          <div className="card ledger">
             {ledger.status === 'loading' ? (
               <p className="ledger__loading" role="status">
                 Adding up {year}…
@@ -215,11 +216,11 @@ export default function ExportView({ active = true, onReviewDrives }: ExportView
             {summary !== null && reviewed !== undefined ? (
               <>
                 <div className="ledger__lead">
-                  <span className="ledger__label">Business miles in {year}</span>
-                  <span className="ledger__figure">
+                  <p className="label ledger__label">Business miles in {year}</p>
+                  <p className="figure ledger__figure">
                     {formatMiles(reviewed.by_category.business.miles)}
-                    <span className="ledger__unit"> mi</span>
-                  </span>
+                    <span className="ledger__unit">mi</span>
+                  </p>
                 </div>
 
                 <table className="ledger__table">
@@ -261,21 +262,38 @@ export default function ExportView({ active = true, onReviewDrives }: ExportView
                   </tfoot>
                 </table>
 
-                <Readiness
-                  summary={summary}
-                  onReviewDrives={onReviewDrives}
-                />
               </>
             ) : null}
+          </div>
+
+          {summary !== null ? (
+            <Readiness summary={summary} onReviewDrives={onReviewDrives} />
+          ) : null}
+
+          <div className="export__actions">
 
             <button
               type="button"
-              className="btn btn--primary btn--block"
+              className="btn btn--primary btn--block export__download"
               disabled={downloading}
               onClick={() => void handleDownload()}
             >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
+              </svg>
               {downloading ? 'Preparing…' : `Download ${year} CSV`}
             </button>
+            <p className="export__note">Reviewed drives only, oldest first.</p>
 
             <p className="panel__status" role="status">
               {message}
@@ -320,27 +338,46 @@ function Readiness({
     return <p className="readiness readiness--done">Every {year} drive is reviewed.</p>;
   }
 
+  const pending = unreviewed.trips;
+  const lead = (
+    <>
+      <strong>
+        {plural(pending, 'drive')} ({formatMiles(unreviewed.miles)} mi)
+      </strong>{' '}
+      {pending === 1 ? "isn't" : "aren't"} in the CSV yet.
+    </>
+  );
+
   return (
     <div className="readiness readiness--todo">
-      {unreviewed.trips > 0 ? (
-        <p>
-          <strong>
-            {plural(unreviewed.trips, 'drive')} ({formatMiles(unreviewed.miles)} mi)
-          </strong>{' '}
-          from {year} still {unreviewed.trips === 1 ? 'needs' : 'need'} review. The CSV leaves{' '}
-          {unreviewed.trips === 1 ? 'it' : 'them'} out.
-        </p>
+      {pending > 0 && onReviewDrives !== undefined ? (
+        <button type="button" className="readiness__action" onClick={onReviewDrives}>
+          <span>
+            {lead} <strong>Review {pending === 1 ? 'it' : 'them'}</strong>
+          </span>
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M9 6l6 6-6 6" />
+          </svg>
+        </button>
+      ) : null}
+      {pending > 0 && onReviewDrives === undefined ? (
+        <p className="readiness__row">{lead}</p>
       ) : null}
       {unassigned > 0 ? (
-        <p>
+        <p className="readiness__note">
           {plural(unassigned, 'reviewed drive')} {unassigned === 1 ? 'has' : 'have'} no category
           and will export as “unassigned”.
         </p>
-      ) : null}
-      {unreviewed.trips > 0 && onReviewDrives !== undefined ? (
-        <button type="button" className="btn btn--quiet readiness__action" onClick={onReviewDrives}>
-          Review {unreviewed.trips === 1 ? 'it' : 'them'} now
-        </button>
       ) : null}
     </div>
   );

@@ -1,0 +1,84 @@
+/* "Add a missed drive": one white card, category tiles, pinned primary action. */
+.add-trip {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: calc(100dvh - 190px);
+  padding-bottom: 8px;
+}
+
+.add-trip__card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+}
+
+.add-trip .field {
+  margin-top: 0;
+}
+
+.add-trip__row {
+  display: grid;
+  gap: 10px;
+}
+
+/* Date, Set off, Arrived: three native pickers will not fit one phone row, so
+   the date takes its own row and the two times share the next. */
+.add-trip__row--3 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.add-trip__row--3 > .field:first-child {
+  grid-column: 1 / -1;
+}
+
+.add-trip__row--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.add-trip__row input[type='date'],
+.add-trip__row input[type='time'] {
+  padding-inline: 10px;
+  min-width: 0;
+}
+
+.add-trip__route {
+  display: flex;
+  gap: 14px;
+  color: var(--ink);
+}
+
+.add-trip__route > svg {
+  flex: none;
+  margin-top: 36px;
+}
+
+.add-trip__stops {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.add-trip .field input.add-trip__miles {
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.add-trip__prompt {
+  margin: 4px 4px 0;
+}
+
+.add-trip .category-tile {
+  min-height: 68px;
+}
+
+.add-trip__submit {
+  min-height: 52px;
+  margin-top: auto;
+  border-radius: var(--radius-button);
+  font-size: 1rem;
+}

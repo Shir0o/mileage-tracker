@@ -1,4 +1,5 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import './AddTripForm.css';
 import {
   SessionExpiredError,
   createTrip,
@@ -7,11 +8,28 @@ import {
   type TripCategory,
 } from '../api';
 
-const CATEGORY_OPTIONS = [
-  { value: 'business', label: 'Business' },
-  { value: 'commuting', label: 'Commuting' },
-  { value: 'personal', label: 'Personal' },
-] as const satisfies ReadonlyArray<{ value: TripCategory; label: string }>;
+const CATEGORY_OPTIONS: ReadonlyArray<{ value: TripCategory; label: string; icon: ReactNode }> = [
+  {
+    value: 'business',
+    label: 'Business',
+    icon: (
+      <>
+        <rect x="3" y="7" width="18" height="13" rx="2" />
+        <path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" />
+      </>
+    ),
+  },
+  {
+    value: 'commuting',
+    label: 'Commute',
+    icon: <path d="M3 12h4l3-8 4 16 3-8h4" />,
+  },
+  {
+    value: 'personal',
+    label: 'Personal',
+    icon: <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
+  },
+];
 
 interface AddTripFormProps {
   /** Prefills the vehicle with the one the owner drives most recently. */
@@ -75,25 +93,14 @@ export default function AddTripForm({
   onCreated,
   onSessionExpired,
 }: AddTripFormProps) {
-  const [open, setOpen] = useState(false);
   const [form, setForm] = useState<FormState>(() => emptyForm(defaultVehicle));
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const panelId = useId();
+  const categoryId = useId();
   const problemId = useId();
 
   function update(patch: Partial<FormState>) {
     setForm((current) => ({ ...current, ...patch }));
-  }
-
-  function toggle() {
-    if (!open) {
-      setForm((current) =>
-        current.vehicle === '' ? { ...current, vehicle: defaultVehicle } : current,
-      );
-    }
-    setOpen(!open);
-    setProblem(null);
   }
 
   function validate():
@@ -144,7 +151,6 @@ export default function AddTripForm({
         purpose_note: emptyToNull(form.purpose_note),
       });
       setForm(emptyForm(form.vehicle.trim()));
-      setOpen(false);
       onCreated(trip);
     } catch (err) {
       if (err instanceof SessionExpiredError) {
@@ -158,28 +164,9 @@ export default function AddTripForm({
   }
 
   return (
-    <div className="add-trip">
-      <button
-        type="button"
-        className="btn btn--quiet btn--block"
-        aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
-        onClick={toggle}
-      >
-        {open ? 'Cancel adding a drive' : 'Add a missed drive'}
-      </button>
-
-      {/* Rendered only while open so its fields never shadow a trip card's;
-          what was typed survives in state if the owner closes it. */}
-      {open ? (
-        <form
-          noValidate
-          className="trip-card add-trip__form"
-          id={panelId}
-          onSubmit={(event) => void handleSubmit(event)}
-        >
-          <h3 className="add-trip__title">Add a missed drive</h3>
-
+    <form noValidate className="add-trip" onSubmit={(event) => void handleSubmit(event)}>
+      <div className="card add-trip__card">
+        <div className="add-trip__row add-trip__row--3">
           <label className="field">
             <span className="field__label">Date</span>
             <input
@@ -189,116 +176,149 @@ export default function AddTripForm({
               onChange={(event) => update({ date: event.target.value })}
             />
           </label>
+          <label className="field">
+            <span className="field__label">Set off</span>
+            <input
+              type="time"
+              required
+              value={form.start_time}
+              onChange={(event) => update({ start_time: event.target.value })}
+            />
+          </label>
+          <label className="field">
+            <span className="field__label">Arrived (optional)</span>
+            <input
+              type="time"
+              value={form.end_time}
+              onChange={(event) => update({ end_time: event.target.value })}
+            />
+          </label>
+        </div>
 
-          <div className="add-trip__row">
+        <div className="add-trip__route">
+          <svg width="14" height="92" viewBox="0 0 14 92" aria-hidden="true" focusable="false">
+            <circle cx="7" cy="6" r="5" fill="none" stroke="currentColor" strokeWidth="2" />
+            <line
+              x1="7"
+              y1="13"
+              x2="7"
+              y2="79"
+              stroke="var(--progress-track)"
+              strokeWidth="2"
+              strokeDasharray="3 4"
+            />
+            <circle cx="7" cy="86" r="6" fill="currentColor" />
+          </svg>
+          <div className="add-trip__stops">
             <label className="field">
-              <span className="field__label">Set off</span>
-              <input
-                type="time"
-                required
-                value={form.start_time}
-                onChange={(event) => update({ start_time: event.target.value })}
-              />
-            </label>
-            <label className="field">
-              <span className="field__label">Arrived (optional)</span>
-              <input
-                type="time"
-                value={form.end_time}
-                onChange={(event) => update({ end_time: event.target.value })}
-              />
-            </label>
-          </div>
-
-          <div className="add-trip__row">
-            <label className="field">
-              <span className="field__label">Miles</span>
-              <input
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="0.1"
-                required
-                value={form.miles}
-                onChange={(event) => update({ miles: event.target.value })}
-              />
-            </label>
-            <label className="field">
-              <span className="field__label">Vehicle</span>
+              <span className="field__label">From</span>
               <input
                 type="text"
-                required
-                value={form.vehicle}
-                onChange={(event) => update({ vehicle: event.target.value })}
+                autoComplete="street-address"
+                placeholder="Start address"
+                value={form.start_address}
+                onChange={(event) => update({ start_address: event.target.value })}
+              />
+            </label>
+            <label className="field">
+              <span className="field__label visually-hidden">To</span>
+              <input
+                type="text"
+                autoComplete="street-address"
+                placeholder="Destination"
+                value={form.end_address}
+                onChange={(event) => update({ end_address: event.target.value })}
               />
             </label>
           </div>
+        </div>
 
+        <div className="add-trip__row add-trip__row--2">
           <label className="field">
-            <span className="field__label">Start address</span>
+            <span className="field__label">Miles</span>
             <input
-              type="text"
-              autoComplete="street-address"
-              value={form.start_address}
-              onChange={(event) => update({ start_address: event.target.value })}
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="0.1"
+              required
+              placeholder="0.0"
+              className="add-trip__miles"
+              value={form.miles}
+              onChange={(event) => update({ miles: event.target.value })}
             />
           </label>
           <label className="field">
-            <span className="field__label">End address</span>
+            <span className="field__label">Vehicle</span>
             <input
               type="text"
-              autoComplete="street-address"
-              value={form.end_address}
-              onChange={(event) => update({ end_address: event.target.value })}
+              required
+              value={form.vehicle}
+              onChange={(event) => update({ vehicle: event.target.value })}
             />
           </label>
+        </div>
 
-          <div className="chips" role="group" aria-label="Category">
-            {CATEGORY_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                className="chip"
-                aria-pressed={form.category === option.value}
-                onClick={() =>
-                  update({ category: form.category === option.value ? 'unassigned' : option.value })
-                }
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+        <label className="field">
+          <span className="field__label">Purpose note</span>
+          <input
+            type="text"
+            value={form.purpose_note}
+            onChange={(event) => update({ purpose_note: event.target.value })}
+            placeholder={
+              form.category === 'business' ? 'Who or what was it for?' : 'e.g. Client site visit'
+            }
+          />
+        </label>
+      </div>
 
-          <label className="field">
-            <span className="field__label">Purpose note</span>
-            <input
-              type="text"
-              value={form.purpose_note}
-              onChange={(event) => update({ purpose_note: event.target.value })}
-              placeholder={
-                form.category === 'business' ? 'Who or what was it for?' : 'e.g. Client site visit'
-              }
-            />
-          </label>
-
-          {problem !== null ? (
-            <p className="card-alert" id={problemId} role="alert">
-              {problem}
-            </p>
-          ) : null}
-
-          <div className="trip-card__actions">
-            <button
-              type="submit"
-              className="btn btn--primary btn--block"
-              disabled={saving}
-              aria-describedby={problem !== null ? problemId : undefined}
+      <p className="label add-trip__prompt" id={categoryId}>
+        This drive was…
+      </p>
+      <div className="category-tiles" role="group" aria-labelledby={categoryId}>
+        {CATEGORY_OPTIONS.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            className="category-tile"
+            aria-pressed={form.category === option.value}
+            onClick={() =>
+              update({ category: form.category === option.value ? 'unassigned' : option.value })
+            }
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              focusable="false"
             >
-              {saving ? 'Adding…' : 'Add to review queue'}
-            </button>
-          </div>
-        </form>
+              {option.icon}
+            </svg>
+            <span>{option.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {problem !== null ? (
+        <p className="card-alert" id={problemId} role="alert">
+          {problem}
+        </p>
       ) : null}
-    </div>
+
+      <button
+        type="submit"
+        className="btn btn--primary btn--block add-trip__submit"
+        disabled={saving}
+        aria-describedby={problem !== null ? problemId : undefined}
+      >
+        {saving ? 'Adding…' : 'Add to review queue'}
+      </button>
+    </form>
   );
 }
