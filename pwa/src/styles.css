@@ -152,20 +152,9 @@ h1 {
   padding: calc(24px + env(safe-area-inset-top, 0px)) 16px calc(112px + env(safe-area-inset-bottom, 0px));
 }
 
-.review__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 12px;
-  margin-bottom: 6px;
-}
-
-/* Screen titles are page-level headings. */
-.review h1,
-.review h2,
-.export h1,
-.export h2 {
+/* Review's h2s (caught-up title, session notice) take the page-title rhythm;
+   their own component rules set size and weight on top. */
+.review h2 {
   margin: 0;
   font-family: var(--font-display);
   font-size: 1.625rem;
@@ -406,87 +395,7 @@ h1 {
   transform: translateY(1px);
 }
 
-.trip-list {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-/* Drives are filed under their day, like ledger pages; each heading carries the day's miles. */
-.day__head {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin: 0 -16px 8px;
-  padding: 8px 16px 6px;
-  background: var(--bg);
-  color: var(--ink);
-  font-size: 0.875rem;
-  font-weight: 700;
-}
-
-.day__miles {
-  color: var(--muted);
-  font-weight: 600;
-}
-
-.day__list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.trip-card {
-  padding: 20px;
-  border: 0;
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  box-shadow: var(--shadow-card);
-}
-
-.trip-card__head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.trip-card__meta {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 0.875rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Miles are the fact the owner checks, so they lead the card. */
-.trip-card__miles {
-  color: var(--ink);
-  font-family: var(--font-display);
-  font-size: 1.5rem;
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: -0.04em;
-}
-
-.trip-card__unit {
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.trip-card__time {
-  flex: none;
-  color: var(--muted);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.trip-card__head .badge {
+.badge {
   align-self: center;
 }
 
@@ -510,14 +419,7 @@ h1 {
   color: var(--success-text);
 }
 
-.chips {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 12px;
-}
-
-/* Three equal pills on one row: the choice is read in one glance and never wraps. */
+/* Pill choice: the tax-year picker. */
 .chip {
   min-width: 0;
   min-height: 48px;
@@ -675,18 +577,6 @@ h1 {
   margin-top: 14px;
 }
 
-.trip-card__actions {
-  margin-top: 14px;
-}
-
-.trip-card__actions .btn--block {
-  margin-top: 0;
-}
-
-.trip-card__actions .btn--block + .btn--block {
-  margin-top: 8px;
-}
-
 /* A failure is stated in the card that failed, directly above its action. */
 .card-alert {
   margin: 12px 0 0;
@@ -697,74 +587,6 @@ h1 {
   color: var(--danger);
   font-size: 0.875rem;
   font-weight: 500;
-}
-
-/* A drive confirmed in this visit rests as one line with its reversal beside it. */
-.receipt {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  padding: 4px 4px 4px 14px;
-  border: 0;
-  border-radius: var(--radius-list);
-  background: var(--surface);
-}
-
-.receipt__text {
-  display: flex;
-  flex: 1 1 0;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
-.receipt__text > span:last-child {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.receipt__text strong {
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.receipt__stamp {
-  flex: none;
-  color: var(--success-text);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.receipt__undo {
-  flex: none;
-  min-height: 44px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--accent);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.receipt__undo:hover {
-  background: var(--accent-soft);
-}
-
-.receipt__undo:disabled {
-  opacity: 0.62;
-  cursor: progress;
-}
-
-.receipt__alert {
-  flex: 1 1 100%;
-  margin: 0 10px 10px 0;
 }
 
 /* A quiet action sits on either a white card or the page field. Filling it with
@@ -827,82 +649,6 @@ h1 {
   font-size: 0.8125rem;
 }
 
-/* The category definitions are stated once, in the section head, and every
-   category group points at that one paragraph. */
-.review__head .chip-hint {
-  flex: 1 1 100%;
-  margin: 0;
-}
-
-/* The addresses are usually already right, so they rest as a compact route
-   summary and open into the real fields on request. */
-.addr {
-  margin-top: 10px;
-}
-
-.addr__toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  min-height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--control-border);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
-}
-
-.addr__toggle:hover {
-  border-color: var(--accent);
-}
-
-.addr__toggle:active {
-  background: var(--bg);
-  transform: translateY(1px);
-}
-
-/* A long route wraps instead of truncating: the destination drops to its own
-   line rather than starving the start down to a few characters. Short routes
-   still sit on one line, and the summary is left-aligned so wrapped lines meet
-   the start of the button, not its centre. */
-.addr__summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 6px;
-  flex: 1 1 auto;
-  min-width: 0;
-  color: var(--muted);
-  font-size: 0.875rem;
-  line-height: 1.45;
-  text-align: left;
-}
-
-.addr__place {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.addr__arrow {
-  flex: none;
-}
-
-.addr__place--missing {
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.addr__action {
-  flex: none;
-  color: var(--accent);
-  font-size: 0.8125rem;
-  font-weight: 600;
-}
-
 .state {
   margin: 0;
   padding: 24px 18px;
@@ -951,26 +697,6 @@ h1 {
   background: var(--warning-ink-strong);
 }
 
-.panel {
-  padding: 20px;
-  border: 0;
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  box-shadow: var(--shadow-card);
-}
-
-.panel h3 {
-  margin-bottom: 4px;
-  font-size: 1.125rem;
-  font-weight: 600;
-}
-
-.panel__intro {
-  margin-bottom: 4px;
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
 .panel__status {
   margin: 12px 0 0;
   color: var(--muted);
@@ -995,7 +721,6 @@ h1 {
   background: var(--danger-soft);
   color: var(--danger);
 }
-
 
 .tab-bar {
   position: fixed;
@@ -1065,12 +790,7 @@ h1 {
   text-align: center;
 }
 
-/* Narrow phones keep all three categories on one row. */
 @media (max-width: 374px) {
-  .chips {
-    gap: 4px;
-  }
-
   .chip {
     padding: 0 2px;
     font-size: 0.875rem;
@@ -1084,11 +804,6 @@ h1 {
 
   .tab-bar__inner {
     padding: 8px 24px 10px;
-  }
-
-  .day__head {
-    margin-inline: 0;
-    padding-inline: 4px;
   }
 }
 
@@ -1104,43 +819,21 @@ h1 {
   .segmented button:active,
   .tab-button:active,
   .category-tile:active,
-  .addr__toggle:active,
   .glossary summary,
   .disclosure summary {
     transform: none;
   }
 }
 
-/* Add a missed drive: reuses the trip card, fields, and chips. */
+/* Add a missed drive. This file loads after AddTripForm.css, so these two rules
+   win over its .add-trip (flex) and .add-trip__row--3 (three columns). */
 .add-trip {
   display: grid;
   gap: 0.75rem;
-}
-
-.add-trip__title {
-  margin: 0;
-  font-size: 1rem;
 }
 
 .add-trip__row {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.75rem;
-}
-
-.trip-card__danger {
-  justify-self: start;
-  padding: 0.5rem 0;
-  border: 0;
-  background: none;
-  color: var(--danger);
-  font: inherit;
-  font-size: 0.875rem;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.trip-card__danger:disabled {
-  opacity: 0.6;
-  cursor: default;
 }
