@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/Shir0o/mileage-tracker/compare/v0.5.0...v0.6.0) (2026-12-15)
+
+
+### Features
+
+* add read-only MCP server, manual trips, and TripLog import ([#35](https://github.com/Shir0o/mileage-tracker/issues/35)) ([5e99fbc](https://github.com/Shir0o/mileage-tracker/commit/5e99fbcb238a04147dc2546afb95441b396c332f))
+
 ## [0.5.0](https://github.com/Shir0o/mileage-tracker/compare/v0.4.0...v0.5.0) (2026-12-14)
 
 
