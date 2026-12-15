@@ -5,6 +5,8 @@
  * `PUT /api/ingest/trips/:id` and the PWA reads/updates them through `/api/*`.
  */
 
+import type { OAuthHelpers } from '@cloudflare/workers-oauth-provider';
+
 export interface Env {
   /** D1 database binding (see `d1_databases` in wrangler.jsonc). */
   DB: D1Database;
@@ -20,6 +22,10 @@ export interface Env {
   ALLOW_DEV_AUTH_BYPASS: string;
   /** Secret: scoped bearer token used by the Android capture app. */
   INGEST_TOKEN?: string;
+  /** KV namespace backing the MCP OAuth provider (clients, grants, tokens). */
+  OAUTH_KV: KVNamespace;
+  /** Injected by `@cloudflare/workers-oauth-provider` before the default handler runs. */
+  OAUTH_PROVIDER?: OAuthHelpers;
 }
 
 export const CATEGORIES = ['unassigned', 'business', 'commuting', 'personal'] as const;
@@ -40,10 +46,10 @@ export interface TripRow {
   vehicle_name: string;
   started_at: string;
   ended_at: string;
-  start_lat: number;
-  start_lng: number;
-  end_lat: number;
-  end_lng: number;
+  start_lat: number | null;
+  start_lng: number | null;
+  end_lat: number | null;
+  end_lng: number | null;
   start_address: string | null;
   end_address: string | null;
   distance_miles: number;

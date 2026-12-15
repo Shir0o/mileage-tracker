@@ -1001,3 +1001,37 @@ p {
     transform: none;
   }
 }
+
+/* Add a missed drive: reuses the trip card, fields, and chips. */
+.add-trip {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.add-trip__title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.add-trip__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.trip-card__danger {
+  justify-self: start;
+  padding: 0.5rem 0;
+  border: 0;
+  background: none;
+  color: var(--danger);
+  font: inherit;
+  font-size: 0.875rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.trip-card__danger:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

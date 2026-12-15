@@ -33,4 +33,17 @@ export default tseslint.config(
       sourceType: 'module',
     },
   },
+  {
+    // Local Node tools (e.g. the TripLog importer) run outside the Worker.
+    files: ['scripts/**/*.mjs'],
+    languageOptions: {
+      globals: {
+        console: 'readonly',
+        process: 'readonly',
+        fetch: 'readonly',
+        setTimeout: 'readonly',
+        URL: 'readonly',
+      },
+    },
+  },
 );

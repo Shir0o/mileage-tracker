@@ -15,10 +15,10 @@ export interface Trip {
   vehicle_name: string;
   started_at: string;
   ended_at: string;
-  start_lat: number;
-  start_lng: number;
-  end_lat: number;
-  end_lng: number;
+  start_lat: number | null;
+  start_lng: number | null;
+  end_lat: number | null;
+  end_lng: number | null;
   start_address: string | null;
   end_address: string | null;
   distance_miles: number;
@@ -55,6 +55,19 @@ export interface UpdateTripPayload {
   end_address?: string | null;
   purpose_note?: string | null;
   review_status?: ReviewStatus;
+  distance_miles?: number;
+}
+
+/** A drive the phone missed, typed in by hand. */
+export interface CreateTripPayload {
+  vehicle_name: string;
+  started_at: string;
+  ended_at: string;
+  distance_miles: number;
+  start_address?: string | null;
+  end_address?: string | null;
+  category?: TripCategory;
+  purpose_note?: string | null;
 }
 
 /**
@@ -73,6 +86,8 @@ export type FailureAction =
   | 'loadMore'
   | 'save'
   | 'unreview'
+  | 'create'
+  | 'delete'
   | 'export'
   | 'exportSummary';
 
@@ -81,6 +96,8 @@ const FAILURE_MESSAGES: Record<FailureAction, string> = {
   loadMore: "Couldn't load older drives. Try again.",
   save: "Couldn't save this drive. Your edits are still here, so try again.",
   unreview: "Couldn't mark this drive unreviewed. Try again.",
+  create: "Couldn't add this drive. What you typed is still here, so try again.",
+  delete: "Couldn't delete this drive. Try again.",
   export: "Couldn't download the CSV. Try again.",
   exportSummary: "Couldn't load this year's totals. You can still download the CSV.",
 };
@@ -209,6 +226,18 @@ export async function updateTrip(id: string, payload: UpdateTripPayload): Promis
   }
 
   return result;
+}
+
+export async function createTrip(payload: CreateTripPayload): Promise<Trip> {
+  const result = await requestJson<{ trip: Trip }>('/api/trips', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return result.trip;
+}
+
+export async function deleteTrip(id: string): Promise<void> {
+  await requestJson<unknown>(`/api/trips/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 export function getExportCsvUrl(year: number): string {

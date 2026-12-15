@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import AddTripForm from './AddTripForm';
 import {
   SessionExpiredError,
+  deleteTrip,
   describeFailure,
   listTrips,
   updateTrip,
@@ -12,7 +14,7 @@ import {
 
 type Filter = 'unreviewed' | 'all';
 
-type SavingAction = 'confirm' | 'unreview';
+type SavingAction = 'confirm' | 'unreview' | 'delete';
 
 type FocusTarget = { id: string } | { undo: string } | 'heading';
 
@@ -21,6 +23,8 @@ interface TripDraft {
   start_address: string;
   end_address: string;
   purpose_note: string;
+  /** Miles as typed; a change corrects the recorded distance. */
+  miles: string;
 }
 
 /** Backend `MAX_LIMIT`; the queue asks for a full page instead of the default 50. */
@@ -136,7 +140,18 @@ function draftFromTrip(trip: Trip): TripDraft {
     start_address: trip.start_address ?? '',
     end_address: trip.end_address ?? '',
     purpose_note: trip.purpose_note ?? '',
+    miles: formatMiles(trip.distance_miles),
   };
+}
+
+/** The typed distance when it is a valid change from the recorded one, else null. */
+function changedMiles(trip: Trip, draft: TripDraft): number | null {
+  const miles = Number.parseFloat(draft.miles);
+  if (!Number.isFinite(miles) || miles < 0) {
+    return null;
+  }
+  const rounded = Math.round(miles * 10) / 10;
+  return formatMiles(rounded) === formatMiles(trip.distance_miles) ? null : rounded;
 }
 
 function emptyToNull(value: string): string | null {
@@ -153,7 +168,8 @@ function draftDiffersFromTrip(trip: Trip, draft: TripDraft): boolean {
     draft.category !== trip.category ||
     draft.start_address.trim() !== (trip.start_address ?? '').trim() ||
     draft.end_address.trim() !== (trip.end_address ?? '').trim() ||
-    draft.purpose_note.trim() !== (trip.purpose_note ?? '').trim()
+    draft.purpose_note.trim() !== (trip.purpose_note ?? '').trim() ||
+    changedMiles(trip, draft) !== null
   );
 }
 
@@ -354,6 +370,10 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
       purpose_note: emptyToNull(draft.purpose_note),
       ...(isCorrection ? {} : { review_status: 'reviewed' as const }),
     };
+    const miles = changedMiles(trip, draft);
+    if (miles !== null) {
+      payload.distance_miles = miles;
+    }
 
     const index = pending.findIndex((item) => item.id === trip.id);
     const nextTrip = index >= 0 ? (pending[index + 1] ?? null) : null;
@@ -439,6 +459,44 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
     }
   }
 
+  function handleCreated(trip: Trip) {
+    // Slot the new drive into the newest-first list where it belongs.
+    setTrips((current) => {
+      const next = [...current, trip];
+      next.sort((a, b) =>
+        a.started_at === b.started_at ? b.id.localeCompare(a.id) : b.started_at.localeCompare(a.started_at),
+      );
+      return next;
+    });
+    setDrafts((current) => ({ ...current, [trip.id]: draftFromTrip(trip) }));
+    setAnnouncement(`Drive added to the review queue: ${formatDateTime(trip.started_at)}.`);
+    focusTargetRef.current = { id: trip.id };
+  }
+
+  async function handleDelete(trip: Trip) {
+    const label = formatDateTime(trip.started_at);
+    if (!window.confirm(`Delete the ${formatMiles(trip.distance_miles)} mi drive on ${label}? This can't be undone.`)) {
+      return;
+    }
+    setSaving({ id: trip.id, action: 'delete' });
+    setCardErrors((current) => withoutKey(current, trip.id));
+    try {
+      await deleteTrip(trip.id);
+      setTrips((current) => current.filter((item) => item.id !== trip.id));
+      setDrafts((current) => withoutKey(current, trip.id));
+      setAnnouncement(`Drive deleted: ${label}.`);
+      focusTargetRef.current = 'heading';
+    } catch (err) {
+      if (err instanceof SessionExpiredError) {
+        setSessionExpired(true);
+      } else {
+        setCardErrors((current) => ({ ...current, [trip.id]: describeFailure('delete') }));
+      }
+    } finally {
+      setSaving(null);
+    }
+  }
+
   const pendingMiles = pending.reduce((sum, trip) => sum + trip.distance_miles, 0);
   const countLabel = `${pending.length}${nextCursor !== null ? '+' : ''}`;
   const summary =
@@ -463,6 +521,7 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
     const isSaving = saving?.id === trip.id;
     const isConfirming = isSaving && saving?.action === 'confirm';
     const isUnreviewing = isSaving && saving?.action === 'unreview';
+    const isDeleting = isSaving && saving?.action === 'delete';
     const needsCategory = draft.category === 'unassigned';
     const tripDomId = domId(trip.id);
     const timeId = `${tripDomId}-time`;
@@ -579,6 +638,18 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
                 placeholder="Add destination"
               />
             </label>
+
+            <label className="field">
+              <span className="field__label">Distance (mi)</span>
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.1"
+                value={draft.miles}
+                onChange={(event) => updateDraft(trip, { miles: event.target.value })}
+              />
+            </label>
           </div>
         </div>
 
@@ -679,6 +750,16 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
             </button>
           </div>
         )}
+
+        <button
+          type="button"
+          className="trip-card__danger"
+          disabled={isSaving}
+          aria-label={`Delete drive, ${label}`}
+          onClick={() => void handleDelete(trip)}
+        >
+          {isDeleting ? 'Deleting…' : 'Delete drive'}
+        </button>
       </article>
     );
   }
@@ -755,6 +836,14 @@ export default function ReviewQueue({ onToReviewChange }: ReviewQueueProps = {})
       <p className="visually-hidden" role="status">
         {announcement}
       </p>
+
+      {!sessionExpired && !loading ? (
+        <AddTripForm
+          defaultVehicle={trips[0]?.vehicle_name ?? ''}
+          onCreated={handleCreated}
+          onSessionExpired={() => setSessionExpired(true)}
+        />
+      ) : null}
 
       {sessionExpired ? (
         <div className="state state--session" role="alert">
