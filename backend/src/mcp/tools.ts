@@ -1,12 +1,13 @@
 /**
- * The two read-only MCP tools. Every query here is a `SELECT`: Claude can read
- * and summarise the mileage log but never create, edit, classify, or delete a
- * trip. Edits stay with the owner in the PWA review queue.
+ * The read and write MCP tools. Reads are plain SELECTs; writes delegate to
+ * the same review handlers the PWA uses, so validation, manual sourcing and
+ * review timestamps stay identical across both surfaces.
  */
 
 import { z } from 'zod';
 import { normalizeInstant } from '../lib/query';
 import { categorySchema, formatZodIssues, reviewStatusSchema } from '../lib/schemas';
+import { handleCreateTrip, handleDeleteTrip, handlePatchTrip } from '../routes/trips';
 import type { Env, TripRow } from '../types';
 
 export interface ToolDefinition {
@@ -29,6 +30,26 @@ const READ_ONLY_ANNOTATIONS = {
   idempotentHint: true,
   openWorldHint: false,
 };
+const WRITE_ANNOTATIONS = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: false,
+};
+const UPDATE_ANNOTATIONS = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+const DELETE_ANNOTATIONS = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+const CATEGORY_VALUES = ['unassigned', 'business', 'commuting', 'personal'] as const;
+const REVIEW_STATUS_VALUES = ['unreviewed', 'reviewed'] as const;
 
 const DATE_DESCRIPTION =
   'ISO 8601 date (YYYY-MM-DD, whole UTC day) or timestamp. Filters on the trip start time.';
@@ -76,6 +97,63 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     },
     annotations: READ_ONLY_ANNOTATIONS,
   },
+  {
+    name: 'create_trip',
+    title: 'Create trip',
+    description:
+      'Add a missed drive to the mileage log as a manual, unreviewed trip. Provide the vehicle, ' +
+      'start and end times, distance in miles, and optionally addresses, category and purpose.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        vehicle_name: { type: 'string', description: 'Vehicle name as labelled in the app.' },
+        started_at: { type: 'string', description: 'ISO 8601 start timestamp.' },
+        ended_at: { type: 'string', description: 'ISO 8601 end timestamp.' },
+        distance_miles: { type: 'number', minimum: 0, maximum: 100000 },
+        start_address: { type: 'string' },
+        end_address: { type: 'string' },
+        category: { type: 'string', enum: [...CATEGORY_VALUES] },
+        purpose_note: { type: 'string' },
+      },
+      required: ['vehicle_name', 'started_at', 'ended_at', 'distance_miles'],
+      additionalProperties: false,
+    },
+    annotations: WRITE_ANNOTATIONS,
+  },
+  {
+    name: 'update_trip',
+    title: 'Update trip',
+    description:
+      'Classify, annotate or review an existing trip. Only the fields provided are changed; ' +
+      'set review_status to reviewed to include the trip in the tax export.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        category: { type: 'string', enum: [...CATEGORY_VALUES] },
+        purpose_note: { type: ['string', 'null'] },
+        start_address: { type: ['string', 'null'] },
+        end_address: { type: ['string', 'null'] },
+        review_status: { type: 'string', enum: [...REVIEW_STATUS_VALUES] },
+        distance_miles: { type: 'number', minimum: 0, maximum: 100000 },
+      },
+      required: ['id'],
+      additionalProperties: false,
+    },
+    annotations: UPDATE_ANNOTATIONS,
+  },
+  {
+    name: 'delete_trip',
+    title: 'Delete trip',
+    description: 'Remove a trip from the mileage log. Use only when the owner explicitly asks to remove it.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' } },
+      required: ['id'],
+      additionalProperties: false,
+    },
+    annotations: DELETE_ANNOTATIONS,
+  },
 ];
 
 const dateBound = z.string().trim().min(1).max(40);
@@ -101,6 +179,33 @@ const summarizeArgs = z
   })
   .strict();
 
+const createTripArgs = z
+  .object({
+    vehicle_name: z.string().trim().min(1).max(120),
+    started_at: z.string().trim().min(1).max(40),
+    ended_at: z.string().trim().min(1).max(40),
+    distance_miles: z.number().finite().min(0).max(100_000),
+    start_address: z.string().trim().max(500).nullish(),
+    end_address: z.string().trim().max(500).nullish(),
+    category: categorySchema.optional(),
+    purpose_note: z.string().trim().max(2_000).nullish(),
+  })
+  .strict();
+
+const updateTripArgs = z
+  .object({
+    id: z.string().trim().min(1).max(128),
+    category: categorySchema.optional(),
+    purpose_note: z.string().trim().max(2_000).nullish(),
+    start_address: z.string().trim().max(500).nullish(),
+    end_address: z.string().trim().max(500).nullish(),
+    review_status: reviewStatusSchema.optional(),
+    distance_miles: z.number().finite().min(0).max(100_000).optional(),
+  })
+  .strict();
+
+const deleteTripArgs = z.object({ id: z.string().trim().min(1).max(128) }).strict();
+
 type Bindable = string | number;
 
 export async function callTool(env: Env, name: string, rawArgs: unknown): Promise<ToolResult> {
@@ -119,7 +224,58 @@ export async function callTool(env: Env, name: string, rawArgs: unknown): Promis
     }
     return summarizeMileage(env, parsed.data);
   }
+  if (name === 'create_trip') {
+    const parsed = createTripArgs.safeParse(args);
+    if (!parsed.success) {
+      return toolError(`Invalid arguments: ${JSON.stringify(formatZodIssues(parsed.error))}`);
+    }
+    return fromRoute(
+      await handleCreateTrip(
+        new Request('https://internal/api/trips', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(parsed.data),
+        }),
+        env,
+      ),
+    );
+  }
+  if (name === 'update_trip') {
+    const parsed = updateTripArgs.safeParse(args);
+    if (!parsed.success) {
+      return toolError(`Invalid arguments: ${JSON.stringify(formatZodIssues(parsed.error))}`);
+    }
+    const { id, ...patch } = parsed.data;
+    if (Object.keys(patch).length === 0) return toolError('Provide at least one field to update');
+    return fromRoute(
+      await handlePatchTrip(
+        new Request('https://internal/api/trips', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch),
+        }),
+        env,
+        id,
+      ),
+    );
+  }
+  if (name === 'delete_trip') {
+    const parsed = deleteTripArgs.safeParse(args);
+    if (!parsed.success) {
+      return toolError(`Invalid arguments: ${JSON.stringify(formatZodIssues(parsed.error))}`);
+    }
+    return fromRoute(await handleDeleteTrip(env, parsed.data.id));
+  }
   return toolError(`Unknown tool: ${name}`);
+}
+
+async function fromRoute(response: Response): Promise<ToolResult> {
+  const body = (await response.json()) as Record<string, unknown>;
+  if (!response.ok) {
+    const error = body.error as { message?: string } | undefined;
+    return toolError(error?.message ?? `Request failed (${response.status})`);
+  }
+  return toolOk(body);
 }
 
 function dateConditions(

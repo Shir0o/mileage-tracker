@@ -6,6 +6,7 @@ import {
   BASE_URL,
   base64UrlEncode,
   createAccessKey,
+  getTripRow,
   seedTrip,
   signAccessJwt,
   TEST_TEAM_DOMAIN,
@@ -76,14 +77,14 @@ async function connect(): Promise<string> {
     state: 'state-123',
     code_challenge: challenge,
     code_challenge_method: 'S256',
-    scope: 'mileage:read',
+    scope: 'mileage:read mileage:write',
     resource: `${BASE_URL}/mcp`,
   }).toString();
 
   const consentPage = await SELF.fetch(authorizeUrl, { headers: await accessHeader() });
   expect(consentPage.status).toBe(200);
   const html = await consentPage.text();
-  expect(html).toContain('Allow Claude to read your mileage log?');
+  expect(html).toContain('Allow Claude to read and change your mileage log?');
   const handle = /name="handle" value="([^"]+)"/.exec(html)?.[1];
   expect(handle).toBeDefined();
 
@@ -184,8 +185,19 @@ describe('MCP tools', () => {
     });
 
     const list = (await rpc(token, 'tools/list')).result as { tools: { name: string; annotations: Record<string, unknown> }[] };
-    expect(list.tools.map((tool) => tool.name)).toEqual(['list_trips', 'summarize_mileage']);
-    expect(list.tools.every((tool) => tool.annotations.readOnlyHint === true)).toBe(true);
+    expect(list.tools.map((tool) => tool.name)).toEqual([
+      'list_trips',
+      'summarize_mileage',
+      'create_trip',
+      'update_trip',
+      'delete_trip',
+    ]);
+    expect(
+      list.tools
+        .filter((tool) => ['list_trips', 'summarize_mileage'].includes(tool.name))
+        .every((tool) => tool.annotations.readOnlyHint === true),
+    ).toBe(true);
+    expect(list.tools.find((tool) => tool.name === 'delete_trip')?.annotations.destructiveHint).toBe(true);
 
     const q3 = (await rpc(token, 'tools/call', {
       name: 'summarize_mileage',
@@ -223,8 +235,51 @@ describe('MCP tools', () => {
     };
     expect(bad.isError).toBe(true);
 
-    const unknown = await rpc(token, 'tools/call', { name: 'delete_trip', arguments: {} });
+    const unknown = await rpc(token, 'tools/call', { name: 'rename_trip', arguments: {} });
     expect(unknown.error).toMatchObject({ code: -32602 });
+  });
+
+  it('creates, reviews and deletes trips through write tools', async () => {
+    const token = await connect();
+
+    const created = (await rpc(token, 'tools/call', {
+      name: 'create_trip',
+      arguments: {
+        vehicle_name: 'Rivian R1S',
+        started_at: '2026-10-02T15:00:00.000Z',
+        ended_at: '2026-10-02T15:30:00.000Z',
+        distance_miles: 14.5,
+        category: 'business',
+        purpose_note: 'Client visit',
+      },
+    })).result as { structuredContent: { trip: Record<string, unknown> } };
+    const trip = created.structuredContent.trip;
+    expect(trip).toMatchObject({
+      vehicle_name: 'Rivian R1S',
+      distance_miles: 14.5,
+      category: 'business',
+      purpose_note: 'Client visit',
+      review_status: 'unreviewed',
+      distance_source: 'manual',
+      trigger_source: 'manual',
+    });
+
+    const updated = (await rpc(token, 'tools/call', {
+      name: 'update_trip',
+      arguments: { id: trip.id, review_status: 'reviewed', purpose_note: 'Confirmed' },
+    })).result as { structuredContent: { trip: Record<string, unknown> } };
+    expect(updated.structuredContent.trip).toMatchObject({
+      review_status: 'reviewed',
+      purpose_note: 'Confirmed',
+    });
+    expect(updated.structuredContent.trip.reviewed_at).not.toBeNull();
+
+    const deleted = (await rpc(token, 'tools/call', {
+      name: 'delete_trip',
+      arguments: { id: trip.id },
+    })).result as { structuredContent: { deleted: boolean } };
+    expect(deleted.structuredContent.deleted).toBe(true);
+    expect(await getTripRow(trip.id as string)).toBeNull();
   });
 
   it('acknowledges notifications with 202', async () => {
