@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
@@ -48,7 +48,7 @@ beforeEach(() => {
 });
 
 describe('App', () => {
-  it('keeps a typed draft when switching to Export and back', async () => {
+  it('keeps a typed draft when switching to Ledger and back', async () => {
     const user = userEvent.setup();
     vi.mocked(listTrips).mockResolvedValue({ trips: [makeTrip()], next_cursor: null });
 
@@ -56,16 +56,16 @@ describe('App', () => {
 
     await user.type(await screen.findByLabelText('Purpose note'), 'Parking permit run');
 
-    await user.click(screen.getByRole('button', { name: 'Export' }));
+    await user.click(screen.getByRole('button', { name: 'Ledger' }));
     expect(screen.getByRole('heading', { name: 'Export' })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /^Trips/ }));
+    await user.click(screen.getByRole('button', { name: /^Review/ }));
 
     expect(screen.getByLabelText('Purpose note')).toHaveValue('Parking permit run');
     expect(listTrips).toHaveBeenCalledTimes(1);
   });
 
-  it('carries the unreviewed count on the Trips tab', async () => {
+  it('carries the unreviewed count on the Review tab', async () => {
     vi.mocked(listTrips).mockResolvedValue({
       trips: [makeTrip(), makeTrip({ id: 'trip-2' })],
       next_cursor: null,
@@ -73,6 +73,27 @@ describe('App', () => {
 
     render(<App />);
 
-    expect(await screen.findByRole('button', { name: 'Trips, 2 to review' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Review, 2 to review' })).toBeInTheDocument();
+  });
+
+  it('offers Review, Ledger and Add trip tabs and shows the add screen on demand', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listTrips).mockResolvedValue({ trips: [], next_cursor: null });
+
+    render(<App />);
+
+    const nav = screen.getByRole('navigation', { name: 'Primary' });
+    expect(within(nav).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Review',
+      'Ledger',
+      'Add trip',
+    ]);
+    expect(screen.getByRole('button', { name: 'Review' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByRole('heading', { name: 'Add a missed drive' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Add trip' }));
+
+    expect(screen.getByRole('button', { name: 'Add trip' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('heading', { level: 1, name: 'Add a missed drive' })).toBeInTheDocument();
   });
 });
