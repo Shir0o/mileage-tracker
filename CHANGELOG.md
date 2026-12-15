@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/Shir0o/mileage-tracker/compare/v0.7.0...v0.8.0) (2026-12-15)
+
+
+### Features
+
+* **ui:** one-drive-at-a-time redesign ([#40](https://github.com/Shir0o/mileage-tracker/issues/40)) ([2b9de56](https://github.com/Shir0o/mileage-tracker/commit/2b9de56cc172e82656371d051828a581447df7a2))
+
 ## [0.7.0](https://github.com/Shir0o/mileage-tracker/compare/v0.6.0...v0.7.0) (2026-12-15)
 
 
