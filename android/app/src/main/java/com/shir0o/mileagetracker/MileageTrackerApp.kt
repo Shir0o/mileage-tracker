@@ -22,6 +22,7 @@ class MileageTrackerApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        System.loadLibrary("sqlcipher")
         CaptureNotifications.ensureChannels(this)
         WorkScheduler.ensureWatchdog(this)
         diagnostics("app", "Process started")
