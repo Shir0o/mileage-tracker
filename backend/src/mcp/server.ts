@@ -1,5 +1,5 @@
 /**
- * Read-only remote MCP endpoint (`/mcp`), Streamable HTTP transport.
+ * Read-write remote MCP endpoint (`/mcp`), Streamable HTTP transport.
  *
  * The server is stateless: every POST carries one JSON-RPC message (or a
  * batch) and gets a plain JSON reply, so no session store or Durable Object
@@ -14,10 +14,11 @@ const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '
 const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0] as string;
 const SERVER_INFO = { name: 'mileage-tracker', title: 'Mileage Tracker', version: '0.5.0' };
 const INSTRUCTIONS =
-  'Read-only access to a personal tax mileage log. Use summarize_mileage for totals ' +
+  'Read and manage a personal tax mileage log. Use summarize_mileage for totals ' +
   '(business, commuting, personal miles by year, month or vehicle) and list_trips for ' +
-  'individual drives. Only reviewed trips go into the tax export. Trips cannot be ' +
-  'edited here; the owner reviews them in the Mileage Tracker app.';
+  'individual drives. Use create_trip for a missed drive, update_trip to classify, ' +
+  'annotate or mark a trip reviewed, and delete_trip only when the owner asks to remove ' +
+  'a trip. Only reviewed trips go into the tax export.';
 
 interface JsonRpcRequest {
   jsonrpc: '2.0';

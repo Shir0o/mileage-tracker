@@ -10,7 +10,9 @@ import { requireAccessAuth } from '../auth';
 import { apiError, methodNotAllowed } from '../lib/http';
 import type { Env } from '../types';
 
-export const MCP_SCOPE = 'mileage:read';
+export const MCP_READ_SCOPE = 'mileage:read';
+export const MCP_WRITE_SCOPE = 'mileage:write';
+export const MCP_SCOPES = [MCP_READ_SCOPE, MCP_WRITE_SCOPE] as const;
 /** Single-owner app: every grant belongs to the person Cloudflare Access let in. */
 const OWNER_USER_ID = 'owner';
 
@@ -47,12 +49,12 @@ export async function handleAuthorize(request: Request, env: Env): Promise<Respo
         denied.headers.set('Location', denied.redirectTo);
         return new Response(null, { status: 302, headers: denied.headers });
       }
-      const approved = await oauth.approveConsent(request, handle, { scope: [MCP_SCOPE] });
+      const approved = await oauth.approveConsent(request, handle, { scope: [...MCP_SCOPES] });
       const { redirectTo } = await oauth.completeAuthorization({
         request: approved.request,
         userId: OWNER_USER_ID,
         metadata: { label: 'Mileage Tracker MCP' },
-        scope: [MCP_SCOPE],
+        scope: [...MCP_SCOPES],
         props: { userId: OWNER_USER_ID },
       });
       approved.headers.set('Location', redirectTo);
@@ -95,18 +97,18 @@ function consentPage(details: ConsentDescription, handle: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Allow ${name}?</title>
 <style>${PAGE_STYLE}</style>
-<h1>Allow ${name} to read your mileage log?</h1>
+<h1>Allow ${name} to read and change your mileage log?</h1>
 <p class="note">${origin} Access will be sent to <strong>${escape(details.redirectHost)}</strong>.</p>
 ${
   details.redirectIsLoopback
     ? '<p class="warn"><strong>This sends access to an app on your computer.</strong> Continue only if you just started connecting from it.</p>'
     : ''
 }
-<p>It will be able to list your trips and total your miles. It cannot add, edit, classify or delete trips.</p>
+<p>It will be able to list and total your trips, add trips, change categories, notes, addresses and review status, and delete trips.</p>
 <form method="post">
   <input type="hidden" name="handle" value="${escape(handle)}">
   <div class="actions">
-    <button name="decision" value="approve">Allow read access</button>
+    <button name="decision" value="approve">Allow read and write access</button>
     <button name="decision" value="deny">Deny</button>
   </div>
 </form>

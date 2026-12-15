@@ -21,7 +21,7 @@
 
 import { OAuthProvider } from '@cloudflare/workers-oauth-provider';
 import { requireAccessAuth, requireIngestAuth } from './auth';
-import { MCP_SCOPE, handleAuthorize } from './mcp/authorize';
+import { MCP_SCOPES, handleAuthorize } from './mcp/authorize';
 import { mcpHandler } from './mcp/server';
 import { apiError, methodNotAllowed } from './lib/http';
 import { handleExportCsv, handleExportSummary } from './routes/exportImport';
@@ -62,8 +62,8 @@ function providerFor(origin: string): OAuthProvider<Env> {
       authorizeEndpoint: '/authorize',
       tokenEndpoint: '/token',
       clientRegistrationEndpoint: '/register',
-      scopesSupported: [MCP_SCOPE],
-      requiredScopes: [MCP_SCOPE],
+      scopesSupported: [...MCP_SCOPES],
+      requiredScopes: [...MCP_SCOPES],
       resourceMetadata: { resource: `${origin}/mcp`, resource_name: 'Mileage Tracker' },
     });
     providers.set(origin, provider);

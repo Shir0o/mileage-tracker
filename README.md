@@ -2,7 +2,7 @@
 
 A \$0/month personal and business tax mileage tracker built for Pixel 10 Pro, consisting of:
 
-- **`backend/`** — Cloudflare Workers + Cloudflare D1 TypeScript API, Static Assets host, read-only Remote MCP server for Claude, and (Phase 2) weekly Google Drive backup Cron.
+- **`backend/`** — Cloudflare Workers + Cloudflare D1 TypeScript API, Static Assets host, Remote MCP server for Claude, and (Phase 2) weekly Google Drive backup Cron.
 - **`pwa/`** — Mobile-first Vite + React + TypeScript review queue and tax export PWA hosted on the same Cloudflare Worker origin.
 - **`android/`** — Thin sideloaded Kotlin capture app using Companion Device Manager (`CompanionDeviceService`), `ActivityRecognition` `IN_VEHICLE` Classic Bluetooth fallback, 4-minute disconnect grace window, Room offline buffer, WorkManager sync, and daily health watchdog.
 
@@ -162,20 +162,23 @@ Errors are JSON: `{ "error": { "code": "...", "message": "...", "details"?: ... 
 
 ---
 
-## Claude MCP connector (read-only)
+## Claude MCP connector (read-write)
 
-The Worker serves a read-only remote MCP server at `/mcp` with two tools:
+The Worker serves a read-write remote MCP server at `/mcp` with five tools:
 
 - **`list_trips`** — drives newest first, filtered by `review_status`, `category`, `vehicle_name`, `from`, `to`, `limit`.
 - **`summarize_mileage`** — trips and miles split by category (business, commuting, personal, unassigned), grouped by `total`, `year`, `month` or `vehicle`, for a `year` or `from`/`to` range; `reviewed_only` matches the tax export.
+- **`create_trip`** — add a missed drive as a manual, unreviewed trip.
+- **`update_trip`** — classify, annotate, change the distance/addresses, or mark a trip reviewed.
+- **`delete_trip`** — remove a trip when the owner explicitly asks.
 
-Every query is a `SELECT`; Claude cannot add, edit, classify or delete trips.
+Write tools delegate to the same review handlers as the PWA, so validation, manual-distance sourcing and review timestamps match.
 
 **Setup**
 
 1. The OAuth KV namespace `mileage-tracker-OAUTH_KV` is already bound as `OAUTH_KV` in `backend/wrangler.jsonc`.
 2. Make sure Cloudflare Access protects `/authorize` and bypasses `/mcp`, `/token`, `/register`, `/.well-known/*` (see the table above), then deploy.
-3. In Claude: **Settings → Connectors → Add custom connector**, URL `https://<your-worker-host>/mcp`. Claude registers itself, sends you through Access to the consent page, and you choose **Allow read access**.
+3. In Claude: **Settings → Connectors → Add custom connector**, URL `https://<your-worker-host>/mcp`. Claude registers itself, sends you through Access to the consent page, and you choose **Allow read and write access**.
 
 Then ask things like "How many business miles did I drive in Q3?" or "Which drives still need review?".
 
