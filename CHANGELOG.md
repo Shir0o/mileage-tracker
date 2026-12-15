@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/Shir0o/mileage-tracker/compare/v0.8.0...v0.8.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **privacy:** enforce HTTPS sync, redact MAC and triplog addresses ([#42](https://github.com/Shir0o/mileage-tracker/issues/42)) ([f955de6](https://github.com/Shir0o/mileage-tracker/commit/f955de65d64bb5b79f28e5e33c791df1c2ffae2b))
+
 ## [0.8.0](https://github.com/Shir0o/mileage-tracker/compare/v0.7.0...v0.8.0) (2026-12-15)
 
 
