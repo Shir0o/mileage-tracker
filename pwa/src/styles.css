@@ -178,143 +178,6 @@ h1 {
   font-weight: 600;
 }
 
-/* Tax years are a choice, so they are pills: one tap, no native picker. */
-.years {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 12px;
-}
-
-.years .chip {
-  flex: 1 0 72px;
-  max-width: 120px;
-}
-
-/* The export page is a ledger for one year: the deductible figure leads, the
-   categories add up beneath it, and the total is ruled off like a column sum. */
-.ledger__lead {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.ledger__label {
-  color: var(--muted);
-  font-size: 0.8125rem;
-  font-weight: 600;
-}
-
-.ledger__figure {
-  color: var(--ink);
-  font-family: var(--font-display);
-  font-size: 2rem;
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: -0.04em;
-}
-
-.ledger__unit {
-  font-size: 1rem;
-  font-weight: 600;
-  letter-spacing: 0;
-}
-
-.ledger__loading,
-.ledger__note {
-  margin: 0 0 4px;
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
-.ledger__table {
-  width: 100%;
-  margin-top: 14px;
-  border-collapse: collapse;
-  font-size: 0.9375rem;
-}
-
-.ledger__table th,
-.ledger__table td {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--hairline);
-  text-align: left;
-  font-weight: 400;
-}
-
-.ledger__table tbody th {
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.ledger__count {
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
-.ledger__table .ledger__miles {
-  color: var(--ink);
-  font-weight: 600;
-  text-align: right;
-  white-space: nowrap;
-}
-
-.ledger__row--flag th,
-.ledger__row--flag td,
-.ledger__table .ledger__row--flag .ledger__miles {
-  color: var(--warning-ink);
-}
-
-.ledger__table tfoot th,
-.ledger__table tfoot td {
-  border-top: 2px solid var(--ink);
-  border-bottom: 0;
-  color: var(--ink);
-  font-weight: 700;
-}
-
-/* Before the download, the page says whether the year is finished. */
-.readiness {
-  margin: 14px 0 0;
-  padding: 10px 12px;
-  border-radius: var(--radius-control);
-  font-size: 0.875rem;
-}
-
-.readiness p {
-  margin: 0;
-}
-
-.readiness p + p {
-  margin-top: 6px;
-}
-
-.readiness--done {
-  background: var(--success-soft);
-  color: var(--success-text);
-  font-weight: 600;
-}
-
-.readiness--quiet {
-  padding-inline: 0;
-  color: var(--muted);
-}
-
-.readiness--todo {
-  border: 1px solid var(--warning-border);
-  background: var(--warning-soft);
-  color: var(--warning-ink);
-}
-
-.readiness--todo strong {
-  color: var(--warning-ink-strong);
-}
-
-.readiness__action {
-  width: 100%;
-  margin-top: 10px;
-}
-
 /* Reference copy rests closed, one line, the same way as the category glossary. */
 .disclosure {
   margin-top: 14px;
@@ -445,12 +308,6 @@ h1 {
   font-weight: 600;
 }
 
-/* Years and other single-choice pills fill with ink, like a primary action. */
-.years .chip[aria-pressed='true'] {
-  border-color: var(--ink);
-  background: var(--ink);
-}
-
 /* The three-way category choice: tall tiles with an icon above the label.
    Selected is the accent fill. */
 .category-tiles {
@@ -497,10 +354,6 @@ h1 {
 .chip[aria-pressed='true']:active,
 .category-tile[aria-pressed='true']:active {
   background: var(--accent-hover);
-}
-
-.years .chip[aria-pressed='true']:active {
-  background: var(--ink);
 }
 
 .field {
@@ -823,17 +676,4 @@ h1 {
   .disclosure summary {
     transform: none;
   }
-}
-
-/* Add a missed drive. This file loads after AddTripForm.css, so these two rules
-   win over its .add-trip (flex) and .add-trip__row--3 (three columns). */
-.add-trip {
-  display: grid;
-  gap: 0.75rem;
-}
-
-.add-trip__row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.75rem;
 }

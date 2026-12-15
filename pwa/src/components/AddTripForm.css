@@ -23,8 +23,14 @@
   gap: 10px;
 }
 
+/* Date, Set off, Arrived: three native pickers will not fit one phone row, so
+   the date takes its own row and the two times share the next. */
 .add-trip__row--3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.add-trip__row--3 > .field:first-child {
+  grid-column: 1 / -1;
 }
 
 .add-trip__row--2 {
