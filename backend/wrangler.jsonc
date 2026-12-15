@@ -46,8 +46,8 @@
 
   // Non-secret configuration. Values here are committed and visible.
   "vars": {
-    "CF_ACCESS_TEAM_DOMAIN": "your-team.cloudflareaccess.com",
-    "CF_ACCESS_AUD": "replace-with-your-access-application-aud",
+    "CF_ACCESS_TEAM_DOMAIN": "yilongwang05.cloudflareaccess.com",
+    "CF_ACCESS_AUD": "b951960725bfde658295cb1efff403465ed8bba5c8e31eb9b44ae7076c084684",
     "GAP_THRESHOLD_METERS": "400",
     "ALLOW_DEV_AUTH_BYPASS": "false"
   }
