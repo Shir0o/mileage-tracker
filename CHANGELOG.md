@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/Shir0o/mileage-tracker/compare/v0.11.0...v0.12.0) (2026-12-16)
+
+
+### Features
+
+* **review:** bulk select and batch update trips ([#55](https://github.com/Shir0o/mileage-tracker/issues/55)) ([75e741e](https://github.com/Shir0o/mileage-tracker/commit/75e741efb6a014a3eff6d400de48b28885cbc626))
+
 ## [0.11.0](https://github.com/Shir0o/mileage-tracker/compare/v0.10.0...v0.11.0) (2026-12-16)
 
 
