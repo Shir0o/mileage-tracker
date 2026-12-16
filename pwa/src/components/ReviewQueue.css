@@ -587,6 +587,167 @@
   margin-top: 0;
 }
 
+/* ---- Select mode: bulk actions ------------------------------------------ */
+
+.review .review-head__select {
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 0.875rem;
+}
+
+.review .bulk {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.review .bulk-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+}
+
+.review .bulk-bar__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.review .bulk-all {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.review .bulk-all input,
+.review .bulk-row__label input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.review .bulk-bar__count {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-align: right;
+}
+
+.review .bulk-bar__done {
+  min-height: 44px;
+}
+
+.review .bulk-bar .category-tile {
+  min-height: 48px;
+  flex-direction: row;
+}
+
+.review .bulk-bar__label {
+  margin: 0 0 6px;
+}
+
+.review .bulk-bar__note {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.review .bulk-bar__note .field {
+  flex: 1 1 auto;
+  margin-top: 0;
+}
+
+.review .bulk-bar__note .btn {
+  flex: none;
+  min-height: 46px;
+}
+
+.review .bulk-bar__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.review .bulk-bar__actions .btn {
+  flex: 1 1 0;
+  min-height: 48px;
+  padding: 0 10px;
+  font-size: 0.9375rem;
+}
+
+.review .bulk-bar .chip-hint,
+.review .bulk-bar .card-alert {
+  margin: 0;
+}
+
+.review .bulk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review .bulk-row {
+  border: 1px solid transparent;
+  border-radius: var(--radius-list);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.review .bulk-row--checked {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.review .bulk-row__label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 14px;
+  cursor: pointer;
+}
+
+.review .bulk-row__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.review .bulk-row__main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.review .bulk-row__miles {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.review .bulk-row__meta {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ---- States -------------------------------------------------------------- */
 
 .review .state--session h2 {
@@ -597,6 +758,13 @@
 }
 
 @media (min-width: 760px) {
+  /* Room to keep the action bar on screen while the list scrolls under it. */
+  .review .bulk-bar {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+
   .review.review--queue {
     min-height: calc(
       100dvh - 152px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)

@@ -58,6 +58,28 @@ export interface UpdateTripPayload {
   distance_miles?: number;
 }
 
+/** The review fields one bulk update may set on every selected trip. */
+export interface BatchTripFields {
+  category?: TripCategory;
+  purpose_note?: string | null;
+  review_status?: ReviewStatus;
+}
+
+/** A trip's review state from before a bulk update; sending it back is Undo. */
+export interface TripReviewState {
+  id: string;
+  category: TripCategory;
+  purpose_note: string | null;
+  review_status: ReviewStatus;
+  reviewed_at: string | null;
+}
+
+export interface BatchTripsResponse {
+  updated: Trip[];
+  /** What each updated trip looked like before, ready for `restoreTrips`. */
+  previous: TripReviewState[];
+}
+
 /** A drive the phone missed, typed in by hand. */
 export interface CreateTripPayload {
   vehicle_name: string;
@@ -86,6 +108,8 @@ export type FailureAction =
   | 'loadMore'
   | 'save'
   | 'unreview'
+  | 'bulk'
+  | 'bulkUndo'
   | 'create'
   | 'delete'
   | 'export'
@@ -96,6 +120,8 @@ const FAILURE_MESSAGES: Record<FailureAction, string> = {
   loadMore: "Couldn't load older drives. Try again.",
   save: "Couldn't save this drive. Your edits are still here, so try again.",
   unreview: "Couldn't mark this drive unreviewed. Try again.",
+  bulk: "Couldn't update these drives. Nothing was changed, so try again.",
+  bulkUndo: "Couldn't undo that. Nothing was changed, so try again.",
   create: "Couldn't add this drive. What you typed is still here, so try again.",
   delete: "Couldn't delete this drive. Try again.",
   export: "Couldn't download the CSV. Try again.",
@@ -226,6 +252,26 @@ export async function updateTrip(id: string, payload: UpdateTripPayload): Promis
   }
 
   return result;
+}
+
+/** Applies the same review fields to up to 200 trips, all or nothing. */
+export async function batchUpdateTrips(
+  ids: string[],
+  fields: BatchTripFields,
+): Promise<BatchTripsResponse> {
+  return requestJson<BatchTripsResponse>('/api/trips/batch', {
+    method: 'PATCH',
+    body: JSON.stringify({ ids, fields }),
+  });
+}
+
+/** Puts trips back to the review state `batchUpdateTrips` reported as `previous`. */
+export async function restoreTrips(previous: TripReviewState[]): Promise<Trip[]> {
+  const result = await requestJson<BatchTripsResponse>('/api/trips/batch', {
+    method: 'PATCH',
+    body: JSON.stringify({ restore: previous }),
+  });
+  return result.updated;
 }
 
 export async function createTrip(payload: CreateTripPayload): Promise<Trip> {
