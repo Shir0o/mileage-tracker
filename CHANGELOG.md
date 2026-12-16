@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/Shir0o/mileage-tracker/compare/v0.9.1...v0.10.0) (2026-12-16)
+
+
+### Features
+
+* **pwa:** cache the app shell for weak-signal starts ([#57](https://github.com/Shir0o/mileage-tracker/issues/57)) ([8e0d276](https://github.com/Shir0o/mileage-tracker/commit/8e0d2762eea10f6f329e7256619b017d44962940))
+
 ## [0.9.1](https://github.com/Shir0o/mileage-tracker/compare/v0.9.0...v0.9.1) (2026-12-16)
 
 
