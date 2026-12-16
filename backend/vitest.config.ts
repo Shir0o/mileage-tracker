@@ -28,6 +28,7 @@ export default defineConfig(async () => {
             INGEST_TOKEN: 'test-ingest-token',
             CF_ACCESS_TEAM_DOMAIN: 'mileage-test.cloudflareaccess.com',
             CF_ACCESS_AUD: 'test-access-audience',
+            OWNER_EMAIL: 'driver@example.com',
             ALLOW_DEV_AUTH_BYPASS: 'false',
           },
         },

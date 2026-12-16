@@ -5,7 +5,10 @@
  *    with a scoped bearer token (`INGEST_TOKEN`) compared in constant time.
  *  - `/api/*` and the Phase 3 `/authorize` endpoint are behind Cloudflare Access.
  *    The Worker independently verifies the `Cf-Access-Jwt-Assertion` header
- *    (RS256 signature against cached JWKS, plus `iss`, `aud`, `exp`, `nbf`).
+ *    (RS256 signature against cached JWKS, plus `iss`, `aud`, `exp`, `nbf`),
+ *    then requires the token's `email` claim to match the `OWNER_EMAIL` secret.
+ *    The owner check fails closed: with no `OWNER_EMAIL` set, every
+ *    Access-protected request is refused.
  */
 
 import { apiError } from './lib/http';
@@ -125,10 +128,42 @@ export async function requireAccessAuth(request: Request, env: Env): Promise<Res
   }
 
   const verification = await verifyAccessJwt(token, env);
-  if (verification.ok) {
-    return null;
+  if (!verification.ok) {
+    return apiError(verification.status, 'unauthorized', verification.reason);
   }
-  return apiError(verification.status, 'unauthorized', verification.reason);
+  return requireOwnerIdentity(verification.payload, env);
+}
+
+/**
+ * Lower-cases and trims an email so the comparison ignores the casing an
+ * identity provider happens to send.
+ */
+function normalizeEmail(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+/**
+ * Returns `null` when a verified Access JWT belongs to the owner, otherwise a
+ * 403. Cloudflare Access policy decides who may sign in; this check makes the
+ * Worker refuse anyone else even if that policy is ever widened by mistake.
+ * Log lines never include an email address.
+ */
+function requireOwnerIdentity(payload: AccessJwtPayload, env: Env): Response | null {
+  const ownerEmail = env.OWNER_EMAIL === undefined ? '' : normalizeEmail(env.OWNER_EMAIL);
+  if (ownerEmail.length === 0) {
+    console.error(
+      'OWNER_EMAIL secret is not set: refusing every Cloudflare Access request. ' +
+        'Set it with `wrangler secret put OWNER_EMAIL`.',
+    );
+    return apiError(403, 'forbidden', 'This Worker has no owner configured');
+  }
+
+  const email = typeof payload.email === 'string' ? normalizeEmail(payload.email) : '';
+  if (email.length === 0 || !constantTimeEqual(email, ownerEmail)) {
+    console.warn('Refused a Cloudflare Access identity that is not the configured owner');
+    return apiError(403, 'forbidden', 'This account is not allowed to use this app');
+  }
+  return null;
 }
 
 export type AccessVerification =

@@ -31,11 +31,9 @@ npm install
 # Apply D1 migrations to the local SQLite database (backend/.wrangler/, gitignored)
 npm run db:migrate:local
 
-# Create local-only secrets for wrangler dev (never commit .dev.vars)
-cat <<'EOF' > .dev.vars
-INGEST_TOKEN=local-dev-ingest-token
-ALLOW_DEV_AUTH_BYPASS=true
-EOF
+# Create local-only secrets for wrangler dev (never commit .dev.vars).
+# .dev.vars.example lists every value with a placeholder.
+cp .dev.vars.example .dev.vars
 
 # Start local Worker + D1 on http://localhost:8787
 npm run dev
@@ -46,8 +44,9 @@ npm run lint
 npm test
 ```
 
-> `ALLOW_DEV_AUTH_BYPASS=true` in `.dev.vars` skips Cloudflare Access JWT checks for
-> local requests only. It must stay `"false"` in `wrangler.jsonc` for deployments.
+> `ALLOW_DEV_AUTH_BYPASS=true` in `.dev.vars` skips Cloudflare Access JWT checks (and the
+> owner check) for local requests only. It must stay `"false"` in `wrangler.jsonc` for
+> deployments.
 
 ### PWA (`pwa/`)
 
@@ -95,7 +94,6 @@ npm run db:migrate:local
 ### 2. Non-Secret `vars` vs. Encrypted Secrets
 
 - **Non-secret `vars` (committed in `backend/wrangler.jsonc`):**
-  - `CF_ACCESS_TEAM_DOMAIN` — Your Zero Trust team domain (e.g., `your-team.cloudflareaccess.com`)
   - `CF_ACCESS_AUD` — Application Audience (AUD) tag from Cloudflare Access
   - `GAP_THRESHOLD_METERS` — Distance-jump gap threshold in meters (`"400"`)
   - `ALLOW_DEV_AUTH_BYPASS` — Must remain `"false"` in production
@@ -105,6 +103,8 @@ npm run db:migrate:local
 ```bash
 cd backend
 npx wrangler secret put INGEST_TOKEN          # Scoped Bearer token for Android PUT /api/ingest/trips/:id
+npx wrangler secret put OWNER_EMAIL           # The one email allowed through Cloudflare Access
+npx wrangler secret put CF_ACCESS_TEAM_DOMAIN # Zero Trust team domain, e.g. your-team.cloudflareaccess.com
 
 # Phase 2 secrets:
 # npx wrangler secret put ORS_API_KEY
@@ -112,6 +112,11 @@ npx wrangler secret put INGEST_TOKEN          # Scoped Bearer token for Android 
 # npx wrangler secret put GDRIVE_CLIENT_SECRET
 # npx wrangler secret put GDRIVE_REFRESH_TOKEN
 ```
+
+`OWNER_EMAIL` and `CF_ACCESS_TEAM_DOMAIN` identify the owner, so they live in secrets
+rather than in the public `wrangler.jsonc`. Set both **before** deploying: without
+`OWNER_EMAIL` every Access-protected route returns `403`, and without
+`CF_ACCESS_TEAM_DOMAIN` they return `503`. The Worker never logs either value.
 
 ### 3. Build PWA & Deploy Worker
 
@@ -140,9 +145,9 @@ Configure Cloudflare Zero Trust Access (Free Tier) on your Worker custom domain 
 2. In **Zero Trust → Access → Applications**, add a **Self-hosted** application for that hostname.
 3. Add an **Allow** policy for your own identity (email, Google, etc.). This gates the PWA and the `/authorize` consent page.
 4. Add **Bypass** policies for `/api/ingest/*`, `/mcp`, `/token`, `/register`, and `/.well-known/*`. Put these path-specific policies ahead of the catch-all Allow policy.
-5. Copy the application's **Application Audience (AUD) Tag** into `CF_ACCESS_AUD` and your team domain into `CF_ACCESS_TEAM_DOMAIN` in `backend/wrangler.jsonc`, then redeploy.
+5. Copy the application's **Application Audience (AUD) Tag** into `CF_ACCESS_AUD` in `backend/wrangler.jsonc`, store your team domain with `npx wrangler secret put CF_ACCESS_TEAM_DOMAIN` and the email your Allow policy admits with `npx wrangler secret put OWNER_EMAIL`, then redeploy.
 
-The Worker independently verifies `Cf-Access-Jwt-Assertion` (RS256 signature against cached JWKS from `https://<team-domain>/cdn-cgi/access/certs`, plus `aud`, `iss`, `exp`, and `nbf`). When a JWT is missing or invalid, `/api/*` returns `401` JSON instead of serving data.
+The Worker independently verifies `Cf-Access-Jwt-Assertion` (RS256 signature against cached JWKS from `https://<team-domain>/cdn-cgi/access/certs`, plus `aud`, `iss`, `exp`, and `nbf`). When a JWT is missing or invalid, `/api/*` returns `401` JSON instead of serving data. A valid JWT whose `email` claim is not `OWNER_EMAIL` (compared case-insensitively) gets `403`, and so does every request while `OWNER_EMAIL` is unset.
 
 ---
 

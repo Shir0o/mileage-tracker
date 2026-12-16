@@ -10,6 +10,7 @@ import {
   getTripRow,
   seedTrip,
   signAccessJwt,
+  TEST_OWNER_EMAIL,
   TEST_TEAM_DOMAIN,
   type TestAccessKey,
 } from './helpers';
@@ -179,6 +180,63 @@ describe('Cloudflare Access JWT verification', () => {
     const bypassEnv = { ...env, ALLOW_DEV_AUTH_BYPASS: 'true' } as unknown as Env;
     const result = await requireAccessAuth(new Request(`${BASE_URL}/api/trips`), bypassEnv);
     expect(result).toBeNull();
+  });
+});
+
+describe('owner identity (OWNER_EMAIL)', () => {
+  async function checkOwner(
+    payloadOverrides: Record<string, unknown>,
+    envOverrides: Partial<Env> = {},
+  ): Promise<Response | null> {
+    if (!jwksMockRegistered) {
+      mockJwks(signingKey.jwk);
+      jwksMockRegistered = true;
+    }
+    const token = await signAccessJwt(signingKey, payloadOverrides);
+    const ownerEnv = { ...env, ...envOverrides } as unknown as Env;
+    return requireAccessAuth(
+      new Request(`${BASE_URL}/api/trips`, { headers: { 'Cf-Access-Jwt-Assertion': token } }),
+      ownerEnv,
+    );
+  }
+
+  it('allows the configured owner', async () => {
+    const response = await getTrips('', await accessHeaders());
+    expect(response.status).toBe(200);
+  });
+
+  it('matches the owner email regardless of case and surrounding spaces', async () => {
+    const result = await checkOwner(
+      { email: TEST_OWNER_EMAIL.toUpperCase() },
+      { OWNER_EMAIL: `  ${TEST_OWNER_EMAIL}  ` },
+    );
+    expect(result).toBeNull();
+  });
+
+  it('refuses a valid Access JWT for a different identity with 403', async () => {
+    mockJwks(signingKey.jwk);
+    jwksMockRegistered = true;
+
+    const token = await signAccessJwt(signingKey, { email: 'someone-else@example.com' });
+    await expectApiError(await getTrips('', { 'Cf-Access-Jwt-Assertion': token }), 403, 'forbidden');
+  });
+
+  it('refuses a valid Access JWT that carries no email with 403', async () => {
+    const result = await checkOwner({ email: undefined });
+    expect(result).not.toBeNull();
+    await expectApiError(result as Response, 403, 'forbidden');
+  });
+
+  it('fails closed with 403 when OWNER_EMAIL is not set', async () => {
+    const result = await checkOwner({}, { OWNER_EMAIL: undefined });
+    expect(result).not.toBeNull();
+    await expectApiError(result as Response, 403, 'forbidden');
+  });
+
+  it('fails closed with 403 when OWNER_EMAIL is blank', async () => {
+    const result = await checkOwner({}, { OWNER_EMAIL: '   ' });
+    expect(result).not.toBeNull();
+    await expectApiError(result as Response, 403, 'forbidden');
   });
 });
 
