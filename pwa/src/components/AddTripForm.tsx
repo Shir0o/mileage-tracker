@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import './AddTripForm.css';
+import { OTHER_VEHICLE, vehicleChoices } from '../vehicles';
 import {
   SessionExpiredError,
   createTrip,
@@ -34,6 +35,8 @@ const CATEGORY_OPTIONS: ReadonlyArray<{ value: TripCategory; label: string; icon
 interface AddTripFormProps {
   /** Prefills the vehicle with the one the owner drives most recently. */
   defaultVehicle: string;
+  /** Vehicle names from existing trips, most recent first; offered in the picker. */
+  knownVehicles?: string[];
   onCreated: (trip: Trip) => void;
   onSessionExpired: () => void;
 }
@@ -43,7 +46,6 @@ interface FormState {
   start_time: string;
   end_time: string;
   miles: string;
-  vehicle: string;
   start_address: string;
   end_address: string;
   category: TripCategory;
@@ -56,13 +58,12 @@ function todayLocal(): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-function emptyForm(vehicle: string): FormState {
+function emptyForm(): FormState {
   return {
     date: todayLocal(),
     start_time: '',
     end_time: '',
     miles: '',
-    vehicle,
     start_address: '',
     end_address: '',
     category: 'unassigned',
@@ -90,10 +91,19 @@ function toInstant(date: string, time: string): string | null {
  */
 export default function AddTripForm({
   defaultVehicle,
+  knownVehicles = [],
   onCreated,
   onSessionExpired,
 }: AddTripFormProps) {
-  const [form, setForm] = useState<FormState>(() => emptyForm(defaultVehicle));
+  const [form, setForm] = useState<FormState>(() => emptyForm());
+  // Until the owner picks, follow the default; once they do, their choice sticks.
+  const [picked, setPicked] = useState<string | null>(null);
+  const [otherText, setOtherText] = useState('');
+  const choices = vehicleChoices(knownVehicles, defaultVehicle);
+  const hasOptions = choices.options.length > 0;
+  const selectValue = picked ?? choices.selected;
+  const typing = !hasOptions || selectValue === OTHER_VEHICLE;
+  const vehicle = typing ? otherText : selectValue;
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const categoryId = useId();
@@ -123,7 +133,7 @@ export default function AddTripForm({
     if (!Number.isFinite(miles) || miles < 0) {
       return { message: 'Add the distance in miles.' };
     }
-    if (form.vehicle.trim() === '') {
+    if (vehicle.trim() === '') {
       return { message: 'Add the vehicle you drove.' };
     }
     return { started_at: startedAt, ended_at: endedAt, miles };
@@ -141,7 +151,7 @@ export default function AddTripForm({
     setProblem(null);
     try {
       const trip = await createTrip({
-        vehicle_name: form.vehicle.trim(),
+        vehicle_name: vehicle.trim(),
         started_at: checked.started_at,
         ended_at: checked.ended_at,
         distance_miles: Math.round(checked.miles * 10) / 10,
@@ -150,7 +160,9 @@ export default function AddTripForm({
         category: form.category,
         purpose_note: emptyToNull(form.purpose_note),
       });
-      setForm(emptyForm(form.vehicle.trim()));
+      setForm(emptyForm());
+      setPicked(null);
+      setOtherText('');
       onCreated(trip);
     } catch (err) {
       if (err instanceof SessionExpiredError) {
@@ -250,13 +262,36 @@ export default function AddTripForm({
           </label>
           <label className="field">
             <span className="field__label">Vehicle</span>
-            <input
-              type="text"
-              required
-              value={form.vehicle}
-              onChange={(event) => update({ vehicle: event.target.value })}
-            />
+            {hasOptions ? (
+              <select required value={selectValue} onChange={(event) => setPicked(event.target.value)}>
+                {selectValue === '' ? <option value="">Choose a vehicle</option> : null}
+                {choices.options.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+                <option value={OTHER_VEHICLE}>Other...</option>
+              </select>
+            ) : (
+              <input
+                type="text"
+                required
+                value={otherText}
+                onChange={(event) => setOtherText(event.target.value)}
+              />
+            )}
           </label>
+          {hasOptions && typing ? (
+            <label className="field">
+              <span className="field__label">Other vehicle</span>
+              <input
+                type="text"
+                required
+                value={otherText}
+                onChange={(event) => setOtherText(event.target.value)}
+              />
+            </label>
+          ) : null}
         </div>
 
         <label className="field">

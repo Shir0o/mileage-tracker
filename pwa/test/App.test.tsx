@@ -156,7 +156,8 @@ describe('App', () => {
 
     expect(await within(review).findByText('14.3')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Review/ })).toHaveAttribute('aria-current', 'page');
-    expect(listTrips).toHaveBeenCalledTimes(1);
+    // One call from the queue, one from the Add trip tab's vehicle list; none after saving.
+    expect(listTrips).toHaveBeenCalledTimes(2);
 
     // The draft typed on the other drive survived.
     await user.click(within(review).getByRole('button', { name: 'Skip' }));

@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import type { Trip } from '../api';
+import { useEffect, useState } from 'react';
+import { listTrips, type Trip } from '../api';
+import { knownVehicles } from '../vehicles';
 import AddTripForm from './AddTripForm';
 
 interface AddTripScreenProps {
@@ -12,6 +13,22 @@ interface AddTripScreenProps {
 /** The "Add trip" tab: owns the page title and hosts the missed-drive form. */
 export default function AddTripScreen({ defaultVehicle, onCreated }: AddTripScreenProps) {
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [vehicles, setVehicles] = useState<string[]>([]);
+
+  // Best effort: without the list the form falls back to a free-text vehicle.
+  useEffect(() => {
+    let cancelled = false;
+    listTrips({ limit: 200 })
+      .then((response) => {
+        if (!cancelled) {
+          setVehicles(knownVehicles(response.trips));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <section className="add-trip-screen" aria-labelledby="add-trip-heading">
@@ -31,6 +48,7 @@ export default function AddTripScreen({ defaultVehicle, onCreated }: AddTripScre
       ) : (
         <AddTripForm
           defaultVehicle={defaultVehicle}
+          knownVehicles={vehicles}
           onCreated={onCreated}
           onSessionExpired={() => setSessionExpired(true)}
         />
