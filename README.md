@@ -59,6 +59,8 @@ npm run build   # Builds into pwa/dist/ for Cloudflare Workers Static Assets
 npm test
 ```
 
+The production build registers `pwa/public/sw.js`, which caches only the app shell (never `/api`, `/cdn-cgi/*`, `/authorize`, cross-origin or redirected responses). To clear it: DevTools > Application > Storage > Clear site data, or bump `CACHE_VERSION` in `pwa/public/sw-core.js`.
+
 ### Android (`android/`)
 
 ```bash
