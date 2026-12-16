@@ -7,6 +7,8 @@ export const BASE_URL = 'https://mileage.test';
 export const TEST_INGEST_TOKEN = 'test-ingest-token';
 export const TEST_TEAM_DOMAIN = 'mileage-test.cloudflareaccess.com';
 export const TEST_ACCESS_AUDIENCE = 'test-access-audience';
+/** Matches the `OWNER_EMAIL` binding in vitest.config.ts. */
+export const TEST_OWNER_EMAIL = 'driver@example.com';
 
 /** The full set of trip columns, in insertion order. */
 export const TRIP_COLUMNS = [
@@ -176,7 +178,7 @@ export async function signAccessJwt(
     nbf: now - 10,
     exp: now + 3600,
     sub: 'test-user',
-    email: 'driver@example.com',
+    email: TEST_OWNER_EMAIL,
     ...payloadOverrides,
   };
 
