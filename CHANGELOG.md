@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/Shir0o/mileage-tracker/compare/v0.10.0...v0.11.0) (2026-12-16)
+
+
+### Features
+
+* **trips:** pick vehicle from known vehicles ([#56](https://github.com/Shir0o/mileage-tracker/issues/56)) ([461ce4f](https://github.com/Shir0o/mileage-tracker/commit/461ce4fdc29250ea857ac1a0ecc46ab483e7b743))
+
 ## [0.10.0](https://github.com/Shir0o/mileage-tracker/compare/v0.9.1...v0.10.0) (2026-12-16)
 
 
