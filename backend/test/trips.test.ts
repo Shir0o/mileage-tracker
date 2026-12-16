@@ -5,10 +5,12 @@ import { requireAccessAuth, resetAccessJwksCache } from '../src/auth';
 import type { Env } from '../src/types';
 import {
   BASE_URL,
+  baseTrip,
   createAccessKey,
   expectApiError,
   getTripRow,
   seedTrip,
+  TRIP_COLUMNS,
   signAccessJwt,
   TEST_TEAM_DOMAIN,
   type TestAccessKey,
@@ -549,6 +551,219 @@ describe('PATCH /api/trips/:id distance', () => {
     const response = await patchTrip('trip-1', { distance_miles: 8.2 }, await accessHeaders());
     expect(response.status).toBe(200);
     expect(await getTripRow('trip-1')).toMatchObject({ distance_miles: 8.2, distance_source: 'manual' });
+  });
+});
+
+describe('PATCH /api/trips/batch', () => {
+  async function patchBatch(
+    body: unknown,
+    headers: Record<string, string> = {},
+  ): Promise<Response> {
+    return SELF.fetch(`${BASE_URL}/api/trips/batch`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+    });
+  }
+
+  /** Seeds in one D1 batch; 200 single inserts are slow enough to hit the test timeout. */
+  async function seedMany(count: number): Promise<string[]> {
+    const rows = Array.from({ length: count }, (_, index) =>
+      baseTrip({
+        id: `batch-trip-${String(index).padStart(3, '0')}`,
+        started_at: `2026-03-01T15:${String(index % 60).padStart(2, '0')}:00.000Z`,
+      }),
+    );
+    const insert = `INSERT INTO trips (${TRIP_COLUMNS.join(', ')}) VALUES (${TRIP_COLUMNS.map(() => '?').join(', ')})`;
+    await env.DB.batch(rows.map((row) => env.DB.prepare(insert).bind(...TRIP_COLUMNS.map((column) => row[column]))));
+    return rows.map((row) => row.id);
+  }
+
+  interface BatchBody {
+    updated: { id: string; category: string; purpose_note: string | null; review_status: string; reviewed_at: string | null }[];
+    previous: { id: string; category: string; purpose_note: string | null; review_status: string; reviewed_at: string | null }[];
+  }
+
+  it('requires Cloudflare Access authentication', async () => {
+    await seedTrip({ id: 'trip-1' });
+    const response = await patchBatch({ ids: ['trip-1'], fields: { category: 'business' } });
+    await expectApiError(response, 401, 'unauthorized');
+    expect(await getTripRow('trip-1')).toMatchObject({ category: 'unassigned' });
+  });
+
+  it('is not shadowed by the single-trip route and rejects other methods', async () => {
+    await seedTrip({ id: 'trip-1' });
+    const response = await SELF.fetch(`${BASE_URL}/api/trips/batch`, {
+      method: 'POST',
+      headers: await accessHeaders(),
+    });
+    expect(response.status).toBe(405);
+    expect(response.headers.get('Allow')).toBe('PATCH');
+  });
+
+  it('applies category, note and review status to every id and reports the previous state', async () => {
+    await seedTrip({ id: 'trip-1', started_at: '2026-03-01T10:00:00.000Z' });
+    await seedTrip({
+      id: 'trip-2',
+      started_at: '2026-03-02T10:00:00.000Z',
+      category: 'personal',
+      purpose_note: 'old note',
+      review_status: 'reviewed',
+      reviewed_at: '2026-03-05T09:00:00.000Z',
+    });
+    await seedTrip({ id: 'untouched', started_at: '2026-03-03T10:00:00.000Z' });
+
+    const before = Date.now();
+    const response = await patchBatch(
+      {
+        ids: ['trip-1', 'trip-2'],
+        fields: { category: 'business', purpose_note: '  Site visit  ', review_status: 'reviewed' },
+      },
+      await accessHeaders(),
+    );
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as BatchBody;
+    expect(body.updated.map((trip) => trip.id)).toEqual(['trip-2', 'trip-1']);
+    for (const trip of body.updated) {
+      expect(trip).toMatchObject({ category: 'business', purpose_note: 'Site visit', review_status: 'reviewed' });
+    }
+    // A newly reviewed trip is stamped; one that was already reviewed keeps its stamp.
+    const first = body.updated.find((trip) => trip.id === 'trip-1');
+    expect(Date.parse(first?.reviewed_at ?? '')).toBeGreaterThanOrEqual(before);
+    expect(body.updated.find((trip) => trip.id === 'trip-2')?.reviewed_at).toBe('2026-03-05T09:00:00.000Z');
+
+    expect(body.previous).toEqual(
+      expect.arrayContaining([
+        {
+          id: 'trip-1',
+          category: 'unassigned',
+          purpose_note: null,
+          review_status: 'unreviewed',
+          reviewed_at: null,
+        },
+        {
+          id: 'trip-2',
+          category: 'personal',
+          purpose_note: 'old note',
+          review_status: 'reviewed',
+          reviewed_at: '2026-03-05T09:00:00.000Z',
+        },
+      ]),
+    );
+    expect(body.previous).toHaveLength(2);
+    expect(await getTripRow('untouched')).toMatchObject({ category: 'unassigned', review_status: 'unreviewed' });
+  });
+
+  it('marks trips unreviewed and clears reviewed_at, and can clear a note', async () => {
+    await seedTrip({
+      id: 'trip-1',
+      purpose_note: 'to clear',
+      review_status: 'reviewed',
+      reviewed_at: '2026-03-05T09:00:00.000Z',
+    });
+    const response = await patchBatch(
+      { ids: ['trip-1'], fields: { review_status: 'unreviewed', purpose_note: '' } },
+      await accessHeaders(),
+    );
+    expect(response.status).toBe(200);
+    expect(await getTripRow('trip-1')).toMatchObject({
+      review_status: 'unreviewed',
+      reviewed_at: null,
+      purpose_note: null,
+    });
+  });
+
+  it('restoring the previous payload puts every field back exactly', async () => {
+    await seedTrip({ id: 'trip-1', started_at: '2026-03-01T10:00:00.000Z' });
+    await seedTrip({
+      id: 'trip-2',
+      started_at: '2026-03-02T10:00:00.000Z',
+      category: 'personal',
+      purpose_note: 'old note',
+      review_status: 'reviewed',
+      reviewed_at: '2026-03-05T09:00:00.000Z',
+    });
+    const before1 = await getTripRow('trip-1');
+    const before2 = await getTripRow('trip-2');
+    const headers = await accessHeaders();
+
+    const applied = await patchBatch(
+      { ids: ['trip-1', 'trip-2'], fields: { category: 'business', purpose_note: 'x', review_status: 'unreviewed' } },
+      headers,
+    );
+    const { previous } = (await applied.json()) as BatchBody;
+    expect(await getTripRow('trip-2')).toMatchObject({ category: 'business', reviewed_at: null });
+
+    const undone = await patchBatch({ restore: previous }, headers);
+    expect(undone.status).toBe(200);
+    const undoneBody = (await undone.json()) as BatchBody;
+    expect(undoneBody.updated).toHaveLength(2);
+    expect(await getTripRow('trip-1')).toEqual(before1);
+    expect(await getTripRow('trip-2')).toEqual(before2);
+  });
+
+  it('accepts exactly 200 ids and rejects 201 without writing anything', async () => {
+    const ids = await seedMany(200);
+    const headers = await accessHeaders();
+
+    const ok = await patchBatch({ ids, fields: { category: 'business' } }, headers);
+    expect(ok.status).toBe(200);
+    const okBody = (await ok.json()) as BatchBody;
+    expect(okBody.updated).toHaveLength(200);
+    expect(okBody.previous).toHaveLength(200);
+    const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM trips WHERE category = 'business'").first<{ n: number }>();
+    expect(count?.n).toBe(200);
+
+    const tooMany = await patchBatch({ ids: [...ids, 'one-more'], fields: { category: 'personal' } }, headers);
+    await expectApiError(tooMany, 400, 'validation_error');
+    const stillBusiness = await env.DB.prepare("SELECT COUNT(*) AS n FROM trips WHERE category = 'business'").first<{ n: number }>();
+    expect(stillBusiness?.n).toBe(200);
+  });
+
+  it('fails the whole batch with the missing ids when any trip does not exist', async () => {
+    await seedTrip({ id: 'trip-1' });
+    const response = await patchBatch(
+      { ids: ['trip-1', 'ghost-1', 'ghost-2'], fields: { category: 'business' } },
+      await accessHeaders(),
+    );
+    const error = await expectApiError(response, 404, 'trip_not_found');
+    expect(error.details).toEqual({ missing_ids: ['ghost-1', 'ghost-2'] });
+    expect(await getTripRow('trip-1')).toMatchObject({ category: 'unassigned' });
+  });
+
+  it('validates the body', async () => {
+    await seedTrip({ id: 'trip-1' });
+    const headers = await accessHeaders();
+    const fields = { category: 'business' };
+
+    await expectApiError(await patchBatch({ ids: [], fields }, headers), 400, 'validation_error');
+    await expectApiError(await patchBatch({ fields }, headers), 400, 'validation_error');
+    await expectApiError(await patchBatch({ ids: ['trip-1'] }, headers), 400, 'validation_error');
+    await expectApiError(await patchBatch({ ids: ['trip-1'], fields: {} }, headers), 400, 'validation_error');
+    await expectApiError(await patchBatch({ ids: ['trip-1'], fields: { category: 'vacation' } }, headers), 400, 'validation_error');
+    await expectApiError(await patchBatch({ ids: ['trip-1'], fields: { start_address: 'x' } }, headers), 400, 'validation_error');
+    await expectApiError(await patchBatch({ ids: ['trip-1'], fields: { distance_miles: 1 } }, headers), 400, 'validation_error');
+    await expectApiError(await patchBatch({ ids: [''], fields }, headers), 400, 'validation_error');
+    await expectApiError(await patchBatch({ ids: ['x'.repeat(129)], fields }, headers), 400, 'validation_error');
+    await expectApiError(await patchBatch({ ids: ['trip-1', 'trip-1'], fields }, headers), 400, 'validation_error');
+    await expectApiError(await patchBatch({ ids: ['trip-1'], fields, extra: 1 }, headers), 400, 'validation_error');
+    await expectApiError(await patchBatch({ ids: 'trip-1', fields }, headers), 400, 'validation_error');
+    await expectApiError(
+      await patchBatch(
+        { restore: [{ id: 'trip-1', category: 'business', purpose_note: null, review_status: 'unreviewed', reviewed_at: '2026-03-05T09:00:00.000Z' }] },
+        headers,
+      ),
+      400,
+      'validation_error',
+    );
+    const notJson = await SELF.fetch(`${BASE_URL}/api/trips/batch`, {
+      method: 'PATCH',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: '{nope',
+    });
+    await expectApiError(notJson, 400, 'invalid_json');
+    expect(await getTripRow('trip-1')).toMatchObject({ category: 'unassigned' });
   });
 });
 

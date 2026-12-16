@@ -5,6 +5,8 @@
  * queue stays stable while trips are being reviewed. `PATCH /api/trips/:id`
  * records the human review: category, notes, editable addresses, and the
  * transition to `reviewed` with an audit `reviewed_at` timestamp.
+ * `PATCH /api/trips/batch` applies one set of review fields to up to 200 trips
+ * at once (or restores earlier values, for Undo), all-or-nothing.
  */
 
 import { z } from 'zod';
@@ -21,6 +23,10 @@ import type { Env, TripRow } from '../types';
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
 const MAX_ID_LENGTH = 128;
+/** Most trips one batch request may touch. Matches the review page size. */
+export const MAX_BATCH_IDS = 200;
+/** D1 allows 100 bound parameters per statement; ids per statement stay under that. */
+const ID_CHUNK_SIZE = 90;
 
 const listTripsQuerySchema = z.object({
   review_status: reviewStatusSchema.optional(),
@@ -66,6 +72,56 @@ const createTripSchema = z
   });
 
 type PatchTripInput = z.infer<typeof patchTripSchema>;
+
+const batchIdSchema = z.string().trim().min(1).max(MAX_ID_LENGTH);
+
+/** The review fields a batch may set; addresses and distance stay per-trip edits. */
+const batchFieldsSchema = z
+  .object({
+    category: categorySchema.optional(),
+    purpose_note: z
+      .string()
+      .trim()
+      .max(2_000)
+      .nullish()
+      .transform((note) => (note === '' ? null : note)),
+    review_status: reviewStatusSchema.optional(),
+  })
+  .strict()
+  .refine((fields) => Object.values(fields).some((value) => value !== undefined), {
+    message: 'Provide at least one field to update',
+  });
+
+/** One trip's review state, as captured before a batch and as sent back to restore it. */
+const batchRestoreEntrySchema = z
+  .object({
+    id: batchIdSchema,
+    category: categorySchema,
+    purpose_note: z.string().max(2_000).nullable(),
+    review_status: reviewStatusSchema,
+    reviewed_at: isoDateTimeSchema.nullable(),
+  })
+  .strict()
+  .refine((entry) => entry.review_status === 'reviewed' || entry.reviewed_at === null, {
+    path: ['reviewed_at'],
+    message: 'reviewed_at must be null for an unreviewed trip',
+  });
+
+const batchTripsSchema = z.union([
+  z
+    .object({
+      ids: z.array(batchIdSchema).min(1).max(MAX_BATCH_IDS),
+      fields: batchFieldsSchema,
+    })
+    .strict(),
+  z
+    .object({
+      restore: z.array(batchRestoreEntrySchema).min(1).max(MAX_BATCH_IDS),
+    })
+    .strict(),
+]);
+
+export type BatchRestoreEntry = z.infer<typeof batchRestoreEntrySchema>;
 
 export async function handleListTrips(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
@@ -181,6 +237,151 @@ export async function handlePatchTrip(request: Request, env: Env, rawId: string)
     return apiError(404, 'trip_not_found', `No trip with id ${id}`);
   }
   return json({ trip: updated });
+}
+
+/**
+ * `PATCH /api/trips/batch` updates up to 200 trips in one request.
+ *
+ * Body is either `{ ids, fields }` (set `category`, `purpose_note` and/or
+ * `review_status` on every id) or `{ restore }` (put each listed trip back to
+ * the given review state, which is what Undo sends).
+ *
+ * The write is all-or-nothing: unknown ids fail the whole request with a 404
+ * naming them before anything is written, and the writes themselves run in one
+ * D1 batch, which is a single transaction. The response carries the updated
+ * rows and `previous`, each trip's review state from before the write, ready
+ * to send back as `{ restore: previous }`.
+ */
+export async function handleBatchPatchTrips(request: Request, env: Env): Promise<Response> {
+  const body = await readJsonBody(request);
+  if (!body.ok) {
+    return apiError(400, 'invalid_json', 'Request body must be valid JSON');
+  }
+
+  const parsed = batchTripsSchema.safeParse(body.value);
+  if (!parsed.success) {
+    return apiError(400, 'validation_error', 'Batch update failed validation', {
+      issues: formatZodIssues(parsed.error),
+    });
+  }
+
+  const input = parsed.data;
+  const ids = 'restore' in input ? input.restore.map((entry) => entry.id) : input.ids;
+  if (new Set(ids).size !== ids.length) {
+    return apiError(400, 'validation_error', 'Batch update failed validation', {
+      issues: [{ path: 'restore' in input ? 'restore' : 'ids', message: 'Trip ids must be unique' }],
+    });
+  }
+
+  const existing = await selectTripsByIds(env, ids);
+  const found = new Set(existing.map((trip) => trip.id));
+  const missing = ids.filter((id) => !found.has(id));
+  if (missing.length > 0) {
+    return apiError(404, 'trip_not_found', `${missing.length} trip(s) not found; nothing was changed`, {
+      missing_ids: missing,
+    });
+  }
+
+  const previous = existing.map(reviewState);
+  const writes =
+    'restore' in input
+      ? buildRestoreStatements(env, input.restore)
+      : buildBatchStatements(env, input.ids, input.fields);
+  const results = await env.DB.batch<TripRow>([...writes, ...selectStatements(env, ids)]);
+  const updated = results.slice(writes.length).flatMap((result) => result.results ?? []);
+  updated.sort(newestFirst);
+
+  return json({ updated, previous });
+}
+
+/** The fields a batch can change, which is all Undo needs to put back. */
+function reviewState(trip: TripRow): BatchRestoreEntry {
+  return {
+    id: trip.id,
+    category: trip.category,
+    purpose_note: trip.purpose_note,
+    review_status: trip.review_status,
+    reviewed_at: trip.reviewed_at,
+  };
+}
+
+function newestFirst(a: TripRow, b: TripRow): number {
+  return a.started_at === b.started_at ? b.id.localeCompare(a.id) : b.started_at.localeCompare(a.started_at);
+}
+
+function chunk<T>(items: T[]): T[][] {
+  const chunks: T[][] = [];
+  for (let start = 0; start < items.length; start += ID_CHUNK_SIZE) {
+    chunks.push(items.slice(start, start + ID_CHUNK_SIZE));
+  }
+  return chunks;
+}
+
+function selectStatements(env: Env, ids: string[]): D1PreparedStatement[] {
+  return chunk(ids).map((idChunk) =>
+    env.DB.prepare(`SELECT * FROM trips WHERE id IN (${idChunk.map(() => '?').join(', ')})`).bind(...idChunk),
+  );
+}
+
+async function selectTripsByIds(env: Env, ids: string[]): Promise<TripRow[]> {
+  const results = await env.DB.batch<TripRow>(selectStatements(env, ids));
+  return results.flatMap((result) => result.results ?? []);
+}
+
+function buildBatchStatements(
+  env: Env,
+  ids: string[],
+  fields: z.infer<typeof batchFieldsSchema>,
+): D1PreparedStatement[] {
+  const assignments: string[] = [];
+  const values: (string | null)[] = [];
+  if (fields.category !== undefined) {
+    assignments.push('category = ?');
+    values.push(fields.category);
+  }
+  if (fields.purpose_note !== undefined) {
+    assignments.push('purpose_note = ?');
+    values.push(fields.purpose_note);
+  }
+  if (fields.review_status === 'reviewed') {
+    assignments.push('review_status = ?');
+    values.push('reviewed');
+    // A trip that is already reviewed keeps its original audit stamp.
+    assignments.push(
+      "reviewed_at = CASE WHEN review_status = 'reviewed' AND reviewed_at IS NOT NULL THEN reviewed_at ELSE ? END",
+    );
+    values.push(new Date().toISOString());
+  } else if (fields.review_status === 'unreviewed') {
+    assignments.push('review_status = ?', 'reviewed_at = NULL');
+    values.push('unreviewed');
+  }
+
+  return chunk(ids).map((idChunk) =>
+    env.DB.prepare(
+      `UPDATE trips SET ${assignments.join(', ')} WHERE id IN (${idChunk.map(() => '?').join(', ')})`,
+    ).bind(...values, ...idChunk),
+  );
+}
+
+/** Restores group trips that share the same previous state, so most undos are one statement. */
+function buildRestoreStatements(env: Env, entries: BatchRestoreEntry[]): D1PreparedStatement[] {
+  const groups = new Map<string, { entry: BatchRestoreEntry; ids: string[] }>();
+  for (const entry of entries) {
+    const key = JSON.stringify([entry.category, entry.purpose_note, entry.review_status, entry.reviewed_at]);
+    const group = groups.get(key);
+    if (group === undefined) {
+      groups.set(key, { entry, ids: [entry.id] });
+    } else {
+      group.ids.push(entry.id);
+    }
+  }
+  return [...groups.values()].flatMap(({ entry, ids }) =>
+    chunk(ids).map((idChunk) =>
+      env.DB.prepare(
+        `UPDATE trips SET category = ?, purpose_note = ?, review_status = ?, reviewed_at = ? WHERE id IN (${idChunk.map(() => '?').join(', ')})`,
+      ).bind(entry.category, entry.purpose_note, entry.review_status, entry.reviewed_at, ...idChunk),
+    ),
+  );
 }
 
 /**

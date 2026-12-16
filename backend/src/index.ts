@@ -5,6 +5,7 @@
  *   PUT   /api/ingest/trips/:id   Android uploads (bearer token)
  *   GET   /api/trips              Review queue + history (Cloudflare Access)
  *   POST  /api/trips              Add a missed trip by hand (Cloudflare Access)
+ *   PATCH /api/trips/batch        Bulk review of up to 200 trips, or Undo (Cloudflare Access)
  *   PATCH /api/trips/:id          Manual review updates (Cloudflare Access)
  *   DELETE /api/trips/:id         Remove a trip (Cloudflare Access)
  *   GET   /api/export.csv         Tax-year CSV export (Cloudflare Access)
@@ -26,10 +27,17 @@ import { mcpHandler } from './mcp/server';
 import { apiError, methodNotAllowed } from './lib/http';
 import { handleExportCsv, handleExportSummary } from './routes/exportImport';
 import { handleIngestTrip } from './routes/ingest';
-import { handleCreateTrip, handleDeleteTrip, handleListTrips, handlePatchTrip } from './routes/trips';
+import {
+  handleBatchPatchTrips,
+  handleCreateTrip,
+  handleDeleteTrip,
+  handleListTrips,
+  handlePatchTrip,
+} from './routes/trips';
 import type { Env } from './types';
 
 const INGEST_TRIP_PATH = /^\/api\/ingest\/trips\/([^/]+)$/;
+const TRIP_BATCH_PATH = '/api/trips/batch';
 const TRIP_PATH = /^\/api\/trips\/([^/]+)$/;
 /** Paths the OAuth provider owns; never let them fall through to the SPA. */
 const OAUTH_PATHS = new Set(['/mcp', '/token', '/register']);
@@ -115,6 +123,18 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
       return methodNotAllowed(['GET', 'POST']);
     }
     return handleListTrips(request, env);
+  }
+
+  // Before the `:id` route, which would otherwise read "batch" as a trip id.
+  if (pathname === TRIP_BATCH_PATH) {
+    const unauthorized = await requireAccessAuth(request, env);
+    if (unauthorized !== null) {
+      return unauthorized;
+    }
+    if (request.method !== 'PATCH') {
+      return methodNotAllowed(['PATCH']);
+    }
+    return handleBatchPatchTrips(request, env);
   }
 
   const tripMatch = TRIP_PATH.exec(pathname);
