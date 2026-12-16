@@ -4,7 +4,7 @@ A \$0/month personal and business tax mileage tracker built for Pixel 10 Pro, co
 
 - **`backend/`** — Cloudflare Workers + Cloudflare D1 TypeScript API, Static Assets host, Remote MCP server for Claude, and (Phase 2) weekly Google Drive backup Cron.
 - **`pwa/`** — Mobile-first Vite + React + TypeScript review queue and tax export PWA hosted on the same Cloudflare Worker origin.
-- **`android/`** — Thin sideloaded Kotlin capture app using Companion Device Manager (`CompanionDeviceService`), `ActivityRecognition` `IN_VEHICLE` Classic Bluetooth fallback, 4-minute disconnect grace window, Room offline buffer, WorkManager sync, and daily health watchdog.
+- **`android/`** — Thin Kotlin capture app, installed from Google Play, using Companion Device Manager (`CompanionDeviceService`), `ActivityRecognition` `IN_VEHICLE` Classic Bluetooth fallback, 4-minute disconnect grace window, Room offline buffer, WorkManager sync, and daily health watchdog.
 
 See [docs/designs/mileage-tracker.md](docs/designs/mileage-tracker.md) for the full architecture and phased delivery plan.
 
@@ -16,7 +16,7 @@ See [docs/designs/mileage-tracker.md](docs/designs/mileage-tracker.md) for the f
 
 - Node.js 22.12+ and npm
 - Cloudflare account (`npx wrangler login` for remote deployment)
-- Android Studio / JDK 17+ and Android SDK 36 (for building and sideloading `android/`)
+- Android Studio / JDK 17+ and Android SDK 36 (only needed to build `android/` yourself)
 
 ### Backend (`backend/`)
 
@@ -213,7 +213,13 @@ Weekly Google Drive backups run via a Cloudflare Worker Cron Trigger (`0 6 * * 0
 
 ---
 
-## Sideloading on Pixel 10 Pro (`adb install`)
+## Installing the Android app
+
+Install **Mileage Tracker** from Google Play, then complete the in-app Diagnostics setup described in step 3 below.
+
+### Developer note: sideloading a debug build (`adb install`)
+
+Only needed when working on `android/` itself.
 
 1. Enable **Developer Options** and **USB Debugging** on the Pixel 10 Pro, then connect via USB.
 2. Build and install the debug APK:

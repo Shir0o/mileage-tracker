@@ -13,12 +13,13 @@ beforeEach(() => {
   vi.resetAllMocks();
 });
 
-function setup() {
+function setup(props: { defaultVehicle?: string; knownVehicles?: string[] } = {}) {
   const onCreated = vi.fn();
   const onSessionExpired = vi.fn();
   render(
     <AddTripForm
-      defaultVehicle="Blue Subaru"
+      defaultVehicle={props.defaultVehicle ?? 'Blue Subaru'}
+      knownVehicles={props.knownVehicles}
       onCreated={onCreated}
       onSessionExpired={onSessionExpired}
     />,
@@ -110,5 +111,38 @@ describe('AddTripForm', () => {
     await user.type(screen.getByLabelText('Miles'), '3');
     await user.click(screen.getByRole('button', { name: 'Add to review queue' }));
     await waitFor(() => expect(onSessionExpired).toHaveBeenCalled());
+  });
+
+  it('preselects the default in a select of known vehicles', () => {
+    setup({ defaultVehicle: 'test sedan', knownVehicles: ['Test Truck', 'Test Sedan'] });
+    const select = screen.getByLabelText('Vehicle');
+    expect(select.tagName).toBe('SELECT');
+    expect(select).toHaveValue('Test Sedan');
+    expect(screen.queryByLabelText('Other vehicle')).not.toBeInTheDocument();
+  });
+
+  it('reveals a text input for Other and submits what was typed', async () => {
+    const user = userEvent.setup();
+    const { onCreated } = setup({ defaultVehicle: 'Test Sedan', knownVehicles: ['Test Sedan'] });
+    vi.mocked(createTrip).mockResolvedValue({ id: 't1', vehicle_name: 'Test Van' } as Trip);
+    await user.selectOptions(screen.getByLabelText('Vehicle'), 'Other...');
+    await user.type(screen.getByLabelText('Other vehicle'), ' Test Van ');
+    await user.type(screen.getByLabelText('Set off'), '09:00');
+    await user.type(screen.getByLabelText('Miles'), '5');
+    await user.click(screen.getByRole('button', { name: 'Add to review queue' }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(vi.mocked(createTrip).mock.calls[0][0].vehicle_name).toBe('Test Van');
+  });
+
+  it('submits a vehicle picked from the list', async () => {
+    const user = userEvent.setup();
+    const { onCreated } = setup({ defaultVehicle: '', knownVehicles: ['Test Truck', 'Test Sedan'] });
+    vi.mocked(createTrip).mockResolvedValue({ id: 't1', vehicle_name: 'Test Sedan' } as Trip);
+    await user.selectOptions(screen.getByLabelText('Vehicle'), 'Test Sedan');
+    await user.type(screen.getByLabelText('Set off'), '09:00');
+    await user.type(screen.getByLabelText('Miles'), '5');
+    await user.click(screen.getByRole('button', { name: 'Add to review queue' }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(vi.mocked(createTrip).mock.calls[0][0].vehicle_name).toBe('Test Sedan');
   });
 });
