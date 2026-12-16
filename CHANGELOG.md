@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/Shir0o/mileage-tracker/compare/v0.9.0...v0.9.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **auth:** require the owner identity from a secret and keep it out of config ([#58](https://github.com/Shir0o/mileage-tracker/issues/58)) ([0ea3465](https://github.com/Shir0o/mileage-tracker/commit/0ea346510ec59c026d56ed12c41000a52b86e05b))
+
 ## [0.9.0](https://github.com/Shir0o/mileage-tracker/compare/v0.8.1...v0.9.0) (2026-12-15)
 
 
