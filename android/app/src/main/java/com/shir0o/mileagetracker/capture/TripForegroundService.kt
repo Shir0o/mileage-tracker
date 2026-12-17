@@ -6,8 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.location.Address
-import android.location.Geocoder
 import android.location.Location
 import android.os.IBinder
 import android.os.Looper
@@ -30,19 +28,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.coroutines.resume
 
 data class CaptureUiState(
     val state: TripState = TripState.IDLE,
@@ -279,7 +272,13 @@ class TripForegroundService : Service() {
      */
     private suspend fun persistFinalized(trip: FinalizedTrip) {
         stopLocationUpdates()
-        graceJob?.cancel()
+        // The grace ticker calls this from inside graceJob. Cancelling that job
+        // here would cancel this very coroutine, so the next database write
+        // throws and the trip is only finalized later by recovery, without
+        // addresses. Only cancel a ticker that is some other coroutine.
+        val currentJob = currentCoroutineContext()[Job]
+        if (graceJob !== currentJob) graceJob?.cancel()
+        graceJob = null
 
         val dao = app.database.tripDao()
         if (!trip.hasCoordinates) {
@@ -302,14 +301,7 @@ class TripForegroundService : Service() {
                 endAddress = null,
             )
 
-            val addresses = resolveAddresses(trip)
-            if (addresses != null) {
-                dao.updateAddresses(
-                    id = trip.tripId,
-                    startAddress = addresses.first,
-                    endAddress = addresses.second,
-                )
-            }
+            dao.getById(trip.tripId)?.let { row -> TripGeocoder.fillMissing(app, row) }
 
             TripSyncWorker.enqueue(this, trip.tripId)
             app.diagnostics(
@@ -325,54 +317,6 @@ class TripForegroundService : Service() {
         if (machine.state != TripState.RECORDING) {
             stopSelfSafely()
         }
-    }
-
-    private suspend fun resolveAddresses(trip: FinalizedTrip): Pair<String?, String?>? {
-        if (!Geocoder.isPresent()) return null
-        val startLat = trip.startLatitude ?: return null
-        val startLng = trip.startLongitude ?: return null
-        val endLat = trip.endLatitude ?: return null
-        val endLng = trip.endLongitude ?: return null
-
-        return coroutineScope {
-            val start = async { reverseGeocode(startLat, startLng) }
-            val end = async { reverseGeocode(endLat, endLng) }
-            start.await() to end.await()
-        }
-    }
-
-    private suspend fun reverseGeocode(latitude: Double, longitude: Double): String? =
-        withTimeoutOrNull(GEOCODE_TIMEOUT_MS) {
-            withContext(Dispatchers.IO) {
-                suspendCancellableCoroutine { continuation ->
-                    val geocoder = Geocoder(this@TripForegroundService, Locale.getDefault())
-                    geocoder.getFromLocation(
-                        latitude,
-                        longitude,
-                        1,
-                        object : Geocoder.GeocodeListener {
-                            override fun onGeocode(addresses: MutableList<Address>) {
-                                if (continuation.isActive) {
-                                    continuation.resume(formatAddress(addresses.firstOrNull()))
-                                }
-                            }
-
-                            override fun onError(errorMessage: String?) {
-                                if (continuation.isActive) {
-                                    continuation.resume(null)
-                                }
-                            }
-                        },
-                    )
-                }
-            }
-        }
-
-    private fun formatAddress(address: Address?): String? {
-        if (address == null) return null
-        val lines = (0..address.maxAddressLineIndex)
-            .mapNotNull { index -> address.getAddressLine(index)?.takeIf { it.isNotBlank() } }
-        return lines.joinToString(", ").takeIf { it.isNotBlank() }
     }
 
     private suspend fun restoreMachine(trip: LocalTripEntity) {
@@ -580,7 +524,6 @@ class TripForegroundService : Service() {
         private const val MIN_UPDATE_INTERVAL_MS = 3_000L
         private const val CHECKPOINT_INTERVAL_MS = 30_000L
         private const val CHECKPOINT_FIX_COUNT = 10
-        private const val GEOCODE_TIMEOUT_MS = 6_000L
         private const val NOTIFICATION_THROTTLE_MS = 2_000L
 
         @Volatile
