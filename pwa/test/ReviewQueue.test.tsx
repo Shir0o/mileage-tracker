@@ -954,4 +954,240 @@ describe('ReviewQueue', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/drive deleted/i);
     confirmSpy.mockRestore();
   });
+  describe('keyboard shortcuts', () => {
+    it('b, c and p choose the category of the drive on screen', async () => {
+      const user = userEvent.setup();
+      vi.mocked(listTrips).mockResolvedValue({ trips: [makeTrip()], next_cursor: null });
+
+      render(<ReviewQueue />);
+      await screen.findByDisplayValue('Home');
+
+      await user.keyboard('b');
+      expect(screen.getByRole('button', { name: 'Business' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      await user.keyboard('c');
+      expect(screen.getByRole('button', { name: 'Commute' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      expect(screen.getByRole('button', { name: 'Business' })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+      await user.keyboard('P');
+      expect(screen.getByRole('button', { name: 'Personal' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    });
+
+    it('Enter confirms only once a category is chosen', async () => {
+      const user = userEvent.setup();
+      const first = makeTrip({ id: 'trip-1' });
+      vi.mocked(listTrips).mockResolvedValue({
+        trips: [first, makeTrip({ id: 'trip-2', start_address: 'Depot' })],
+        next_cursor: null,
+      });
+      vi.mocked(updateTrip).mockResolvedValue({
+        ...first,
+        category: 'business',
+        review_status: 'reviewed',
+      });
+
+      render(<ReviewQueue />);
+      await screen.findByDisplayValue('Home');
+
+      await user.keyboard('{Enter}');
+      expect(updateTrip).not.toHaveBeenCalled();
+
+      await user.keyboard('b');
+      await user.keyboard('{Enter}');
+
+      await waitFor(() => expect(updateTrip).toHaveBeenCalledTimes(1));
+      expect(updateTrip).toHaveBeenCalledWith(
+        'trip-1',
+        expect.objectContaining({ category: 'business', review_status: 'reviewed' }),
+      );
+      expect(await screen.findByDisplayValue('Depot')).toBeInTheDocument();
+    });
+
+    it('s skips to the next drive without saving', async () => {
+      const user = userEvent.setup();
+      vi.mocked(listTrips).mockResolvedValue({
+        trips: [makeTrip({ id: 'trip-1' }), makeTrip({ id: 'trip-2', start_address: 'Depot' })],
+        next_cursor: null,
+      });
+
+      render(<ReviewQueue />);
+      await screen.findByDisplayValue('Home');
+
+      await user.keyboard('s');
+
+      expect(await screen.findByDisplayValue('Depot')).toBeInTheDocument();
+      expect(updateTrip).not.toHaveBeenCalled();
+    });
+
+    it('is ignored while typing in the purpose note or an address', async () => {
+      const user = userEvent.setup();
+      vi.mocked(listTrips).mockResolvedValue({
+        trips: [makeTrip({ id: 'trip-1' }), makeTrip({ id: 'trip-2', start_address: 'Depot' })],
+        next_cursor: null,
+      });
+
+      render(<ReviewQueue />);
+      await screen.findByDisplayValue('Home');
+
+      await user.type(screen.getByLabelText('Purpose note'), 'bcps{Enter}');
+
+      expect(screen.getByLabelText('Purpose note')).toHaveValue('bcps');
+      for (const name of ['Business', 'Commute', 'Personal']) {
+        expect(screen.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'false');
+      }
+      expect(screen.getByDisplayValue('Home')).toBeInTheDocument();
+      expect(updateTrip).not.toHaveBeenCalled();
+    });
+
+    it('leaves Enter to a focused button instead of confirming', async () => {
+      const user = userEvent.setup();
+      vi.mocked(listTrips).mockResolvedValue({
+        trips: [makeTrip({ id: 'trip-1' }), makeTrip({ id: 'trip-2', start_address: 'Depot' })],
+        next_cursor: null,
+      });
+
+      render(<ReviewQueue />);
+      await screen.findByDisplayValue('Home');
+
+      await user.keyboard('b');
+      screen.getByRole('button', { name: 'Skip' }).focus();
+      await user.keyboard('{Enter}');
+
+      // Skip ran as a button, and nothing was saved.
+      expect(await screen.findByDisplayValue('Depot')).toBeInTheDocument();
+      expect(updateTrip).not.toHaveBeenCalled();
+    });
+
+    it('does nothing under All, with modifier keys, or once the tab is inactive', async () => {
+      const user = userEvent.setup();
+      mockFilters([makeTrip()], [makeTrip()]);
+
+      const { rerender } = render(<ReviewQueue active={false} />);
+      await screen.findByDisplayValue('Home');
+
+      await user.keyboard('b');
+      expect(screen.getByRole('button', { name: 'Business' })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+
+      rerender(<ReviewQueue active />);
+      await user.keyboard('{Control>}b{/Control}');
+      expect(screen.getByRole('button', { name: 'Business' })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+
+      await user.click(screen.getByRole('button', { name: /^All$/ }));
+      await screen.findByRole('button', { name: /Confirm this drive/ });
+      await user.keyboard('b');
+      expect(screen.getByRole('button', { name: 'Business' })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+    });
+
+    it('stops listening when the queue unmounts', async () => {
+      const user = userEvent.setup();
+      vi.mocked(listTrips).mockResolvedValue({ trips: [makeTrip()], next_cursor: null });
+      const removeSpy = vi.spyOn(document, 'removeEventListener');
+
+      const { unmount } = render(<ReviewQueue />);
+      await screen.findByDisplayValue('Home');
+      unmount();
+
+      expect(removeSpy).toHaveBeenCalledWith('keydown', expect.any(Function));
+      await user.keyboard('{Enter}s');
+      expect(updateTrip).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Up next rail', () => {
+    const queue = [
+      makeTrip({ id: 'a', start_address: 'Home', end_address: 'Clinic', distance_miles: 18.4 }),
+      makeTrip({ id: 'b', start_address: 'Clinic', end_address: 'Depot', distance_miles: 7.9 }),
+      makeTrip({ id: 'c', start_address: null, end_address: null, distance_miles: 3.1 }),
+    ];
+
+    it('lists the waiting drives with the current one marked', async () => {
+      vi.mocked(listTrips).mockResolvedValue({ trips: queue, next_cursor: null });
+
+      render(<ReviewQueue />);
+      await screen.findByDisplayValue('Home');
+
+      const rail = screen.getByRole('complementary', { name: 'Up next' });
+      expect(within(rail).getByText('3 drives')).toBeInTheDocument();
+      const items = within(within(rail).getByRole('list')).getAllByRole('listitem');
+      expect(items).toHaveLength(3);
+      expect(items[0]).toHaveTextContent('Home → Clinic');
+      expect(items[0]).toHaveTextContent('18.4');
+      expect(items[1]).toHaveTextContent('Clinic → Depot');
+      expect(items[2]).toHaveTextContent('No start → No destination');
+      expect(within(items[0]!).getByRole('button')).toHaveAttribute('aria-current', 'true');
+      expect(within(items[1]!).getByRole('button')).not.toHaveAttribute('aria-current');
+    });
+
+    it('jumps to a drive when its row is chosen, and follows a confirm', async () => {
+      const user = userEvent.setup();
+      vi.mocked(listTrips).mockResolvedValue({ trips: queue, next_cursor: null });
+      vi.mocked(updateTrip).mockResolvedValue({
+        ...queue[1]!,
+        category: 'business',
+        review_status: 'reviewed',
+      });
+
+      render(<ReviewQueue />);
+      await screen.findByDisplayValue('Home');
+
+      const rail = screen.getByRole('complementary', { name: 'Up next' });
+      await user.click(within(rail).getByRole('button', { name: /Clinic → Depot/ }));
+
+      expect(await screen.findByDisplayValue('Clinic')).toBeInTheDocument();
+      expect(document.querySelector('.review__summary')).toHaveTextContent('2 of 3');
+      expect(within(rail).getByRole('button', { name: /Clinic → Depot/ })).toHaveAttribute(
+        'aria-current',
+        'true',
+      );
+
+      await user.keyboard('b{Enter}');
+
+      // The confirmed drive leaves the rail; the one after it becomes current.
+      await waitFor(() => expect(updateTrip).toHaveBeenCalledWith('b', expect.anything()));
+      await waitFor(() => expect(within(rail).getAllByRole('listitem')).toHaveLength(2));
+      expect(within(rail).queryByText('Clinic → Depot')).not.toBeInTheDocument();
+    });
+
+    it('is left out when nothing waits behind the current drive', async () => {
+      vi.mocked(listTrips).mockResolvedValue({ trips: [queue[0]!], next_cursor: null });
+
+      render(<ReviewQueue />);
+      await screen.findByDisplayValue('Home');
+
+      expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+    });
+
+    it('lists at most six drives', async () => {
+      const many = Array.from({ length: 9 }, (_, index) =>
+        makeTrip({ id: `m${index}`, start_address: `From ${index}`, end_address: `To ${index}` }),
+      );
+      vi.mocked(listTrips).mockResolvedValue({ trips: many, next_cursor: null });
+
+      render(<ReviewQueue />);
+      await screen.findByDisplayValue('From 0');
+
+      const rail = screen.getByRole('complementary', { name: 'Up next' });
+      expect(within(rail).getAllByRole('listitem')).toHaveLength(6);
+      expect(within(rail).getByText('9 drives')).toBeInTheDocument();
+    });
+  });
 });

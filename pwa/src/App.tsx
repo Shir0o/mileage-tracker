@@ -86,19 +86,20 @@ export default function App() {
     <div className="app">
       <main className="app-main">
         {/* All views stay mounted so switching tabs never discards typed drafts. */}
-        <div hidden={tab !== 'trips'}>
+        <div className="app-view app-view--review" hidden={tab !== 'trips'}>
           <ReviewQueue
             onToReviewChange={setToReview}
             onDefaultVehicleChange={setQueueVehicle}
             addedTrip={addedTrip}
             onOpenLedger={() => selectTab('export')}
             onAddTrip={() => selectTab('add')}
+            active={tab === 'trips'}
           />
         </div>
-        <div hidden={tab !== 'export'}>
+        <div className="app-view" hidden={tab !== 'export'}>
           <ExportView active={tab === 'export'} onReviewDrives={() => setTab('trips')} />
         </div>
-        <div hidden={tab !== 'add'}>
+        <div className="app-view" hidden={tab !== 'add'}>
           {addMounted ? (
             <AddTripScreen
               defaultVehicle={addedVehicle || queueVehicle}
@@ -109,6 +110,15 @@ export default function App() {
       </main>
 
       <nav className="tab-bar" aria-label="Primary">
+        {/* Shown only when the bar becomes the desktop sidebar. */}
+        <div className="tab-bar__brand" aria-hidden="true">
+          <span className="tab-bar__mark">
+            <svg {...ICON_PROPS} width={20} height={20} strokeWidth={2.4}>
+              <path d="M4 13l5 5L20 6" />
+            </svg>
+          </span>
+          <span className="tab-bar__name">Mileage</span>
+        </div>
         <div className="tab-bar__inner">
           {TABS.map(({ id, label, icon }) => (
             <button

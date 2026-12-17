@@ -163,8 +163,8 @@ The theme is light only (`color-scheme: light`). There is no dark theme, no illu
 - Ink (`#0e1116`) fills the primary action; it is the only filled button colour.
 - One accent, electric blue (`#2140e8`), for selection, links, the focus ring, the current-drive marker, the tab count, and the done check.
 - Inter for body text, Space Grotesk for headings and for figures (miles, totals).
-- Three tabs in a fixed bottom bar: Review, Ledger, Add trip.
-- A single column capped at 720px, with 16px gutters.
+- Three tabs in a fixed bottom bar on a phone, a left sidebar from 1024px: Review, Ledger, Add trip.
+- A single column capped at 720px, with 16px gutters; on desktop only Review widens, to a two-column drive card with an "Up next" rail.
 - Every tappable control is at least 44px tall; primary actions are 52px.
 
 ## Colors
@@ -219,17 +219,25 @@ Figures are tabular (`font-variant-numeric: tabular-nums` on `:root`), so miles 
 
 ## Layout
 
-One column, mobile-first, capped at **720px** and centred. The base stylesheet is the phone layout; a single breakpoint at **760px** raises the top padding to 40px, widens the tab bar's side padding, and adjusts the day headings in the All list.
+One column, mobile-first, capped at **720px** and centred. The base stylesheet is the phone layout. A breakpoint at **760px** raises the top padding to 40px, widens the tab bar's side padding, and adjusts the day headings in the All list. A second at **1024px** is the desktop layout: the tab bar becomes a left sidebar and Review widens (see *Desktop* below).
 
 - Main: `24px 16px calc(112px + safe-area-inset-bottom)`. The bottom padding clears the fixed tab bar, and `scroll-padding-bottom` keeps focused elements above it.
 - Each tab owns exactly one `h1`. Ledger and Add trip stack their content with 12px gaps; Review uses a 12px flex column.
 - In the queue view Review fills the space above the tab bar (`min-height` of the viewport minus the bar), so the dock of category tiles and actions rests at the bottom of the screen.
 - Cards hold 20px of padding (18px on the Add trip card). Spacing values are literal pixels; there is no spacing token layer.
 
-### Named Rules
-**The 720 Rule.** Content never exceeds 720px and the page never gains a second column.
+### Desktop (1024px and up)
+- A 240px sidebar is fixed on the left (see Navigation); main sits to its right with 40px/48px padding and no bottom padding for a bar.
+- Ledger and Add trip keep their 720px column, centred in the content area. Review is capped at **1180px**.
+- Review's head is one row: the title and "{n} of {total} · {miles} mi left" on the left, the Unreviewed/All control on the right, the progress strip full width beneath. The page title steps up to 2rem on every tab.
+- In the queue, the drive card is one white card in two columns (32px apart, 28px padding): the drive on the left (time and vehicle, the miles at 6rem, the route, the purpose note, Delete drive) and the decision on the right ("This drive was…", the tiles, hint, Confirm & next and Skip, a muted row of `<kbd>` shortcuts, and the undo receipt). The dock is part of the card, not pushed to the bottom of the screen.
+- From **1280px** a 320px "Up next" rail sits beside the card.
+- The All list, the caught-up screen and the state panels stay a single 720px column, centred under the full-width head.
 
-**The Thumb-Bottom Rule.** On Review, the category choice and the commit sit in a dock pushed to the bottom of the screen. The only persistent navigation is the fixed bottom bar, padded for the home indicator.
+### Named Rules
+**The 720 Rule.** On a phone, and for every screen except the Review queue, content never exceeds 720px and the page has one column. Only the Review queue at 1024px and up widens (to 1180px) and gains a second column inside its card, plus the Up next rail from 1280px. The phone layout is never changed by the desktop one.
+
+**The Thumb-Bottom Rule.** On a phone, the category choice and the commit sit in a dock pushed to the bottom of the screen. The only persistent navigation is the fixed bottom bar, padded for the home indicator. On desktop there is no thumb: the dock lives inside the card, and the sidebar replaces the bar.
 
 ## Elevation & Depth
 
@@ -274,13 +282,16 @@ Single-choice pills (48px, white, Control Border stroke, 15px type at 500 weight
 A pill track in Hairline with two 44px options, Unreviewed and All. The pressed option is a white pill with ink text at 700; the other is muted.
 
 ### Progress strip
-At the top of the Review queue, one 4px segment per drive with 4px gaps: reviewed drives are ink, the current drive is accent, the rest are Progress Track. With more than 20 drives, or while older pages remain to load, it becomes one continuous bar: reviewed in ink with a small accent marker for the current drive. The title row beside it reads "{n} of {total} · {miles} mi left".
+At the top of the Review queue, one 4px segment per drive with 4px gaps: reviewed drives are ink, the current drive is accent, the rest are Progress Track. With more than 20 drives, or while older pages remain to load, it becomes one continuous bar: reviewed in ink with a small accent marker for the current drive. The title row beside it reads "{n} of {total} · {miles} mi left" (on desktop, the line under the title).
 
 ### Drive card (signature)
 One drive at a time, as one large white card. The top row has the day and time ("Yesterday · 2:05 PM", 14px at 600) with the vehicle and duration at the right in Muted; the Reviewed or Unreviewed badge appears there too under All. Below is the miles figure in display type. Below that is the route: a hollow start dot, a dashed line, and a filled end dot with the two addresses at 600. A blue "Edit" action, or a blue missing address, opens a panel with the address and distance fields. A "Purpose note" field and a small, quiet "Delete drive" action in danger text close the card.
 
 ### Dock: Confirm & next and Skip
-Under the card, the dock holds the "This drive was…" label and glossary toggle, the three category tiles, any hint or card alert, and then two actions on one row: a full-width ink **Confirm & next** (52px) and a 88px ghost **Skip**. Confirm is blocked until a category is chosen. A successful confirm moves to the next drive; Skip moves past a drive without reviewing it.
+Under the card, the dock holds the "This drive was…" label and glossary toggle, the three category tiles, any hint or card alert, and then two actions on one row: a full-width ink **Confirm & next** (52px) and a 88px ghost **Skip**. Confirm is blocked until a category is chosen. A successful confirm moves to the next drive; Skip moves past a drive without reviewing it. On desktop the dock is the right column of the drive card, and the keys **B**, **C**, **P** (category), **Enter** (confirm, once a category is chosen) and **S** (skip) do the same while the Review queue is on screen. They are ignored while focus is in a field, on a button (which keeps its own Enter), or with a modifier held; a muted `<kbd>` row under the actions lists them (hidden on phones).
+
+### Up next (desktop)
+From 1280px, a white card to the right of the drive card lists the current drive and the ones waiting behind it (at most six) as an ordered list of rows: time ("Today · 8:42 AM"), a one-line route, and the miles in Space Grotesk. The current row has an Accent Soft wash and an accent dot; the others have a Progress Track dot and a field-grey hover. Choosing a row jumps to that drive. It is hidden on phones and when only one drive is left.
 
 ### All caught up
 When the Unreviewed queue is empty, the card holds a blue circle with a white check, the title "All caught up", and a line explaining that reviewed drives stay under All. Below it, a "Just reviewed" list shows each drive confirmed in this visit as a one-line receipt (category, miles, time) with a blue **Undo** that returns the drive to the queue. While the queue is still going, the most recent confirm is offered the same way as an inline receipt with a green "Reviewed" stamp. Two actions rest at the bottom: an ink **Open ledger** and a quiet **Add missed drive**.
@@ -292,7 +303,7 @@ Under the All filter, drives are filed under sticky day headings ("Today", "Yest
 Full-width, 46px, 12px radius, 1px Control Border, white fill, 10px/14px padding, 15px text, with the label above in 13px/600 Ink 2. Focus is the accent outline plus a blue border. Placeholders use Muted. Errors are stated in the card that failed (a Danger Soft box directly above the action), not in a toast; the page-level red state panel is used only when the first load fails.
 
 ### Navigation: the tab bar
-Fixed, full-bleed white with a 1px Hairline top edge and the inner row capped at 720px, padded for the home indicator. Three equal buttons, each a 22px stroke icon above a 12px label, 52px tall: **Review** (check), **Ledger** (grid), **Add trip** (plus). The current tab (`aria-current="page"`) is ink at 600; the others are Muted at 500. Press moves a tab down 1px. The Review tab carries the Unreviewed queue's count ("3", or "200+" while older pages remain) in a small accent pill; its hidden text reads ", 3 to review". All three views stay mounted and are toggled with `hidden`, so switching tabs never discards typed drafts; the Add trip form mounts on first visit.
+On a phone: fixed, full-bleed white with a 1px Hairline top edge and the inner row capped at 720px, padded for the home indicator. Three equal buttons, each a 22px stroke icon above a 12px label, 52px tall: **Review** (check), **Ledger** (grid), **Add trip** (plus). The current tab (`aria-current="page"`) is ink at 600; the others are Muted at 500. Press moves a tab down 1px. From 1024px the same nav is a **sidebar**: a fixed, full-height, 240px white column with a 1px Hairline right edge, the "Mileage" mark (an ink 36px square with a white check) and wordmark (Space Grotesk 700, 18px) on top, then the three tabs as vertical 44px rows, each icon and 15px label side by side. The current tab sits on a Field pill (ink at 600); the others are Muted at 500 and take the Field wash on hover. The count pill moves to the row's right edge. The Review tab carries the Unreviewed queue's count ("3", or "200+" while older pages remain) in a small accent pill; its hidden text reads ", 3 to review". All three views stay mounted and are toggled with `hidden`, so switching tabs never discards typed drafts; the Add trip form mounts on first visit.
 
 ### Ledger
 The Ledger tab (internally the export view) shows one tax year before it is downloaded. Its head is "Ledger" with the muted line "Reviewed drives as a tax-ready CSV". Year pills (`role="group"`, "Tax year", 44px, 18px side padding) come from the ledger: every year with a drive, plus the current one; the selected year is ink-filled. A white card leads with "Business miles in {year}" and the business total as a 4rem display figure with a muted `mi` unit, over a table with a row per category (right-aligned drive count and miles; the first row at 600 weight, "No category" muted) ruled off by a 2px ink line above a bold Total row. Below the card one statement says whether the year is finished: a white outlined line (green text when every drive is reviewed), or, when drives remain, an outlined 56px row ("4 drives (38.7 mi) aren't in the CSV yet. Review them", with a chevron) that goes to the Review tab, followed by a muted note about any uncategorised drives. A full-width ink **Download {year} CSV** follows, with "Reviewed drives only, oldest first." and a "What's in the file?" disclosure. The ledger is re-read each time the tab opens. If it can't load, a muted sentence says so and the download still works.
