@@ -67,7 +67,8 @@ beforeEach(() => {
 });
 
 async function enterSelectMode(user: ReturnType<typeof userEvent.setup>) {
-  await screen.findByRole('heading', { level: 2 });
+  // Wait for the current drive card; the desktop Up next rail has its own h2.
+  within(await screen.findByRole('article')).getByRole('heading', { level: 2 });
   await user.click(screen.getByRole('button', { name: 'Select' }));
   return screen.getByRole('list', { name: 'Drives to select' });
 }
