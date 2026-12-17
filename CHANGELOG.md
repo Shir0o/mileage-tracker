@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/Shir0o/mileage-tracker/compare/v0.12.0...v0.12.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **capture:** save trip addresses when a drive ends ([#64](https://github.com/Shir0o/mileage-tracker/issues/64)) ([63e1291](https://github.com/Shir0o/mileage-tracker/commit/63e1291b75a32076440c7b4951d141a19f07e998))
+
 ## [0.12.0](https://github.com/Shir0o/mileage-tracker/compare/v0.11.0...v0.12.0) (2026-12-16)
 
 
