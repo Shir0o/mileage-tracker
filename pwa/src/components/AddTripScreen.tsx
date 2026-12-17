@@ -14,6 +14,7 @@ interface AddTripScreenProps {
 export default function AddTripScreen({ defaultVehicle, onCreated }: AddTripScreenProps) {
   const [sessionExpired, setSessionExpired] = useState(false);
   const [vehicles, setVehicles] = useState<string[]>([]);
+  const [pastTrips, setPastTrips] = useState<Trip[]>([]);
 
   // Best effort: without the list the form falls back to a free-text vehicle.
   useEffect(() => {
@@ -22,6 +23,7 @@ export default function AddTripScreen({ defaultVehicle, onCreated }: AddTripScre
       .then((response) => {
         if (!cancelled) {
           setVehicles(knownVehicles(response.trips));
+          setPastTrips(response.trips);
         }
       })
       .catch(() => {});
@@ -49,6 +51,7 @@ export default function AddTripScreen({ defaultVehicle, onCreated }: AddTripScre
         <AddTripForm
           defaultVehicle={defaultVehicle}
           knownVehicles={vehicles}
+          pastTrips={pastTrips}
           onCreated={onCreated}
           onSessionExpired={() => setSessionExpired(true)}
         />

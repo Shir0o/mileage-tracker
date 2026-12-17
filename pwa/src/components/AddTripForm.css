@@ -82,3 +82,57 @@
   border-radius: var(--radius-button);
   font-size: 1rem;
 }
+
+
+/* Past-drive suggestions: a compact search above the form. */
+.add-trip__suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line, #e5e7eb);
+}
+
+.suggestion-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.suggestion-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line, #e5e7eb);
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.suggestion-item:hover,
+.suggestion-item:focus-visible {
+  background: var(--surface-2, #f3f4f6);
+}
+
+.suggestion-item__meta,
+.suggestion-item__note,
+.suggestion-empty {
+  font-size: 0.8125rem;
+  color: var(--muted, #6b7280);
+}
+
+.suggestion-item__route {
+  font-weight: 600;
+}
+
+.suggestion-empty {
+  margin: 0;
+}
