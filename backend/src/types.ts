@@ -37,6 +37,8 @@ export interface Env {
   OAUTH_PROVIDER?: OAuthHelpers;
 }
 
+export const OWNER_TENANT_ID = 'owner';
+
 export const CATEGORIES = ['unassigned', 'business', 'commuting', 'personal'] as const;
 export type Category = (typeof CATEGORIES)[number];
 
@@ -52,6 +54,8 @@ export type TriggerSource = (typeof TRIGGER_SOURCES)[number];
 /** Shape of a row in the `trips` table. */
 export interface TripRow {
   id: string;
+  /** Tenant that owns this trip; legacy rows use OWNER_TENANT_ID. */
+  owner_id: string;
   vehicle_name: string;
   started_at: string;
   ended_at: string;

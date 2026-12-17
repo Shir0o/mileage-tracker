@@ -113,13 +113,25 @@ export function requireIngestAuth(request: Request, env: Env): Response | null {
   return null;
 }
 
+export interface AccessIdentity {
+  email: string;
+  tenantId: string;
+  isOwner: boolean;
+}
+
 /**
- * Returns `null` when the request is authenticated by Cloudflare Access (or the
- * explicit local dev bypass is enabled), otherwise an error response.
+ * Verifies the Cloudflare Access JWT and returns the identity that owns data
+ * for this request. The configured owner keeps the legacy `owner` tenant so
+ * existing trips remain visible; every other verified email gets an isolated
+ * tenant derived from a SHA-256 hash of the normalized email (no raw email is
+ * stored in D1). Cloudflare Access policy decides who may sign in.
  */
-export async function requireAccessAuth(request: Request, env: Env): Promise<Response | null> {
+export async function authenticateAccess(
+  request: Request,
+  env: Env,
+): Promise<Response | AccessIdentity> {
   if (env.ALLOW_DEV_AUTH_BYPASS === 'true') {
-    return null;
+    return { email: '', tenantId: 'owner', isOwner: true };
   }
 
   const token = request.headers.get('Cf-Access-Jwt-Assertion');
@@ -131,24 +143,30 @@ export async function requireAccessAuth(request: Request, env: Env): Promise<Res
   if (!verification.ok) {
     return apiError(verification.status, 'unauthorized', verification.reason);
   }
-  return requireOwnerIdentity(verification.payload, env);
+  return resolveAccessIdentity(verification.payload, env);
 }
 
 /**
- * Lower-cases and trims an email so the comparison ignores the casing an
- * identity provider happens to send.
+ * Owner-only check used by the MCP consent page. The PWA routes use
+ * authenticateAccess so every signed-in account gets its own data.
  */
+export async function requireAccessAuth(request: Request, env: Env): Promise<Response | null> {
+  const result = await authenticateAccess(request, env);
+  if (result instanceof Response) return result;
+  if (!result.isOwner) {
+    return apiError(403, 'forbidden', 'This account is not allowed to use this app');
+  }
+  return null;
+}
+
 function normalizeEmail(value: string): string {
   return value.trim().toLowerCase();
 }
 
-/**
- * Returns `null` when a verified Access JWT belongs to the owner, otherwise a
- * 403. Cloudflare Access policy decides who may sign in; this check makes the
- * Worker refuse anyone else even if that policy is ever widened by mistake.
- * Log lines never include an email address.
- */
-function requireOwnerIdentity(payload: AccessJwtPayload, env: Env): Response | null {
+async function resolveAccessIdentity(
+  payload: AccessJwtPayload,
+  env: Env,
+): Promise<Response | AccessIdentity> {
   const ownerEmail = env.OWNER_EMAIL === undefined ? '' : normalizeEmail(env.OWNER_EMAIL);
   if (ownerEmail.length === 0) {
     console.error(
@@ -159,11 +177,16 @@ function requireOwnerIdentity(payload: AccessJwtPayload, env: Env): Response | n
   }
 
   const email = typeof payload.email === 'string' ? normalizeEmail(payload.email) : '';
-  if (email.length === 0 || !constantTimeEqual(email, ownerEmail)) {
-    console.warn('Refused a Cloudflare Access identity that is not the configured owner');
-    return apiError(403, 'forbidden', 'This account is not allowed to use this app');
+  if (email.length === 0) {
+    return apiError(403, 'forbidden', 'This account has no verified email');
   }
-  return null;
+  if (constantTimeEqual(email, ownerEmail)) {
+    return { email, tenantId: 'owner', isOwner: true };
+  }
+
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email));
+  const hex = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  return { email, tenantId: `user:${hex}`, isOwner: false };
 }
 
 export type AccessVerification =

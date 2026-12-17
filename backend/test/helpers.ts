@@ -33,6 +33,7 @@ export const TRIP_COLUMNS = [
   'reviewed_at',
   'gap_dismissed_reason',
   'gap_dismissed_prev_trip_id',
+  'owner_id',
 ] as const;
 
 export function baseTrip(overrides: Partial<TripRow> = {}): TripRow {
@@ -58,6 +59,7 @@ export function baseTrip(overrides: Partial<TripRow> = {}): TripRow {
     reviewed_at: null,
     gap_dismissed_reason: null,
     gap_dismissed_prev_trip_id: null,
+    owner_id: 'owner',
     ...overrides,
   };
 }
