@@ -1,6 +1,11 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import './AddTripForm.css';
-import { OTHER_VEHICLE, vehicleChoices } from '../vehicles';
+import { OTHER_VEHICLE, normalizeVehicle, vehicleChoices } from '../vehicles';
+import {
+  prefillFromTrip,
+  suggestTrips,
+  suggestionLabel,
+} from '../tripSuggestions';
 import {
   SessionExpiredError,
   createTrip,
@@ -37,6 +42,8 @@ interface AddTripFormProps {
   defaultVehicle: string;
   /** Vehicle names from existing trips, most recent first; offered in the picker. */
   knownVehicles?: string[];
+  /** Recent trips for the suggestion prefill search. */
+  pastTrips?: Trip[];
   onCreated: (trip: Trip) => void;
   onSessionExpired: () => void;
 }
@@ -92,6 +99,7 @@ function toInstant(date: string, time: string): string | null {
 export default function AddTripForm({
   defaultVehicle,
   knownVehicles = [],
+  pastTrips = [],
   onCreated,
   onSessionExpired,
 }: AddTripFormProps) {
@@ -106,6 +114,8 @@ export default function AddTripForm({
   const vehicle = typing ? otherText : selectValue;
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [suggestionQuery, setSuggestionQuery] = useState('');
+  const suggestions = suggestTrips(pastTrips, suggestionQuery);
   const categoryId = useId();
   const problemId = useId();
 
@@ -137,6 +147,35 @@ export default function AddTripForm({
       return { message: 'Add the vehicle you drove.' };
     }
     return { started_at: startedAt, ended_at: endedAt, miles };
+  }
+
+  function applySuggestion(trip: Trip) {
+    const prefill = prefillFromTrip(trip);
+    setForm({
+      date: prefill.date,
+      start_time: prefill.start_time,
+      end_time: prefill.end_time,
+      miles: prefill.miles,
+      start_address: prefill.start_address,
+      end_address: prefill.end_address,
+      category: prefill.category,
+      purpose_note: prefill.purpose_note,
+    });
+    if (hasOptions) {
+      const match = choices.options.find(
+        (name) => normalizeVehicle(name) === normalizeVehicle(prefill.vehicle_name),
+      );
+      if (match !== undefined) {
+        setPicked(match);
+        setOtherText('');
+      } else {
+        setPicked(OTHER_VEHICLE);
+        setOtherText(prefill.vehicle_name);
+      }
+    } else {
+      setOtherText(prefill.vehicle_name);
+    }
+    setProblem(null);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -178,6 +217,45 @@ export default function AddTripForm({
   return (
     <form noValidate className="add-trip" onSubmit={(event) => void handleSubmit(event)}>
       <div className="card add-trip__card">
+        {pastTrips.length > 0 ? (
+          <div className="add-trip__suggestions">
+            <label className="field">
+              <span className="field__label">Prefill from a past drive</span>
+              <input
+                type="search"
+                value={suggestionQuery}
+                onChange={(event) => setSuggestionQuery(event.target.value)}
+                placeholder="Search address, note, category, date or time"
+              />
+            </label>
+            {suggestions.length > 0 ? (
+              <ul className="suggestion-list" aria-label="Past drive suggestions">
+                {suggestions.map((trip) => (
+                  <li key={trip.id}>
+                    <button
+                      type="button"
+                      className="suggestion-item"
+                      onClick={() => applySuggestion(trip)}
+                    >
+                      <span className="suggestion-item__meta">
+                        {suggestionLabel(trip)} · {trip.category} ·{' '}
+                        {trip.distance_miles} mi
+                      </span>
+                      <span className="suggestion-item__route">
+                        {trip.start_address || 'Unknown start'} → {trip.end_address || 'Unknown end'}
+                      </span>
+                      {trip.purpose_note ? (
+                        <span className="suggestion-item__note">{trip.purpose_note}</span>
+                      ) : null}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="suggestion-empty">No matching past drives.</p>
+            )}
+          </div>
+        ) : null}
         <div className="add-trip__row add-trip__row--3">
           <label className="field">
             <span className="field__label">Date</span>

@@ -13,13 +13,16 @@ beforeEach(() => {
   vi.resetAllMocks();
 });
 
-function setup(props: { defaultVehicle?: string; knownVehicles?: string[] } = {}) {
+function setup(
+  props: { defaultVehicle?: string; knownVehicles?: string[]; pastTrips?: Trip[] } = {},
+) {
   const onCreated = vi.fn();
   const onSessionExpired = vi.fn();
   render(
     <AddTripForm
       defaultVehicle={props.defaultVehicle ?? 'Blue Subaru'}
       knownVehicles={props.knownVehicles}
+      pastTrips={props.pastTrips}
       onCreated={onCreated}
       onSessionExpired={onSessionExpired}
     />,
@@ -101,6 +104,47 @@ describe('AddTripForm', () => {
       'aria-pressed',
       'false',
     );
+  });
+
+  it('prefills every field from a chosen past drive', async () => {
+    const user = userEvent.setup();
+    const pastTrip = {
+      id: 'old-trip',
+      vehicle_name: 'Test Sedan',
+      started_at: '2026-12-15T09:30:00',
+      ended_at: '2026-12-15T10:15:00',
+      start_address: 'Home',
+      end_address: 'Client office',
+      distance_miles: 12.4,
+      category: 'business',
+      purpose_note: 'Quarterly review',
+    } as Trip;
+    setup({ defaultVehicle: 'Blue Subaru', knownVehicles: ['Blue Subaru', 'Test Sedan'], pastTrips: [pastTrip] });
+
+    await user.click(screen.getByRole('button', { name: /Home → Client office/ }));
+
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-12-15');
+    expect(screen.getByLabelText('Set off')).toHaveValue('09:30');
+    expect(screen.getByLabelText('Arrived (optional)')).toHaveValue('10:15');
+    expect(screen.getByLabelText('From')).toHaveValue('Home');
+    expect(screen.getByLabelText('To')).toHaveValue('Client office');
+    expect(screen.getByLabelText('Miles')).toHaveValue(12.4);
+    expect(screen.getByLabelText('Purpose note')).toHaveValue('Quarterly review');
+    expect(screen.getByRole('button', { name: 'Business' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Vehicle')).toHaveValue('Test Sedan');
+  });
+
+  it('filters past drive suggestions with fuzzy text', async () => {
+    const user = userEvent.setup();
+    const trips = [
+      { id: 'a', vehicle_name: 'Car', started_at: '2026-12-15T09:00:00', ended_at: '2026-12-15T09:30:00', start_address: 'Home', end_address: 'Client office', distance_miles: 5, category: 'business', purpose_note: 'Review' },
+      { id: 'b', vehicle_name: 'Car', started_at: '2026-12-14T09:00:00', ended_at: '2026-12-14T09:30:00', start_address: 'Home', end_address: 'Grocery store', distance_miles: 2, category: 'personal', purpose_note: 'Shop' },
+    ] as Trip[];
+    setup({ pastTrips: trips });
+
+    await user.type(screen.getByLabelText('Prefill from a past drive'), 'clint');
+    expect(screen.getByRole('button', { name: /Client office/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Grocery store/ })).not.toBeInTheDocument();
   });
 
   it('reports an expired session', async () => {
