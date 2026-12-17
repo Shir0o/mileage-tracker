@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.13.0](https://github.com/Shir0o/mileage-tracker/compare/v0.12.2...v0.13.0) (2026-12-17)
+
+
+### Features
+
+* **auth:** isolate trips per Cloudflare Access email ([#69](https://github.com/Shir0o/mileage-tracker/issues/69)) ([bef6a2c](https://github.com/Shir0o/mileage-tracker/commit/bef6a2c57fcb5000c18e3fe17e647993838a003e))
+* **pwa:** desktop review layout with sidebar nav and up-next rail ([#72](https://github.com/Shir0o/mileage-tracker/issues/72)) ([0fd8462](https://github.com/Shir0o/mileage-tracker/commit/0fd8462de033350afe3175a0e28b2bad3538840d))
+* **pwa:** prefill Add trip from fuzzy past-drive suggestions ([#71](https://github.com/Shir0o/mileage-tracker/issues/71)) ([9c14b93](https://github.com/Shir0o/mileage-tracker/commit/9c14b9363f4aa1e5a553647d7878e637c932a9d5))
+
 ## [0.12.2](https://github.com/Shir0o/mileage-tracker/compare/v0.12.1...v0.12.2) (2026-12-17)
 
 
