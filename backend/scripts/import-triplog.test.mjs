@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { test } from 'node:test';
 
-import { mapCategory, parseArgs, parseCsv, parseDateTime, resolveColumns, rowToTrip } from './import-triplog.mjs';
+import {
+  mapCategory,
+  parseArgs,
+  parseCsv,
+  parseDateTime,
+  resolveColumns,
+  resolveRedirect,
+  rowToTrip,
+  upload,
+  validateBaseUrl,
+} from './import-triplog.mjs';
 
 const SAMPLE = [
   'TripLog Export,,,,,,,,',
@@ -68,4 +79,97 @@ test('parses --map overrides', () => {
   assert.deepEqual(options.map, { distance: 'Total Miles' });
   assert.equal(options.to, '2026-06-30');
   assert.throws(() => parseArgs(['--map', 'nope=X']));
+});
+
+test('accepts only https remote base URLs and loopback http', () => {
+  assert.equal(validateBaseUrl('https://mileage.example.workers.dev'), 'https://mileage.example.workers.dev/');
+  assert.equal(validateBaseUrl('https://mileage.example.workers.dev/'), 'https://mileage.example.workers.dev/');
+  assert.equal(validateBaseUrl('http://localhost:8787'), 'http://localhost:8787/');
+  assert.equal(validateBaseUrl('http://127.0.0.1:8787'), 'http://127.0.0.1:8787/');
+  assert.equal(validateBaseUrl('http://[::1]:8787'), 'http://[::1]:8787/');
+
+  assert.throws(() => validateBaseUrl('http://mileage.example.workers.dev'), /https/i);
+  assert.throws(() => validateBaseUrl('file:///tmp/mileage'), /https/i);
+  assert.throws(() => validateBaseUrl('ftp://example.com'), /https/i);
+  assert.throws(() => validateBaseUrl('not a url'), /URL/i);
+  assert.throws(() => validateBaseUrl(''), /URL/i);
+});
+
+test('blocks redirects that leave https or downgrade to cleartext', () => {
+  assert.equal(
+    resolveRedirect('https://a.example/api/ingest/trips/x', 'https://b.example/api/ingest/trips/x'),
+    'https://b.example/api/ingest/trips/x',
+  );
+  assert.equal(
+    resolveRedirect('http://localhost:8787/api/ingest/trips/x', 'http://localhost:8788/api/ingest/trips/x'),
+    'http://localhost:8788/api/ingest/trips/x',
+  );
+
+  assert.throws(() => resolveRedirect('https://a.example/x', 'http://a.example/x'), /insecure/i);
+  assert.throws(() => resolveRedirect('https://a.example/x', 'http://localhost:8787/x'), /insecure/i);
+  assert.throws(() => resolveRedirect('https://a.example/x', 'file:///tmp/x'), /insecure/i);
+  assert.throws(() => resolveRedirect('http://localhost:8787/x', 'http://a.example/x'), /insecure/i);
+});
+
+test('upload never follows a redirect to a cleartext remote host', async () => {
+  let requests = 0;
+  const server = createServer((request, response) => {
+    requests += 1;
+    response.writeHead(307, { Location: 'http://example.com/steal' });
+    response.end();
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  try {
+    await assert.rejects(
+      upload(`http://127.0.0.1:${port}`, 'secret-token', 'trip-1', { distance_miles: 1 }),
+      /insecure/i,
+    );
+    assert.equal(requests, 1);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('upload keeps a base path prefix when the base URL has one', async () => {
+  const seen = [];
+  const server = createServer((request, response) => {
+    seen.push(request.url);
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify({ inserted: true }));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  try {
+    await upload(`http://127.0.0.1:${port}/sub`, 'secret-token', 'trip-1', { distance_miles: 1 });
+    assert.deepEqual(seen, ['/sub/api/ingest/trips/trip-1']);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('upload follows an allowed same-policy redirect and sends the token', async () => {
+  const seen = [];
+  const server = createServer((request, response) => {
+    seen.push({ url: request.url, authorization: request.headers.authorization, method: request.method });
+    if (request.url === '/api/ingest/trips/trip-1') {
+      response.writeHead(307, { Location: '/moved/api/ingest/trips/trip-1' });
+      response.end();
+      return;
+    }
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify({ inserted: true }));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  try {
+    const result = await upload(`http://127.0.0.1:${port}`, 'secret-token', 'trip-1', { distance_miles: 1 });
+    assert.deepEqual(result, { inserted: true });
+    assert.equal(seen.length, 2);
+    assert.equal(seen[1].url, '/moved/api/ingest/trips/trip-1');
+    assert.equal(seen[1].method, 'PUT');
+    assert.equal(seen[1].authorization, 'Bearer secret-token');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

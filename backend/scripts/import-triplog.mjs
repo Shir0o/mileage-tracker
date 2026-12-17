@@ -14,8 +14,12 @@
  *   MILEAGE_INGEST_TOKEN=... node scripts/import-triplog.mjs triplog.csv \
  *     --url https://mileage-tracker.<subdomain>.workers.dev --commit
  *
+ * The base URL must be https://. Plain http:// is accepted only for a local
+ * loopback host (localhost, 127.0.0.1, [::1]) for development, and redirects
+ * that leave https or downgrade to cleartext are refused.
+ *
  * Options:
- *   --url <base>          Worker base URL (or MILEAGE_URL)
+ *   --url <base>          Worker base URL (or MILEAGE_URL); must be https://
  *   --commit              Actually upload. Without it, only parse and report.
  *   --from YYYY-MM-DD     Skip trips that start before this date
  *   --to YYYY-MM-DD       Skip trips that start after this date (e.g. the day
@@ -305,20 +309,82 @@ export function parseArgs(argv) {
   return options;
 }
 
-async function upload(baseUrl, token, id, payload) {
-  const url = `${baseUrl.replace(/\/+$/, '')}/api/ingest/trips/${encodeURIComponent(id)}`;
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+const MAX_REDIRECTS = 5;
+
+const isLoopback = (url) => url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname);
+
+/** An error worth surfacing without retrying (an insecure or unusable URL). */
+const insecureUrl = (message) => Object.assign(new Error(message), { nonRetryable: true });
+
+/**
+ * Validates a Worker base URL: https:// for remote hosts, plain http:// only
+ * for loopback hosts during local development.
+ */
+export function validateBaseUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || rawUrl.trim() === '') {
+    throw new Error('A Worker base URL is required (use --url or MILEAGE_URL).');
+  }
+  let parsed;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    throw new Error(`Invalid base URL "${rawUrl}": expected an https:// URL.`);
+  }
+  if (parsed.protocol === 'https:' || isLoopback(parsed)) return parsed.href;
+  throw insecureUrl(
+    `Refusing to send data to insecure URL "${parsed.href}": use https:// (plain http is allowed only for localhost).`,
+  );
+}
+
+/**
+ * Resolves a redirect Location against the current URL and enforces the same
+ * transport policy: https stays on https, and a loopback http URL may only
+ * redirect to another loopback http URL.
+ */
+export function resolveRedirect(fromUrl, location) {
+  const from = new URL(fromUrl);
+  let target;
+  try {
+    target = new URL(location, from);
+  } catch {
+    throw insecureUrl(`Refusing redirect to invalid URL "${location}".`);
+  }
+  if (target.protocol === 'https:') return target.href;
+  if (isLoopback(from) && isLoopback(target)) return target.href;
+  throw insecureUrl(
+    `Refusing redirect from "${from.href}" to insecure URL "${target.href}": use https:// (plain http is allowed only for localhost).`,
+  );
+}
+
+export async function upload(baseUrl, token, id, payload) {
+  const base = validateBaseUrl(baseUrl);
+  const url = `${base.replace(/\/+$/, '')}/api/ingest/trips/${encodeURIComponent(id)}`;
   for (let attempt = 1; ; attempt += 1) {
     try {
-      const response = await fetch(url, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
+      let currentUrl = url;
+      let response;
+      for (let redirects = 0; ; redirects += 1) {
+        response = await fetch(currentUrl, {
+          method: 'PUT',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          redirect: 'manual',
+        });
+        if (response.status < 300 || response.status >= 400) break;
+        const location = response.headers.get('location');
+        if (!location) throw insecureUrl(`HTTP ${response.status} redirect had no Location.`);
+        if (redirects >= MAX_REDIRECTS) throw insecureUrl('Too many redirects.');
+        if (response.status !== 307 && response.status !== 308) {
+          throw insecureUrl(`HTTP ${response.status} redirect is not safe to replay for the import request.`);
+        }
+        currentUrl = resolveRedirect(currentUrl, location);
+      }
       const text = await response.text();
       if (response.ok) return JSON.parse(text);
       if (response.status < 500 || attempt >= 4) throw new Error(`HTTP ${response.status}: ${text.slice(0, 300)}`);
     } catch (error) {
-      if (attempt >= 4 || /^HTTP 4/.test(error.message)) throw error;
+      if (attempt >= 4 || /^HTTP 4/.test(error.message) || error.nonRetryable) throw error;
     }
     await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
   }
@@ -391,8 +457,9 @@ async function main() {
   }
 
   const baseUrl = options.url ?? process.env.MILEAGE_URL;
-  const token = process.env.MILEAGE_INGEST_TOKEN;
   if (!baseUrl) throw new Error('Set --url or MILEAGE_URL to the Worker base URL.');
+  validateBaseUrl(baseUrl);
+  const token = process.env.MILEAGE_INGEST_TOKEN;
   if (!token) throw new Error('Set MILEAGE_INGEST_TOKEN to the ingest token.');
 
   let inserted = 0;
