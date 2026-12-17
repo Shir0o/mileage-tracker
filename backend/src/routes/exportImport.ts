@@ -42,7 +42,11 @@ interface ExportRange {
   label: string;
 }
 
-export async function handleExportCsv(request: Request, env: Env): Promise<Response> {
+export async function handleExportCsv(
+  request: Request,
+  env: Env,
+  tenantId: string,
+): Promise<Response> {
   const url = new URL(request.url);
   const parsedQuery = exportQuerySchema.safeParse(Object.fromEntries(url.searchParams));
   if (!parsedQuery.success) {
@@ -61,10 +65,10 @@ export async function handleExportCsv(request: Request, env: Env): Promise<Respo
 
   const result = await env.DB.prepare(
     `SELECT * FROM trips
-     WHERE review_status = 'reviewed' AND started_at >= ? AND started_at <= ?
+     WHERE owner_id = ? AND review_status = 'reviewed' AND started_at >= ? AND started_at <= ?
      ORDER BY started_at ASC, id ASC`,
   )
-    .bind(range.start, range.end)
+    .bind(tenantId, range.start, range.end)
     .all<TripRow>();
 
   const trips = result.results ?? [];
@@ -104,14 +108,17 @@ interface SummaryRow {
  * ISO instant, and `?year=` exports the UTC calendar year, so the first four
  * characters name the same year the CSV would.
  */
-export async function handleExportSummary(env: Env): Promise<Response> {
+export async function handleExportSummary(env: Env, tenantId: string): Promise<Response> {
   const result = await env.DB.prepare(
     `SELECT substr(started_at, 1, 4) AS year, review_status, category,
             COUNT(*) AS trips, SUM(distance_miles) AS miles
      FROM trips
+     WHERE owner_id = ?
      GROUP BY year, review_status, category
      ORDER BY year DESC`,
-  ).all<SummaryRow>();
+  )
+    .bind(tenantId)
+    .all<SummaryRow>();
 
   const byYear = new Map<number, ExportYearSummary>();
   for (const row of result.results ?? []) {

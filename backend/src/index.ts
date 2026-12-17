@@ -5,6 +5,7 @@
  *   PUT   /api/ingest/trips/:id   Android uploads (bearer token)
  *   GET   /api/trips              Review queue + history (Cloudflare Access)
  *   POST  /api/trips              Add a missed trip by hand (Cloudflare Access)
+ *   PATCH /api/trips/batch        Bulk review of up to 200 trips, or Undo (Cloudflare Access)
  *   PATCH /api/trips/:id          Manual review updates (Cloudflare Access)
  *   DELETE /api/trips/:id         Remove a trip (Cloudflare Access)
  *   GET   /api/export.csv         Tax-year CSV export (Cloudflare Access)
@@ -20,16 +21,23 @@
  */
 
 import { OAuthProvider } from '@cloudflare/workers-oauth-provider';
-import { requireAccessAuth, requireIngestAuth } from './auth';
+import { authenticateAccess, requireIngestAuth } from './auth';
 import { MCP_SCOPES, handleAuthorize } from './mcp/authorize';
 import { mcpHandler } from './mcp/server';
 import { apiError, methodNotAllowed } from './lib/http';
 import { handleExportCsv, handleExportSummary } from './routes/exportImport';
 import { handleIngestTrip } from './routes/ingest';
-import { handleCreateTrip, handleDeleteTrip, handleListTrips, handlePatchTrip } from './routes/trips';
+import {
+  handleBatchPatchTrips,
+  handleCreateTrip,
+  handleDeleteTrip,
+  handleListTrips,
+  handlePatchTrip,
+} from './routes/trips';
 import type { Env } from './types';
 
 const INGEST_TRIP_PATH = /^\/api\/ingest\/trips\/([^/]+)$/;
+const TRIP_BATCH_PATH = '/api/trips/batch';
 const TRIP_PATH = /^\/api\/trips\/([^/]+)$/;
 /** Paths the OAuth provider owns; never let them fall through to the SPA. */
 const OAUTH_PATHS = new Set(['/mcp', '/token', '/register']);
@@ -104,24 +112,36 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
   }
 
   if (pathname === '/api/trips') {
-    const unauthorized = await requireAccessAuth(request, env);
-    if (unauthorized !== null) {
-      return unauthorized;
+    const auth = await authenticateAccess(request, env);
+    if (auth instanceof Response) {
+      return auth;
     }
     if (request.method === 'POST') {
-      return handleCreateTrip(request, env);
+      return handleCreateTrip(request, env, auth.tenantId);
     }
     if (request.method !== 'GET') {
       return methodNotAllowed(['GET', 'POST']);
     }
-    return handleListTrips(request, env);
+    return handleListTrips(request, env, auth.tenantId);
+  }
+
+  // Before the `:id` route, which would otherwise read "batch" as a trip id.
+  if (pathname === TRIP_BATCH_PATH) {
+    const auth = await authenticateAccess(request, env);
+    if (auth instanceof Response) {
+      return auth;
+    }
+    if (request.method !== 'PATCH') {
+      return methodNotAllowed(['PATCH']);
+    }
+    return handleBatchPatchTrips(request, env, auth.tenantId);
   }
 
   const tripMatch = TRIP_PATH.exec(pathname);
   if (tripMatch !== null) {
-    const unauthorized = await requireAccessAuth(request, env);
-    if (unauthorized !== null) {
-      return unauthorized;
+    const auth = await authenticateAccess(request, env);
+    if (auth instanceof Response) {
+      return auth;
     }
     if (request.method !== 'PATCH' && request.method !== 'DELETE') {
       return methodNotAllowed(['PATCH', 'DELETE']);
@@ -130,29 +150,31 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
     if (typeof id !== 'string') {
       return id;
     }
-    return request.method === 'DELETE' ? handleDeleteTrip(env, id) : handlePatchTrip(request, env, id);
+    return request.method === 'DELETE'
+      ? handleDeleteTrip(env, id, auth.tenantId)
+      : handlePatchTrip(request, env, id, auth.tenantId);
   }
 
   if (pathname === '/api/export.csv') {
-    const unauthorized = await requireAccessAuth(request, env);
-    if (unauthorized !== null) {
-      return unauthorized;
+    const auth = await authenticateAccess(request, env);
+    if (auth instanceof Response) {
+      return auth;
     }
     if (request.method !== 'GET') {
       return methodNotAllowed(['GET']);
     }
-    return handleExportCsv(request, env);
+    return handleExportCsv(request, env, auth.tenantId);
   }
 
   if (pathname === '/api/export/summary') {
-    const unauthorized = await requireAccessAuth(request, env);
-    if (unauthorized !== null) {
-      return unauthorized;
+    const auth = await authenticateAccess(request, env);
+    if (auth instanceof Response) {
+      return auth;
     }
     if (request.method !== 'GET') {
       return methodNotAllowed(['GET']);
     }
-    return handleExportSummary(env);
+    return handleExportSummary(env, auth.tenantId);
   }
 
   if (pathname.startsWith('/api/')) {

@@ -12,14 +12,23 @@ export interface Env {
   DB: D1Database;
   /** Static assets binding for the built PWA (`../pwa/dist`). */
   ASSETS?: Fetcher;
-  /** Cloudflare Access team domain, e.g. `my-team.cloudflareaccess.com`. */
-  CF_ACCESS_TEAM_DOMAIN: string;
+  /**
+   * Secret: Cloudflare Access team domain, e.g. `my-team.cloudflareaccess.com`.
+   * Kept out of `wrangler.jsonc` because the team name can identify the owner.
+   */
+  CF_ACCESS_TEAM_DOMAIN?: string;
   /** Cloudflare Access application audience (AUD) tag. */
   CF_ACCESS_AUD: string;
   /** Minimum distance (metres) between trips that raises a gap alert. Phase 2. */
   GAP_THRESHOLD_METERS: string;
   /** Set to "true" only for local development to skip Access JWT verification. */
   ALLOW_DEV_AUTH_BYPASS: string;
+  /**
+   * Secret: the one email address allowed through Cloudflare Access. Requests
+   * whose Access JWT carries any other email, or none, get 403; when unset,
+   * every Access-protected request gets 403.
+   */
+  OWNER_EMAIL?: string;
   /** Secret: scoped bearer token used by the Android capture app. */
   INGEST_TOKEN?: string;
   /** KV namespace backing the MCP OAuth provider (clients, grants, tokens). */
@@ -27,6 +36,8 @@ export interface Env {
   /** Injected by `@cloudflare/workers-oauth-provider` before the default handler runs. */
   OAUTH_PROVIDER?: OAuthHelpers;
 }
+
+export const OWNER_TENANT_ID = 'owner';
 
 export const CATEGORIES = ['unassigned', 'business', 'commuting', 'personal'] as const;
 export type Category = (typeof CATEGORIES)[number];
@@ -43,6 +54,8 @@ export type TriggerSource = (typeof TRIGGER_SOURCES)[number];
 /** Shape of a row in the `trips` table. */
 export interface TripRow {
   id: string;
+  /** Tenant that owns this trip; legacy rows use OWNER_TENANT_ID. */
+  owner_id: string;
   vehicle_name: string;
   started_at: string;
   ended_at: string;

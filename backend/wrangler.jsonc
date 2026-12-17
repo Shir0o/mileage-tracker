@@ -46,14 +46,18 @@
 
   // Non-secret configuration. Values here are committed and visible.
   "vars": {
-    "CF_ACCESS_TEAM_DOMAIN": "yilongwang05.cloudflareaccess.com",
     "CF_ACCESS_AUD": "b951960725bfde658295cb1efff403465ed8bba5c8e31eb9b44ae7076c084684",
     "GAP_THRESHOLD_METERS": "400",
     "ALLOW_DEV_AUTH_BYPASS": "false"
   }
 
-  // Worker Secrets (never commit these; set with `wrangler secret put <NAME>`):
+  // Worker Secrets (never commit these; set with `wrangler secret put <NAME>`;
+  // for `wrangler dev`, put them in backend/.dev.vars, see .dev.vars.example):
   //   INGEST_TOKEN          Bearer token embedded in the Android capture app.
+  //   OWNER_EMAIL           The one identity allowed through Cloudflare Access.
+  //                         Unset = every Access-protected route returns 403.
+  //   CF_ACCESS_TEAM_DOMAIN Cloudflare Access team domain
+  //                         (`<team>.cloudflareaccess.com`).
   //
   // Phase 2 secrets:
   //   ORS_API_KEY           OpenRouteService key for gap routing.

@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { normalizeInstant } from '../lib/query';
 import { categorySchema, formatZodIssues, reviewStatusSchema } from '../lib/schemas';
 import { handleCreateTrip, handleDeleteTrip, handlePatchTrip } from '../routes/trips';
-import type { Env, TripRow } from '../types';
+import { OWNER_TENANT_ID, type Env, type TripRow } from '../types';
 
 export interface ToolDefinition {
   name: string;
@@ -237,6 +237,7 @@ export async function callTool(env: Env, name: string, rawArgs: unknown): Promis
           body: JSON.stringify(parsed.data),
         }),
         env,
+        OWNER_TENANT_ID,
       ),
     );
   }
@@ -256,6 +257,7 @@ export async function callTool(env: Env, name: string, rawArgs: unknown): Promis
         }),
         env,
         id,
+        OWNER_TENANT_ID,
       ),
     );
   }
@@ -264,7 +266,7 @@ export async function callTool(env: Env, name: string, rawArgs: unknown): Promis
     if (!parsed.success) {
       return toolError(`Invalid arguments: ${JSON.stringify(formatZodIssues(parsed.error))}`);
     }
-    return fromRoute(await handleDeleteTrip(env, parsed.data.id));
+    return fromRoute(await handleDeleteTrip(env, parsed.data.id, OWNER_TENANT_ID));
   }
   return toolError(`Unknown tool: ${name}`);
 }
@@ -300,8 +302,8 @@ function dateConditions(
 }
 
 async function listTrips(env: Env, args: z.infer<typeof listTripsArgs>): Promise<ToolResult> {
-  const conditions: string[] = [];
-  const bindings: Bindable[] = [];
+  const conditions: string[] = ['owner_id = ?'];
+  const bindings: Bindable[] = [OWNER_TENANT_ID];
   if (args.review_status !== undefined) {
     conditions.push('review_status = ?');
     bindings.push(args.review_status);
@@ -342,8 +344,8 @@ const GROUP_EXPRESSIONS: Record<z.infer<typeof summarizeArgs>['group_by'], strin
 };
 
 async function summarizeMileage(env: Env, args: z.infer<typeof summarizeArgs>): Promise<ToolResult> {
-  const conditions: string[] = [];
-  const bindings: Bindable[] = [];
+  const conditions: string[] = ['owner_id = ?'];
+  const bindings: Bindable[] = [OWNER_TENANT_ID];
 
   let from = args.from;
   let to = args.to;

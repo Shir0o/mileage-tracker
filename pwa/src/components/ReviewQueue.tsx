@@ -10,6 +10,16 @@ import {
   type TripCategory,
   type UpdateTripPayload,
 } from '../api';
+import BulkReview from './BulkReview';
+import {
+  CATEGORY_LABELS,
+  formatDateTime,
+  formatDay,
+  formatDuration,
+  formatMiles,
+  formatTime,
+  localDayKey,
+} from './reviewFormat';
 import './ReviewQueue.css';
 
 type Filter = 'unreviewed' | 'all';
@@ -113,87 +123,6 @@ const CATEGORY_OPTIONS = [
   key: string;
   icon: ReactNode;
 }>;
-
-const CATEGORY_LABELS: Record<TripCategory, string> = {
-  business: 'Business',
-  commuting: 'Commute',
-  personal: 'Personal',
-  unassigned: 'No category',
-};
-
-const dateTimeFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-});
-
-const timeFormatter = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
-
-const dayFormatter = new Intl.DateTimeFormat(undefined, {
-  weekday: 'short',
-  month: 'short',
-  day: 'numeric',
-});
-
-const dayWithYearFormatter = new Intl.DateTimeFormat(undefined, {
-  weekday: 'short',
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric',
-});
-
-function formatDateTime(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : dateTimeFormatter.format(date);
-}
-
-function formatTime(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : timeFormatter.format(date);
-}
-
-function formatMiles(value: number): string {
-  return value.toFixed(1);
-}
-
-/** "26 min", "1 h 5 min"; null when the end time is missing or not after the start. */
-function formatDuration(start: string, end: string | null): string | null {
-  if (end === null) {
-    return null;
-  }
-  const minutes = Math.round((new Date(end).getTime() - new Date(start).getTime()) / 60000);
-  if (!Number.isFinite(minutes) || minutes <= 0) {
-    return null;
-  }
-  if (minutes < 60) {
-    return `${minutes} min`;
-  }
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
-}
-
-function localDayKey(date: Date): string {
-  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-}
-
-/** "Today", "Yesterday", or a short weekday date; the year appears only when it differs. */
-function formatDay(value: string, now: Date = new Date()): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-  if (localDayKey(date) === localDayKey(now)) {
-    return 'Today';
-  }
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  if (localDayKey(date) === localDayKey(yesterday)) {
-    return 'Yesterday';
-  }
-  return date.getFullYear() === now.getFullYear()
-    ? dayFormatter.format(date)
-    : dayWithYearFormatter.format(date);
-}
 
 interface DayGroup {
   key: string;
@@ -407,6 +336,8 @@ export default function ReviewQueue({
   /** Failures are shown with the drive that failed, never above the queue. */
   const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
   const [sessionExpired, setSessionExpired] = useState(false);
+  /** Select mode: checkboxes and bulk actions in place of the queue or list. */
+  const [selectMode, setSelectMode] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [saving, setSaving] = useState<{ id: string; action: SavingAction } | null>(null);
   const [announcement, setAnnouncement] = useState('');
@@ -562,6 +493,7 @@ export default function ReviewQueue({
     setLoadMoreError(null);
     setSessionExpired(false);
     setCurrentId(null);
+    setSelectMode(false);
     setFilter(nextFilter);
   }
 
@@ -572,6 +504,33 @@ export default function ReviewQueue({
     setLoadMoreError(null);
     setSessionExpired(false);
     setReloadKey((key) => key + 1);
+  }
+
+  /** Server copies of drives changed by a bulk action or its Undo. */
+  function handleBulkChanged(updated: Trip[]) {
+    const byId = new Map(updated.map((trip) => [trip.id, trip]));
+    setTrips((existing) => existing.map((trip) => byId.get(trip.id) ?? trip));
+    setDrafts((existing) => {
+      const next = { ...existing };
+      for (const trip of updated) {
+        next[trip.id] = draftFromTrip(trip);
+      }
+      return next;
+    });
+    if (isQueue) {
+      // Drives reviewed in bulk leave the queue like any confirmed drive; Undo returns them.
+      setSettled((existing) => {
+        const next = { ...existing };
+        for (const trip of updated) {
+          if (trip.review_status === 'reviewed') {
+            next[trip.id] = trip;
+          } else {
+            delete next[trip.id];
+          }
+        }
+        return next;
+      });
+    }
   }
 
   function updateDraft(trip: Trip, patch: Partial<TripDraft>) {
@@ -868,7 +827,7 @@ export default function ReviewQueue({
   const ready = !loading && !sessionExpired && !(error !== null && trips.length === 0);
 
   function renderSummary(): ReactNode {
-    if (!ready) {
+    if (!ready || selectMode) {
       return null;
     }
     if (!isQueue) {
@@ -1543,11 +1502,11 @@ export default function ReviewQueue({
     );
   }
 
-  const showStrip = ready && isQueue && (current !== null || (queueClear && settledTrips.length > 0));
+  const showStrip = ready && isQueue && !selectMode && (current !== null || (queueClear && settledTrips.length > 0));
 
   return (
     <section
-      className={`review${isQueue ? ' review--queue' : ' review--list'}`}
+      className={`review${isQueue && !selectMode ? ' review--queue' : ' review--list'}`}
       aria-labelledby={HEADING_ID}
     >
       <header className="review-head">
@@ -1582,7 +1541,16 @@ export default function ReviewQueue({
               All
             </button>
           </div>
-          {!isQueue && ready && pending.length > 0 ? renderGlossary() : null}
+          {ready && trips.length > 0 && !selectMode ? (
+            <button
+              type="button"
+              className="btn btn--quiet review-head__select"
+              onClick={() => setSelectMode(true)}
+            >
+              Select
+            </button>
+          ) : null}
+          {!isQueue && !selectMode && ready && pending.length > 0 ? renderGlossary() : null}
         </div>
       </header>
 
@@ -1609,6 +1577,22 @@ export default function ReviewQueue({
             Try again
           </button>
         </div>
+      ) : selectMode ? (
+        <BulkReview
+          trips={trips}
+          resetKey={`${filter}:${reloadKey}`}
+          more={more}
+          loadingMore={loadingMore}
+          loadMoreError={loadMoreError}
+          onLoadMore={() => void handleLoadOlder()}
+          onTripsChanged={handleBulkChanged}
+          onSessionExpired={() => setSessionExpired(true)}
+          onAnnounce={setAnnouncement}
+          onExit={() => {
+            setSelectMode(false);
+            setFocusTarget({ kind: 'heading' });
+          }}
+        />
       ) : isQueue ? (
         renderQueue()
       ) : (

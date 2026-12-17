@@ -4,7 +4,7 @@ A \$0/month personal and business tax mileage tracker built for Pixel 10 Pro, co
 
 - **`backend/`** — Cloudflare Workers + Cloudflare D1 TypeScript API, Static Assets host, Remote MCP server for Claude, and (Phase 2) weekly Google Drive backup Cron.
 - **`pwa/`** — Mobile-first Vite + React + TypeScript review queue and tax export PWA hosted on the same Cloudflare Worker origin.
-- **`android/`** — Thin sideloaded Kotlin capture app using Companion Device Manager (`CompanionDeviceService`), `ActivityRecognition` `IN_VEHICLE` Classic Bluetooth fallback, 4-minute disconnect grace window, Room offline buffer, WorkManager sync, and daily health watchdog.
+- **`android/`** — Thin Kotlin capture app, installed from Google Play, using Companion Device Manager (`CompanionDeviceService`), `ActivityRecognition` `IN_VEHICLE` Classic Bluetooth fallback, 4-minute disconnect grace window, Room offline buffer, WorkManager sync, and daily health watchdog.
 
 See [docs/designs/mileage-tracker.md](docs/designs/mileage-tracker.md) for the full architecture and phased delivery plan.
 
@@ -16,7 +16,7 @@ See [docs/designs/mileage-tracker.md](docs/designs/mileage-tracker.md) for the f
 
 - Node.js 22.12+ and npm
 - Cloudflare account (`npx wrangler login` for remote deployment)
-- Android Studio / JDK 17+ and Android SDK 36 (for building and sideloading `android/`)
+- Android Studio / JDK 17+ and Android SDK 36 (only needed to build `android/` yourself)
 
 ### Backend (`backend/`)
 
@@ -31,11 +31,9 @@ npm install
 # Apply D1 migrations to the local SQLite database (backend/.wrangler/, gitignored)
 npm run db:migrate:local
 
-# Create local-only secrets for wrangler dev (never commit .dev.vars)
-cat <<'EOF' > .dev.vars
-INGEST_TOKEN=local-dev-ingest-token
-ALLOW_DEV_AUTH_BYPASS=true
-EOF
+# Create local-only secrets for wrangler dev (never commit .dev.vars).
+# .dev.vars.example lists every value with a placeholder.
+cp .dev.vars.example .dev.vars
 
 # Start local Worker + D1 on http://localhost:8787
 npm run dev
@@ -46,8 +44,9 @@ npm run lint
 npm test
 ```
 
-> `ALLOW_DEV_AUTH_BYPASS=true` in `.dev.vars` skips Cloudflare Access JWT checks for
-> local requests only. It must stay `"false"` in `wrangler.jsonc` for deployments.
+> `ALLOW_DEV_AUTH_BYPASS=true` in `.dev.vars` skips Cloudflare Access JWT checks (and the
+> owner check) for local requests only. It must stay `"false"` in `wrangler.jsonc` for
+> deployments.
 
 ### PWA (`pwa/`)
 
@@ -58,6 +57,8 @@ npm run dev     # Local dev server (proxies /api/* to the Worker)
 npm run build   # Builds into pwa/dist/ for Cloudflare Workers Static Assets
 npm test
 ```
+
+The production build registers `pwa/public/sw.js`, which caches only the app shell (never `/api`, `/cdn-cgi/*`, `/authorize`, cross-origin or redirected responses). To clear it: DevTools > Application > Storage > Clear site data, or bump `CACHE_VERSION` in `pwa/public/sw-core.js`.
 
 ### Android (`android/`)
 
@@ -95,7 +96,6 @@ npm run db:migrate:local
 ### 2. Non-Secret `vars` vs. Encrypted Secrets
 
 - **Non-secret `vars` (committed in `backend/wrangler.jsonc`):**
-  - `CF_ACCESS_TEAM_DOMAIN` — Your Zero Trust team domain (e.g., `your-team.cloudflareaccess.com`)
   - `CF_ACCESS_AUD` — Application Audience (AUD) tag from Cloudflare Access
   - `GAP_THRESHOLD_METERS` — Distance-jump gap threshold in meters (`"400"`)
   - `ALLOW_DEV_AUTH_BYPASS` — Must remain `"false"` in production
@@ -105,6 +105,8 @@ npm run db:migrate:local
 ```bash
 cd backend
 npx wrangler secret put INGEST_TOKEN          # Scoped Bearer token for Android PUT /api/ingest/trips/:id
+npx wrangler secret put OWNER_EMAIL           # The one email allowed through Cloudflare Access
+npx wrangler secret put CF_ACCESS_TEAM_DOMAIN # Zero Trust team domain, e.g. your-team.cloudflareaccess.com
 
 # Phase 2 secrets:
 # npx wrangler secret put ORS_API_KEY
@@ -112,6 +114,11 @@ npx wrangler secret put INGEST_TOKEN          # Scoped Bearer token for Android 
 # npx wrangler secret put GDRIVE_CLIENT_SECRET
 # npx wrangler secret put GDRIVE_REFRESH_TOKEN
 ```
+
+`OWNER_EMAIL` and `CF_ACCESS_TEAM_DOMAIN` identify the owner, so they live in secrets
+rather than in the public `wrangler.jsonc`. Set both **before** deploying: without
+`OWNER_EMAIL` every Access-protected route returns `403`, and without
+`CF_ACCESS_TEAM_DOMAIN` they return `503`. The Worker never logs either value.
 
 ### 3. Build PWA & Deploy Worker
 
@@ -128,9 +135,10 @@ Configure Cloudflare Zero Trust Access (Free Tier) on your Worker custom domain 
 
 | Path(s) | Access Action | Auth Mechanism |
 | --- | --- | --- |
-| `/` (PWA static assets), `/api/*` (except `/api/ingest/*`), `/authorize` | **Protect** (Allow your personal email / identity provider) | Cloudflare Access JWT (`Cf-Access-Jwt-Assertion`), verified by the Worker against cached JWKS + `aud`/`iss` |
+| `/` (PWA static assets), `/api/*` (except `/api/ingest/*`), `/authorize` | **Protect** (Allow your personal email / identity provider) | Cloudflare Access JWT (`Cf-Access-Jwt-Assertion`), verified by the Worker against cached JWKS + `aud`/`iss`. PWA `/api/*` routes isolate trips by verified email; `/authorize` and the MCP connector remain owner-only |
 | `/api/ingest/*` | **Bypass** | Scoped Bearer token (`INGEST_TOKEN`) verified with constant-time comparison in the Worker |
 | `/mcp`, `/token`, `/register`, `/.well-known/*` | **Bypass** | OAuth 2.0 via `@cloudflare/workers-oauth-provider` backed by `OAUTH_KV` |
+| `/manifest.webmanifest`, `/sw.js`, `/sw-core.js`, `/icon*.{svg,png}`, `/apple-touch-icon.png` | **Bypass** | Static PWA install assets. Browsers fetch the manifest and icons without Access cookies; leaving these protected breaks installability and service-worker registration |
 
 > **Important:** `backend/wrangler.jsonc` configures `assets.run_worker_first` for `["/api/*", "/mcp", "/.well-known/*", "/authorize", "/token", "/register"]` so those routes always pass through Worker authentication before static asset fallback.
 
@@ -138,11 +146,11 @@ Configure Cloudflare Zero Trust Access (Free Tier) on your Worker custom domain 
 
 1. Deploy once so the Worker has a hostname (Workers → your Worker → Settings → Domains & Routes).
 2. In **Zero Trust → Access → Applications**, add a **Self-hosted** application for that hostname.
-3. Add an **Allow** policy for your own identity (email, Google, etc.). This gates the PWA and the `/authorize` consent page.
-4. Add **Bypass** policies for `/api/ingest/*`, `/mcp`, `/token`, `/register`, and `/.well-known/*`. Put these path-specific policies ahead of the catch-all Allow policy.
-5. Copy the application's **Application Audience (AUD) Tag** into `CF_ACCESS_AUD` and your team domain into `CF_ACCESS_TEAM_DOMAIN` in `backend/wrangler.jsonc`, then redeploy.
+3. Add an **Allow** policy for your own identity (email, Google, etc.). This gates the PWA and the `/authorize` consent page. To let other people use the PWA, add Google as a login method under Zero Trust → Settings → Authentication, then allow those Google identities in the Access policy. Each verified email gets its own isolated trips; the configured `OWNER_EMAIL` keeps the existing data. The `/authorize` MCP consent page and Android ingest token remain owner-only.
+4. Add **Bypass** policies for `/api/ingest/*`, `/mcp`, `/token`, `/register`, `/.well-known/*`, and the PWA install assets (`/manifest.webmanifest`, `/sw.js`, `/sw-core.js`, `/icon.svg`, `/icon-192.png`, `/icon-512.png`, `/icon-maskable.svg`, `/icon-maskable-512.png`, `/apple-touch-icon.png`). Put these path-specific policies ahead of the catch-all Allow policy. Keep `/` itself protected so the app shell and API still require Access.
+5. Copy the application's **Application Audience (AUD) Tag** into `CF_ACCESS_AUD` in `backend/wrangler.jsonc`, store your team domain with `npx wrangler secret put CF_ACCESS_TEAM_DOMAIN` and the email your Allow policy admits with `npx wrangler secret put OWNER_EMAIL`, then redeploy.
 
-The Worker independently verifies `Cf-Access-Jwt-Assertion` (RS256 signature against cached JWKS from `https://<team-domain>/cdn-cgi/access/certs`, plus `aud`, `iss`, `exp`, and `nbf`). When a JWT is missing or invalid, `/api/*` returns `401` JSON instead of serving data.
+The Worker independently verifies `Cf-Access-Jwt-Assertion` (RS256 signature against cached JWKS from `https://<team-domain>/cdn-cgi/access/certs`, plus `aud`, `iss`, `exp`, and `nbf`). When a JWT is missing or invalid, `/api/*` returns `401` JSON instead of serving data. The verified email selects the tenant: the configured `OWNER_EMAIL` maps to the existing `owner` tenant, and every other email maps to a SHA-256-derived tenant id (the raw email is not stored in D1). A missing or unset `OWNER_EMAIL` still fails closed. The MCP consent page keeps the owner-only check.
 
 ---
 
@@ -213,7 +221,13 @@ Weekly Google Drive backups run via a Cloudflare Worker Cron Trigger (`0 6 * * 0
 
 ---
 
-## Sideloading on Pixel 10 Pro (`adb install`)
+## Installing the Android app
+
+Install **Mileage Tracker** from Google Play, then complete the in-app Diagnostics setup described in step 3 below.
+
+### Developer note: sideloading a debug build (`adb install`)
+
+Only needed when working on `android/` itself.
 
 1. Enable **Developer Options** and **USB Debugging** on the Pixel 10 Pro, then connect via USB.
 2. Build and install the debug APK:

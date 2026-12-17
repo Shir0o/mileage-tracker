@@ -1,5 +1,47 @@
 # Changelog
 
+## [0.12.2](https://github.com/Shir0o/mileage-tracker/compare/v0.12.1...v0.12.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* **import:** require HTTPS for TripLog import URLs (closes [#63](https://github.com/Shir0o/mileage-tracker/issues/63)) ([#67](https://github.com/Shir0o/mileage-tracker/issues/67)) ([e057894](https://github.com/Shir0o/mileage-tracker/commit/e0578944a449100a1a7b9379a8ce118c2b6f81d7))
+
+## [0.12.1](https://github.com/Shir0o/mileage-tracker/compare/v0.12.0...v0.12.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **capture:** save trip addresses when a drive ends ([#64](https://github.com/Shir0o/mileage-tracker/issues/64)) ([63e1291](https://github.com/Shir0o/mileage-tracker/commit/63e1291b75a32076440c7b4951d141a19f07e998))
+
+## [0.12.0](https://github.com/Shir0o/mileage-tracker/compare/v0.11.0...v0.12.0) (2026-12-16)
+
+
+### Features
+
+* **review:** bulk select and batch update trips ([#55](https://github.com/Shir0o/mileage-tracker/issues/55)) ([75e741e](https://github.com/Shir0o/mileage-tracker/commit/75e741efb6a014a3eff6d400de48b28885cbc626))
+
+## [0.11.0](https://github.com/Shir0o/mileage-tracker/compare/v0.10.0...v0.11.0) (2026-12-16)
+
+
+### Features
+
+* **trips:** pick vehicle from known vehicles ([#56](https://github.com/Shir0o/mileage-tracker/issues/56)) ([461ce4f](https://github.com/Shir0o/mileage-tracker/commit/461ce4fdc29250ea857ac1a0ecc46ab483e7b743))
+
+## [0.10.0](https://github.com/Shir0o/mileage-tracker/compare/v0.9.1...v0.10.0) (2026-12-16)
+
+
+### Features
+
+* **pwa:** cache the app shell for weak-signal starts ([#57](https://github.com/Shir0o/mileage-tracker/issues/57)) ([8e0d276](https://github.com/Shir0o/mileage-tracker/commit/8e0d2762eea10f6f329e7256619b017d44962940))
+
+## [0.9.1](https://github.com/Shir0o/mileage-tracker/compare/v0.9.0...v0.9.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **auth:** require the owner identity from a secret and keep it out of config ([#58](https://github.com/Shir0o/mileage-tracker/issues/58)) ([0ea3465](https://github.com/Shir0o/mileage-tracker/commit/0ea346510ec59c026d56ed12c41000a52b86e05b))
+
 ## [0.9.0](https://github.com/Shir0o/mileage-tracker/compare/v0.8.1...v0.9.0) (2026-12-15)
 
 

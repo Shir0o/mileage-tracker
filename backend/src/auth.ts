@@ -5,7 +5,10 @@
  *    with a scoped bearer token (`INGEST_TOKEN`) compared in constant time.
  *  - `/api/*` and the Phase 3 `/authorize` endpoint are behind Cloudflare Access.
  *    The Worker independently verifies the `Cf-Access-Jwt-Assertion` header
- *    (RS256 signature against cached JWKS, plus `iss`, `aud`, `exp`, `nbf`).
+ *    (RS256 signature against cached JWKS, plus `iss`, `aud`, `exp`, `nbf`),
+ *    then requires the token's `email` claim to match the `OWNER_EMAIL` secret.
+ *    The owner check fails closed: with no `OWNER_EMAIL` set, every
+ *    Access-protected request is refused.
  */
 
 import { apiError } from './lib/http';
@@ -110,13 +113,25 @@ export function requireIngestAuth(request: Request, env: Env): Response | null {
   return null;
 }
 
+export interface AccessIdentity {
+  email: string;
+  tenantId: string;
+  isOwner: boolean;
+}
+
 /**
- * Returns `null` when the request is authenticated by Cloudflare Access (or the
- * explicit local dev bypass is enabled), otherwise an error response.
+ * Verifies the Cloudflare Access JWT and returns the identity that owns data
+ * for this request. The configured owner keeps the legacy `owner` tenant so
+ * existing trips remain visible; every other verified email gets an isolated
+ * tenant derived from a SHA-256 hash of the normalized email (no raw email is
+ * stored in D1). Cloudflare Access policy decides who may sign in.
  */
-export async function requireAccessAuth(request: Request, env: Env): Promise<Response | null> {
+export async function authenticateAccess(
+  request: Request,
+  env: Env,
+): Promise<Response | AccessIdentity> {
   if (env.ALLOW_DEV_AUTH_BYPASS === 'true') {
-    return null;
+    return { email: '', tenantId: 'owner', isOwner: true };
   }
 
   const token = request.headers.get('Cf-Access-Jwt-Assertion');
@@ -125,10 +140,53 @@ export async function requireAccessAuth(request: Request, env: Env): Promise<Res
   }
 
   const verification = await verifyAccessJwt(token, env);
-  if (verification.ok) {
-    return null;
+  if (!verification.ok) {
+    return apiError(verification.status, 'unauthorized', verification.reason);
   }
-  return apiError(verification.status, 'unauthorized', verification.reason);
+  return resolveAccessIdentity(verification.payload, env);
+}
+
+/**
+ * Owner-only check used by the MCP consent page. The PWA routes use
+ * authenticateAccess so every signed-in account gets its own data.
+ */
+export async function requireAccessAuth(request: Request, env: Env): Promise<Response | null> {
+  const result = await authenticateAccess(request, env);
+  if (result instanceof Response) return result;
+  if (!result.isOwner) {
+    return apiError(403, 'forbidden', 'This account is not allowed to use this app');
+  }
+  return null;
+}
+
+function normalizeEmail(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+async function resolveAccessIdentity(
+  payload: AccessJwtPayload,
+  env: Env,
+): Promise<Response | AccessIdentity> {
+  const ownerEmail = env.OWNER_EMAIL === undefined ? '' : normalizeEmail(env.OWNER_EMAIL);
+  if (ownerEmail.length === 0) {
+    console.error(
+      'OWNER_EMAIL secret is not set: refusing every Cloudflare Access request. ' +
+        'Set it with `wrangler secret put OWNER_EMAIL`.',
+    );
+    return apiError(403, 'forbidden', 'This Worker has no owner configured');
+  }
+
+  const email = typeof payload.email === 'string' ? normalizeEmail(payload.email) : '';
+  if (email.length === 0) {
+    return apiError(403, 'forbidden', 'This account has no verified email');
+  }
+  if (constantTimeEqual(email, ownerEmail)) {
+    return { email, tenantId: 'owner', isOwner: true };
+  }
+
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email));
+  const hex = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  return { email, tenantId: `user:${hex}`, isOwner: false };
 }
 
 export type AccessVerification =

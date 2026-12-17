@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.shir0o.mileagetracker.capture.TripGeocoder
 import com.shir0o.mileagetracker.data.BackendConfig
 import com.shir0o.mileagetracker.data.DiagnosticEventEntity
 import com.shir0o.mileagetracker.data.LocalTripEntity
@@ -18,6 +19,7 @@ import com.shir0o.mileagetracker.notify.CaptureNotifications
 import java.io.IOException
 import java.time.Instant
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -58,7 +60,17 @@ class TripSyncWorker(
         if (trips.isEmpty()) return@withContext Result.success()
 
         var shouldRetry = false
-        for (trip in trips) {
+        for (pending in trips) {
+            // The backend never overwrites an uploaded trip, so this is the
+            // last chance to attach addresses. Trips finalized from a
+            // checkpoint, or whose first lookup failed offline, get one here.
+            val trip = try {
+                TripGeocoder.fillMissing(app, pending)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                pending
+            }
             when (val outcome = upload(config, trip)) {
                 is UploadOutcome.Success -> {
                     dao.markSynced(trip.id, System.currentTimeMillis())
