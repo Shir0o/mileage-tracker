@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.2](https://github.com/Shir0o/mileage-tracker/compare/v0.12.1...v0.12.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* **import:** require HTTPS for TripLog import URLs (closes [#63](https://github.com/Shir0o/mileage-tracker/issues/63)) ([#67](https://github.com/Shir0o/mileage-tracker/issues/67)) ([e057894](https://github.com/Shir0o/mileage-tracker/commit/e0578944a449100a1a7b9379a8ce118c2b6f81d7))
+
 ## [0.12.1](https://github.com/Shir0o/mileage-tracker/compare/v0.12.0...v0.12.1) (2026-12-17)
 
 
