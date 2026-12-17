@@ -61,6 +61,9 @@ const PREFETCH_WITHIN = 3;
 /** Above this many drives the progress strip is one continuous bar. */
 const MAX_SEGMENTS = 20;
 
+/** How many drives the desktop "Up next" rail lists, the current one included. */
+const UP_NEXT_COUNT = 6;
+
 const HEADING_ID = 'review-heading';
 
 const DONE_HEADING_ID = 'review-done-heading';
@@ -85,6 +88,7 @@ const CATEGORY_OPTIONS = [
   {
     value: 'business',
     label: 'Business',
+    key: 'b',
     icon: (
       <svg {...ICON_PROPS}>
         <rect x="3" y="7" width="18" height="13" rx="2" />
@@ -95,6 +99,7 @@ const CATEGORY_OPTIONS = [
   {
     value: 'commuting',
     label: 'Commute',
+    key: 'c',
     icon: (
       <svg {...ICON_PROPS}>
         <path d="M3 12h4l3-8 4 16 3-8h4" />
@@ -104,13 +109,20 @@ const CATEGORY_OPTIONS = [
   {
     value: 'personal',
     label: 'Personal',
+    key: 'p',
     icon: (
       <svg {...ICON_PROPS}>
         <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
       </svg>
     ),
   },
-] as const satisfies ReadonlyArray<{ value: TripCategory; label: string; icon: ReactNode }>;
+] as const satisfies ReadonlyArray<{
+  value: TripCategory;
+  label: string;
+  /** Desktop shortcut that picks this category on the current drive. */
+  key: string;
+  icon: ReactNode;
+}>;
 
 interface DayGroup {
   key: string;
@@ -301,6 +313,8 @@ interface ReviewQueueProps {
   onOpenLedger?: () => void;
   /** "Add missed drive" on the caught-up screen. */
   onAddTrip?: () => void;
+  /** Whether the Review tab is the one on screen; keyboard shortcuts only listen while it is. */
+  active?: boolean;
 }
 
 export default function ReviewQueue({
@@ -309,6 +323,7 @@ export default function ReviewQueue({
   addedTrip = null,
   onOpenLedger,
   onAddTrip,
+  active = true,
 }: ReviewQueueProps = {}) {
   const [filter, setFilter] = useState<Filter>('unreviewed');
   const [trips, setTrips] = useState<Trip[]>([]);
@@ -725,6 +740,67 @@ export default function ReviewQueue({
     }
   }
 
+  // Desktop shortcuts for the Unreviewed queue: b / c / p choose the category,
+  // Enter confirms, s skips. The handler is re-pointed every render so the one
+  // document listener always sees the current drive and draft.
+  const shortcutRef = useRef<(event: KeyboardEvent) => void>(() => undefined);
+  useEffect(() => {
+    shortcutRef.current = (event) => {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        event.isComposing ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        current === null ||
+        loading ||
+        sessionExpired ||
+        saving !== null
+      ) {
+        return;
+      }
+      const target = event.target instanceof Element ? event.target : null;
+      // Typing a purpose note or address must never trigger a shortcut.
+      if (
+        target?.closest(
+          'input, textarea, select, [contenteditable]:not([contenteditable="false"])',
+        ) != null
+      ) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      const category = CATEGORY_OPTIONS.find((option) => option.key === key);
+      if (category !== undefined) {
+        event.preventDefault();
+        updateDraft(current, { category: category.value });
+      } else if (key === 's') {
+        event.preventDefault();
+        handleSkip(current);
+      } else if (key === 'enter') {
+        // A focused control keeps its own Enter, so Skip or a tile never confirms.
+        if (target?.closest('button, a, summary, [role="button"]') != null) {
+          return;
+        }
+        const draft = drafts[current.id] ?? draftFromTrip(current);
+        if (draft.category === 'unassigned') {
+          return;
+        }
+        event.preventDefault();
+        void handleConfirm(current);
+      }
+    };
+  });
+  const shortcutsOn = active && isQueue;
+  useEffect(() => {
+    if (!shortcutsOn) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => shortcutRef.current(event);
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [shortcutsOn]);
+
   const settledTrips = trips.filter((trip) => settled[trip.id] !== undefined);
   const settledMiles = settledTrips.reduce((sum, trip) => sum + trip.distance_miles, 0);
   const pendingMiles = pending.reduce((sum, trip) => sum + trip.distance_miles, 0);
@@ -917,7 +993,13 @@ export default function ReviewQueue({
     );
   }
 
-  function renderTiles(trip: Trip, draft: TripDraft, labelId: string, compact: boolean) {
+  function renderTiles(
+    trip: Trip,
+    draft: TripDraft,
+    labelId: string,
+    compact: boolean,
+    shortcuts = false,
+  ) {
     return (
       <div
         className={`category-tiles review-tiles${compact ? ' review-tiles--compact' : ''}`}
@@ -932,6 +1014,7 @@ export default function ReviewQueue({
             type="button"
             className="category-tile"
             aria-pressed={draft.category === option.value}
+            aria-keyshortcuts={shortcuts ? option.key.toUpperCase() : undefined}
             onClick={() => updateDraft(trip, { category: option.value })}
           >
             {option.icon}
@@ -1066,7 +1149,7 @@ export default function ReviewQueue({
             </p>
             {renderGlossary()}
           </div>
-          {renderTiles(trip, draft, labelId, false)}
+          {renderTiles(trip, draft, labelId, false, true)}
           {needsCategory ? (
             <p className="chip-hint review-dock__hint" id={hintId}>
               No category yet. Choose one to confirm this drive.
@@ -1084,6 +1167,7 @@ export default function ReviewQueue({
               disabled={isSaving}
               aria-disabled={needsCategory ? 'true' : undefined}
               aria-describedby={describedBy}
+              aria-keyshortcuts="Enter"
               onClick={() => {
                 if (!needsCategory) {
                   void handleConfirm(trip);
@@ -1100,11 +1184,23 @@ export default function ReviewQueue({
               type="button"
               className="btn btn--ghost review-dock__skip"
               disabled={isSaving}
+              aria-keyshortcuts="S"
               onClick={() => handleSkip(trip)}
             >
               Skip
             </button>
           </div>
+          <p className="review-dock__keys" aria-hidden="true">
+            <span>
+              <kbd>B</kbd> <kbd>C</kbd> <kbd>P</kbd> category
+            </span>
+            <span>
+              <kbd>Enter</kbd> confirm
+            </span>
+            <span>
+              <kbd>S</kbd> skip
+            </span>
+          </p>
           {lastReceipt !== null ? renderReceipt(lastReceipt, true) : null}
         </div>
       </div>
@@ -1281,9 +1377,69 @@ export default function ReviewQueue({
     );
   }
 
+  /** Desktop rail: the current drive and the ones waiting behind it. */
+  function renderUpNext(currentTrip: Trip) {
+    const start = pending.indexOf(currentTrip);
+    const upcoming = pending.slice(start, start + UP_NEXT_COUNT);
+    if (upcoming.length < 2) {
+      return null;
+    }
+    return (
+      <aside className="review-rail card" aria-labelledby="review-rail-heading">
+        <div className="review-rail__head">
+          <h2 className="review-rail__title" id="review-rail-heading">
+            Up next
+          </h2>
+          <span className="review-rail__count">
+            {`${countLabel} ${pending.length === 1 && !more ? 'drive' : 'drives'}`}
+          </span>
+        </div>
+        <ol className="review-rail__list">
+          {upcoming.map((trip) => {
+            const isCurrent = trip.id === currentTrip.id;
+            const draft = drafts[trip.id] ?? draftFromTrip(trip);
+            const route = `${draft.start_address.trim() || 'No start'} → ${draft.end_address.trim() || 'No destination'}`;
+            return (
+              <li key={trip.id}>
+                <button
+                  type="button"
+                  className={`review-rail__item${isCurrent ? ' review-rail__item--current' : ''}`}
+                  aria-current={isCurrent ? 'true' : undefined}
+                  disabled={saving !== null}
+                  onClick={() => {
+                    if (!isCurrent) {
+                      moveTo(trip);
+                    }
+                  }}
+                >
+                  <span className="review-rail__dot" aria-hidden="true" />
+                  <span className="review-rail__text">
+                    <span className="review-rail__when">
+                      {`${formatDay(trip.started_at)} · ${formatTime(trip.started_at)}`}
+                    </span>
+                    <span className="review-rail__route">{route}</span>
+                  </span>
+                  <span className="figure review-rail__miles">
+                    {formatMiles(changedMiles(trip, draft) ?? trip.distance_miles)}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </aside>
+    );
+  }
+
   function renderQueue() {
     if (current !== null) {
-      return renderFocus(current);
+      const rail = renderUpNext(current);
+      return (
+        <div className={`review-stage${rail !== null ? ' review-stage--rail' : ''}`}>
+          {renderFocus(current)}
+          {rail}
+        </div>
+      );
     }
     if (queueClear) {
       return renderDone();

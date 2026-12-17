@@ -370,6 +370,30 @@
   min-height: 52px;
 }
 
+/* The stage holds the drive card and, on wide screens, the "Up next" rail. On a
+   phone it adds no box of its own, so the card and dock lay out as before. */
+.review .review-stage {
+  display: contents;
+}
+
+.review .review-rail {
+  display: none;
+}
+
+/* Keyboard hints are for a physical keyboard: desktop only. */
+.review .review-dock__keys {
+  display: none;
+}
+
+.review kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  color: var(--ink-2);
+  font: inherit;
+  font-weight: 600;
+}
+
 /* ---- Receipts and Undo -------------------------------------------------- */
 
 .review .review-receipt {
@@ -774,6 +798,245 @@
   .review .review-day__head {
     margin-inline: 0;
     padding-inline: 4px;
+  }
+}
+
+/* ---- Desktop: wide Review ------------------------------------------------ */
+
+@media (min-width: 1024px) {
+  .review {
+    gap: 20px;
+  }
+
+  .review.review--queue {
+    min-height: 0;
+  }
+
+  /* Title and summary on the left, the filter on the right, the strip below. */
+  .review .review-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 16px 24px;
+    padding: 0;
+  }
+
+  .review .review-head__title {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .review .review-head h1 {
+    font-size: 2rem;
+  }
+
+  .review .review__summary {
+    font-size: 0.9375rem;
+  }
+
+  .review .review-head .review-progress {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .review .review-head__tools {
+    grid-column: 2;
+    grid-row: 1;
+    justify-content: flex-end;
+  }
+
+  .review .review-head__filter button {
+    padding: 0 18px;
+  }
+
+  /* States, the All list and the caught-up screen keep a centred 720 column. */
+  .review > :not(.review-head):not(.review-stage):not(.visually-hidden) {
+    width: 100%;
+    max-width: 720px;
+    margin-inline: auto;
+  }
+
+  .review .review-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+
+  /* One white card, two columns: the drive on the left, the decision on the right. */
+  .review .review-focus {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 32px;
+    padding: 28px;
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
+  }
+
+  .review .review-focus > .drive-card {
+    gap: 22px;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .review .review-focus .drive-card__figure {
+    font-size: 6rem;
+  }
+
+  .review .review-focus .drive-card__unit {
+    padding-bottom: 8px;
+    font-size: 1.5rem;
+  }
+
+  .review .review-focus .drive-card__foot {
+    margin: auto -8px -12px 0;
+  }
+
+  .review .review-focus .review-dock {
+    gap: 14px;
+    margin-top: 0;
+    padding-top: 0;
+  }
+
+  .review .review-focus .review-dock__head {
+    padding: 0;
+  }
+
+  .review .review-focus .review-dock__hint {
+    padding: 0;
+  }
+
+  .review .review-focus .review-dock__skip {
+    width: 96px;
+  }
+
+  .review .review-dock__keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.75rem;
+  }
+
+  /* The undo receipt sits inside the card now, so it takes the field tone. */
+  .review .review-focus .review-receipt--inline {
+    background: var(--bg);
+  }
+}
+
+/* The rail needs the width: 320px beside a card that still holds two columns. */
+@media (min-width: 1280px) {
+  .review .review-stage--rail {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+
+  .review .review-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 20px;
+  }
+
+  .review .review-rail__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding-bottom: 8px;
+  }
+
+  .review .review-rail__title {
+    font-size: 1.125rem;
+    line-height: 1.2;
+  }
+
+  .review .review-rail__count {
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+
+  .review .review-rail__list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .review .review-rail__item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 56px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 120ms ease;
+  }
+
+  .review .review-rail__item:hover {
+    background: var(--bg);
+  }
+
+  .review .review-rail__item--current,
+  .review .review-rail__item--current:hover {
+    background: var(--accent-soft);
+    cursor: default;
+  }
+
+  .review .review-rail__item:disabled {
+    cursor: progress;
+  }
+
+  .review .review-rail__dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-pill);
+    background: var(--progress-track);
+  }
+
+  .review .review-rail__item--current .review-rail__dot {
+    background: var(--accent);
+  }
+
+  .review .review-rail__text {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .review .review-rail__when {
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  .review .review-rail__route {
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .review .review-rail__miles {
+    flex: none;
+    font-size: 1.125rem;
+    letter-spacing: -0.02em;
   }
 }
 

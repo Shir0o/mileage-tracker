@@ -163,4 +163,29 @@ describe('App', () => {
     await user.click(within(review).getByRole('button', { name: 'Skip' }));
     expect(within(review).getByLabelText('Purpose note')).toHaveValue('Parking permit run');
   });
+  it('keeps one primary nav, and review shortcuts stay quiet on other tabs', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listTrips).mockResolvedValue({ trips: [makeTrip()], next_cursor: null });
+
+    render(<App />);
+
+    expect(screen.getAllByRole('navigation')).toHaveLength(1);
+    const review = screen.getByRole('region', { name: 'Review' });
+    await within(review).findByLabelText('Purpose note');
+
+    await user.click(screen.getByRole('button', { name: /Ledger/ }));
+    await user.keyboard('b');
+    await user.click(screen.getByRole('button', { name: /^Review/ }));
+
+    expect(within(review).getByRole('button', { name: 'Business' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+
+    await user.keyboard('b');
+    expect(within(review).getByRole('button', { name: 'Business' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
 });

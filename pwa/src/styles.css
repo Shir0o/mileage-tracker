@@ -643,6 +643,11 @@ h1 {
   text-align: center;
 }
 
+/* Brand block of the desktop sidebar; the phone bar has none. */
+.tab-bar__brand {
+  display: none;
+}
+
 @media (max-width: 374px) {
   .chip {
     padding: 0 2px;
@@ -657,6 +662,105 @@ h1 {
 
   .tab-bar__inner {
     padding: 8px 24px 10px;
+  }
+}
+
+/* Desktop: the tab bar becomes a left sidebar (same nav, same buttons) and the
+   page gains room. Below this width everything above is the phone layout. */
+@media (min-width: 1024px) {
+  html {
+    scroll-padding-bottom: 24px;
+  }
+
+  h1 {
+    font-size: 2rem;
+  }
+
+  .app-main {
+    max-width: none;
+    margin: 0 0 0 240px;
+    padding: calc(40px + env(safe-area-inset-top, 0px)) 48px 56px;
+  }
+
+  /* Ledger and Add trip keep the 720 column, centred in the content area. */
+  .app-view {
+    max-width: 720px;
+    margin: 0 auto;
+  }
+
+  .app-view--review {
+    max-width: 1180px;
+  }
+
+  .tab-bar {
+    top: 0;
+    right: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    width: 240px;
+    padding: calc(28px + env(safe-area-inset-top, 0px)) 20px 28px;
+    border-top: 0;
+    border-right: 1px solid var(--hairline);
+  }
+
+  .tab-bar__brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .tab-bar__mark {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-control);
+    background: var(--ink);
+    color: #ffffff;
+  }
+
+  .tab-bar__name {
+    font-family: var(--font-display);
+    font-size: 1.125rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .tab-bar__inner {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .tab-button {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 0.9375rem;
+    text-align: left;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  .tab-button:hover {
+    background: var(--bg);
+  }
+
+  .tab-button[aria-current='page'] {
+    background: var(--bg);
+  }
+
+  .tab-button__count {
+    position: static;
+    margin-left: auto;
+    font-size: 0.75rem;
+    font-weight: 600;
   }
 }
 
