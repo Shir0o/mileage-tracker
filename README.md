@@ -138,6 +138,7 @@ Configure Cloudflare Zero Trust Access (Free Tier) on your Worker custom domain 
 | `/` (PWA static assets), `/api/*` (except `/api/ingest/*`), `/authorize` | **Protect** (Allow your personal email / identity provider) | Cloudflare Access JWT (`Cf-Access-Jwt-Assertion`), verified by the Worker against cached JWKS + `aud`/`iss` |
 | `/api/ingest/*` | **Bypass** | Scoped Bearer token (`INGEST_TOKEN`) verified with constant-time comparison in the Worker |
 | `/mcp`, `/token`, `/register`, `/.well-known/*` | **Bypass** | OAuth 2.0 via `@cloudflare/workers-oauth-provider` backed by `OAUTH_KV` |
+| `/manifest.webmanifest`, `/sw.js`, `/sw-core.js`, `/icon*.{svg,png}`, `/apple-touch-icon.png` | **Bypass** | Static PWA install assets. Browsers fetch the manifest and icons without Access cookies; leaving these protected breaks installability and service-worker registration |
 
 > **Important:** `backend/wrangler.jsonc` configures `assets.run_worker_first` for `["/api/*", "/mcp", "/.well-known/*", "/authorize", "/token", "/register"]` so those routes always pass through Worker authentication before static asset fallback.
 
@@ -146,7 +147,7 @@ Configure Cloudflare Zero Trust Access (Free Tier) on your Worker custom domain 
 1. Deploy once so the Worker has a hostname (Workers → your Worker → Settings → Domains & Routes).
 2. In **Zero Trust → Access → Applications**, add a **Self-hosted** application for that hostname.
 3. Add an **Allow** policy for your own identity (email, Google, etc.). This gates the PWA and the `/authorize` consent page.
-4. Add **Bypass** policies for `/api/ingest/*`, `/mcp`, `/token`, `/register`, and `/.well-known/*`. Put these path-specific policies ahead of the catch-all Allow policy.
+4. Add **Bypass** policies for `/api/ingest/*`, `/mcp`, `/token`, `/register`, `/.well-known/*`, and the PWA install assets (`/manifest.webmanifest`, `/sw.js`, `/sw-core.js`, `/icon.svg`, `/icon-192.png`, `/icon-512.png`, `/icon-maskable.svg`, `/icon-maskable-512.png`, `/apple-touch-icon.png`). Put these path-specific policies ahead of the catch-all Allow policy. Keep `/` itself protected so the app shell and API still require Access.
 5. Copy the application's **Application Audience (AUD) Tag** into `CF_ACCESS_AUD` in `backend/wrangler.jsonc`, store your team domain with `npx wrangler secret put CF_ACCESS_TEAM_DOMAIN` and the email your Allow policy admits with `npx wrangler secret put OWNER_EMAIL`, then redeploy.
 
 The Worker independently verifies `Cf-Access-Jwt-Assertion` (RS256 signature against cached JWKS from `https://<team-domain>/cdn-cgi/access/certs`, plus `aud`, `iss`, `exp`, and `nbf`). When a JWT is missing or invalid, `/api/*` returns `401` JSON instead of serving data. A valid JWT whose `email` claim is not `OWNER_EMAIL` (compared case-insensitively) gets `403`, and so does every request while `OWNER_EMAIL` is unset.
