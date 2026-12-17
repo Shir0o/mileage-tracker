@@ -123,7 +123,7 @@ const batchTripsSchema = z.union([
 
 export type BatchRestoreEntry = z.infer<typeof batchRestoreEntrySchema>;
 
-export async function handleListTrips(request: Request, env: Env): Promise<Response> {
+export async function handleListTrips(request: Request, env: Env, tenantId: string): Promise<Response> {
   const url = new URL(request.url);
   const parsedQuery = listTripsQuerySchema.safeParse(Object.fromEntries(url.searchParams));
   if (!parsedQuery.success) {
@@ -133,8 +133,8 @@ export async function handleListTrips(request: Request, env: Env): Promise<Respo
   }
 
   const query = parsedQuery.data;
-  const conditions: string[] = [];
-  const bindings: (string | number)[] = [];
+  const conditions: string[] = ['owner_id = ?'];
+  const bindings: (string | number)[] = [tenantId];
 
   if (query.review_status !== undefined) {
     conditions.push('review_status = ?');
@@ -199,7 +199,12 @@ export async function handleListTrips(request: Request, env: Env): Promise<Respo
   return json({ trips, next_cursor: nextCursor });
 }
 
-export async function handlePatchTrip(request: Request, env: Env, rawId: string): Promise<Response> {
+export async function handlePatchTrip(
+  request: Request,
+  env: Env,
+  rawId: string,
+  tenantId: string,
+): Promise<Response> {
   const id = rawId.trim();
   if (id.length === 0 || id.length > MAX_ID_LENGTH) {
     return apiError(400, 'invalid_id', 'Trip id must be between 1 and 128 characters');
@@ -222,17 +227,17 @@ export async function handlePatchTrip(request: Request, env: Env, rawId: string)
     return apiError(400, 'empty_patch', 'Provide at least one field to update');
   }
 
-  const existing = await findTrip(env, id);
+  const existing = await findTrip(env, id, tenantId);
   if (existing === null) {
     return apiError(404, 'trip_not_found', `No trip with id ${id}`);
   }
 
   const { assignments, values } = buildUpdateAssignments(patch);
-  await env.DB.prepare(`UPDATE trips SET ${assignments.join(', ')} WHERE id = ?`)
-    .bind(...values, id)
+  await env.DB.prepare(`UPDATE trips SET ${assignments.join(', ')} WHERE id = ? AND owner_id = ?`)
+    .bind(...values, id, tenantId)
     .run();
 
-  const updated = await findTrip(env, id);
+  const updated = await findTrip(env, id, tenantId);
   if (updated === null) {
     return apiError(404, 'trip_not_found', `No trip with id ${id}`);
   }
@@ -252,7 +257,11 @@ export async function handlePatchTrip(request: Request, env: Env, rawId: string)
  * rows and `previous`, each trip's review state from before the write, ready
  * to send back as `{ restore: previous }`.
  */
-export async function handleBatchPatchTrips(request: Request, env: Env): Promise<Response> {
+export async function handleBatchPatchTrips(
+  request: Request,
+  env: Env,
+  tenantId: string,
+): Promise<Response> {
   const body = await readJsonBody(request);
   if (!body.ok) {
     return apiError(400, 'invalid_json', 'Request body must be valid JSON');
@@ -273,7 +282,7 @@ export async function handleBatchPatchTrips(request: Request, env: Env): Promise
     });
   }
 
-  const existing = await selectTripsByIds(env, ids);
+  const existing = await selectTripsByIds(env, ids, tenantId);
   const found = new Set(existing.map((trip) => trip.id));
   const missing = ids.filter((id) => !found.has(id));
   if (missing.length > 0) {
@@ -285,9 +294,9 @@ export async function handleBatchPatchTrips(request: Request, env: Env): Promise
   const previous = existing.map(reviewState);
   const writes =
     'restore' in input
-      ? buildRestoreStatements(env, input.restore)
-      : buildBatchStatements(env, input.ids, input.fields);
-  const results = await env.DB.batch<TripRow>([...writes, ...selectStatements(env, ids)]);
+      ? buildRestoreStatements(env, input.restore, tenantId)
+      : buildBatchStatements(env, input.ids, input.fields, tenantId);
+  const results = await env.DB.batch<TripRow>([...writes, ...selectStatements(env, ids, tenantId)]);
   const updated = results.slice(writes.length).flatMap((result) => result.results ?? []);
   updated.sort(newestFirst);
 
@@ -317,14 +326,16 @@ function chunk<T>(items: T[]): T[][] {
   return chunks;
 }
 
-function selectStatements(env: Env, ids: string[]): D1PreparedStatement[] {
+function selectStatements(env: Env, ids: string[], tenantId: string): D1PreparedStatement[] {
   return chunk(ids).map((idChunk) =>
-    env.DB.prepare(`SELECT * FROM trips WHERE id IN (${idChunk.map(() => '?').join(', ')})`).bind(...idChunk),
+    env.DB.prepare(
+      `SELECT * FROM trips WHERE owner_id = ? AND id IN (${idChunk.map(() => '?').join(', ')})`,
+    ).bind(tenantId, ...idChunk),
   );
 }
 
-async function selectTripsByIds(env: Env, ids: string[]): Promise<TripRow[]> {
-  const results = await env.DB.batch<TripRow>(selectStatements(env, ids));
+async function selectTripsByIds(env: Env, ids: string[], tenantId: string): Promise<TripRow[]> {
+  const results = await env.DB.batch<TripRow>(selectStatements(env, ids, tenantId));
   return results.flatMap((result) => result.results ?? []);
 }
 
@@ -332,6 +343,7 @@ function buildBatchStatements(
   env: Env,
   ids: string[],
   fields: z.infer<typeof batchFieldsSchema>,
+  tenantId: string,
 ): D1PreparedStatement[] {
   const assignments: string[] = [];
   const values: (string | null)[] = [];
@@ -358,13 +370,17 @@ function buildBatchStatements(
 
   return chunk(ids).map((idChunk) =>
     env.DB.prepare(
-      `UPDATE trips SET ${assignments.join(', ')} WHERE id IN (${idChunk.map(() => '?').join(', ')})`,
-    ).bind(...values, ...idChunk),
+      `UPDATE trips SET ${assignments.join(', ')} WHERE owner_id = ? AND id IN (${idChunk.map(() => '?').join(', ')})`,
+    ).bind(...values, tenantId, ...idChunk),
   );
 }
 
 /** Restores group trips that share the same previous state, so most undos are one statement. */
-function buildRestoreStatements(env: Env, entries: BatchRestoreEntry[]): D1PreparedStatement[] {
+function buildRestoreStatements(
+  env: Env,
+  entries: BatchRestoreEntry[],
+  tenantId: string,
+): D1PreparedStatement[] {
   const groups = new Map<string, { entry: BatchRestoreEntry; ids: string[] }>();
   for (const entry of entries) {
     const key = JSON.stringify([entry.category, entry.purpose_note, entry.review_status, entry.reviewed_at]);
@@ -378,8 +394,8 @@ function buildRestoreStatements(env: Env, entries: BatchRestoreEntry[]): D1Prepa
   return [...groups.values()].flatMap(({ entry, ids }) =>
     chunk(ids).map((idChunk) =>
       env.DB.prepare(
-        `UPDATE trips SET category = ?, purpose_note = ?, review_status = ?, reviewed_at = ? WHERE id IN (${idChunk.map(() => '?').join(', ')})`,
-      ).bind(entry.category, entry.purpose_note, entry.review_status, entry.reviewed_at, ...idChunk),
+        `UPDATE trips SET category = ?, purpose_note = ?, review_status = ?, reviewed_at = ? WHERE owner_id = ? AND id IN (${idChunk.map(() => '?').join(', ')})`,
+      ).bind(entry.category, entry.purpose_note, entry.review_status, entry.reviewed_at, tenantId, ...idChunk),
     ),
   );
 }
@@ -389,7 +405,11 @@ function buildRestoreStatements(env: Env, entries: BatchRestoreEntry[]): D1Prepa
  * marked `manual` for both distance and trigger so the tax record shows the
  * mileage was entered rather than measured, and it lands in the review queue.
  */
-export async function handleCreateTrip(request: Request, env: Env): Promise<Response> {
+export async function handleCreateTrip(
+  request: Request,
+  env: Env,
+  tenantId: string,
+): Promise<Response> {
   const body = await readJsonBody(request);
   if (!body.ok) {
     return apiError(400, 'invalid_json', 'Request body must be valid JSON');
@@ -406,15 +426,16 @@ export async function handleCreateTrip(request: Request, env: Env): Promise<Resp
   const id = crypto.randomUUID();
   await env.DB.prepare(
     `INSERT INTO trips (
-      id, vehicle_name, started_at, ended_at,
+      id, owner_id, vehicle_name, started_at, ended_at,
       start_lat, start_lng, end_lat, end_lng,
       start_address, end_address, distance_miles, encoded_polyline,
       category, purpose_note, review_status, distance_source, trigger_source,
       captured_at, reviewed_at, gap_dismissed_reason, gap_dismissed_prev_trip_id
-    ) VALUES (?, ?, ?, ?, NULL, NULL, NULL, NULL, ?, ?, ?, NULL, ?, ?, 'unreviewed', 'manual', 'manual', ?, NULL, NULL, NULL)`,
+    ) VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?, ?, ?, NULL, ?, ?, 'unreviewed', 'manual', 'manual', ?, NULL, NULL, NULL)`,
   )
     .bind(
       id,
+      tenantId,
       trip.vehicle_name,
       new Date(trip.started_at).toISOString(),
       new Date(trip.ended_at).toISOString(),
@@ -427,17 +448,21 @@ export async function handleCreateTrip(request: Request, env: Env): Promise<Resp
     )
     .run();
 
-  const created = await findTrip(env, id);
+  const created = await findTrip(env, id, tenantId);
   return json({ trip: created }, { status: 201 });
 }
 
 /** `DELETE /api/trips/:id` removes a trip that should not be in the log at all. */
-export async function handleDeleteTrip(env: Env, rawId: string): Promise<Response> {
+export async function handleDeleteTrip(
+  env: Env,
+  rawId: string,
+  tenantId: string,
+): Promise<Response> {
   const id = rawId.trim();
   if (id.length === 0 || id.length > MAX_ID_LENGTH) {
     return apiError(400, 'invalid_id', 'Trip id must be between 1 and 128 characters');
   }
-  const result = await env.DB.prepare('DELETE FROM trips WHERE id = ?').bind(id).run();
+  const result = await env.DB.prepare('DELETE FROM trips WHERE id = ? AND owner_id = ?').bind(id, tenantId).run();
   if ((result.meta.changes ?? 0) === 0) {
     return apiError(404, 'trip_not_found', `No trip with id ${id}`);
   }
@@ -484,7 +509,9 @@ function buildUpdateAssignments(patch: PatchTripInput): {
   return { assignments, values };
 }
 
-async function findTrip(env: Env, id: string): Promise<TripRow | null> {
-  const trip = await env.DB.prepare('SELECT * FROM trips WHERE id = ?').bind(id).first<TripRow>();
+async function findTrip(env: Env, id: string, tenantId: string): Promise<TripRow | null> {
+  const trip = await env.DB.prepare('SELECT * FROM trips WHERE id = ? AND owner_id = ?')
+    .bind(id, tenantId)
+    .first<TripRow>();
   return trip ?? null;
 }

@@ -215,12 +215,17 @@ describe('owner identity (OWNER_EMAIL)', () => {
     expect(result).toBeNull();
   });
 
-  it('refuses a valid Access JWT for a different identity with 403', async () => {
+  it('keeps the owner-only check for MCP consent', async () => {
     mockJwks(signingKey.jwk);
     jwksMockRegistered = true;
 
     const token = await signAccessJwt(signingKey, { email: 'someone-else@example.com' });
-    await expectApiError(await getTrips('', { 'Cf-Access-Jwt-Assertion': token }), 403, 'forbidden');
+    const result = await requireAccessAuth(
+      new Request(`${BASE_URL}/api/trips`, { headers: { 'Cf-Access-Jwt-Assertion': token } }),
+      env as unknown as Env,
+    );
+    expect(result).not.toBeNull();
+    await expectApiError(result as Response, 403, 'forbidden');
   });
 
   it('refuses a valid Access JWT that carries no email with 403', async () => {
@@ -239,6 +244,68 @@ describe('owner identity (OWNER_EMAIL)', () => {
     const result = await checkOwner({}, { OWNER_EMAIL: '   ' });
     expect(result).not.toBeNull();
     await expectApiError(result as Response, 403, 'forbidden');
+  });
+});
+
+describe('multi-user isolation', () => {
+  async function otherHeaders(): Promise<Record<string, string>> {
+    if (!jwksMockRegistered) {
+      mockJwks(signingKey.jwk);
+      jwksMockRegistered = true;
+    }
+    return {
+      'Cf-Access-Jwt-Assertion': await signAccessJwt(signingKey, {
+        email: 'other-driver@example.com',
+      }),
+    };
+  }
+
+  it('allows another signed-in identity to read its own empty list', async () => {
+    await seedTrip({ id: 'owner-trip' });
+    const response = await getTrips('', await otherHeaders());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ trips: [], next_cursor: null });
+  });
+
+  it('does not let another identity patch or delete the owner trip', async () => {
+    await seedTrip({ id: 'owner-trip' });
+    const headers = await otherHeaders();
+
+    const patched = await patchTrip('owner-trip', { category: 'business' }, headers);
+    await expectApiError(patched, 404, 'trip_not_found');
+
+    const deleted = await SELF.fetch(`${BASE_URL}/api/trips/owner-trip`, {
+      method: 'DELETE',
+      headers,
+    });
+    await expectApiError(deleted, 404, 'trip_not_found');
+    expect((await getTripRow('owner-trip'))?.owner_id).toBe('owner');
+  });
+
+  it('keeps trips created by another identity out of the owner list', async () => {
+    const headers = await otherHeaders();
+    const created = await SELF.fetch(`${BASE_URL}/api/trips`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify({
+        vehicle_name: 'Other car',
+        started_at: '2026-04-01T10:00:00.000Z',
+        ended_at: '2026-04-01T10:20:00.000Z',
+        distance_miles: 5,
+      }),
+    });
+    expect(created.status).toBe(201);
+
+    const ownerList = (await (await getTrips('', await accessHeaders())).json()) as {
+      trips: Array<{ owner_id: string }>;
+    };
+    expect(ownerList.trips).toEqual([]);
+
+    const otherList = (await (await getTrips('', headers)).json()) as {
+      trips: Array<{ owner_id: string }>;
+    };
+    expect(otherList.trips).toHaveLength(1);
+    expect(otherList.trips[0]?.owner_id).not.toBe('owner');
   });
 });
 

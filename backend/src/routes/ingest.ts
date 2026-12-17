@@ -57,12 +57,12 @@ const ingestTripSchema = z
 
 const INSERT_TRIP_SQL = `
   INSERT OR IGNORE INTO trips (
-    id, vehicle_name, started_at, ended_at,
+    id, owner_id, vehicle_name, started_at, ended_at,
     start_lat, start_lng, end_lat, end_lng,
     start_address, end_address, distance_miles, encoded_polyline,
     category, purpose_note, review_status, distance_source, trigger_source,
     captured_at, reviewed_at, gap_dismissed_reason, gap_dismissed_prev_trip_id
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unreviewed', ?, ?, ?, NULL, NULL, NULL)
+  ) VALUES (?, 'owner', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unreviewed', ?, ?, ?, NULL, NULL, NULL)
 `;
 
 export async function handleIngestTrip(request: Request, env: Env, rawId: string): Promise<Response> {
