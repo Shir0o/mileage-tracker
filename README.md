@@ -2,7 +2,7 @@
 
 A \$0/month personal and business tax mileage tracker built for Pixel 10 Pro, consisting of:
 
-- **`backend/`** — Cloudflare Workers + Cloudflare D1 TypeScript API, Static Assets host, Remote MCP server for Claude, and (Phase 2) weekly Google Drive backup Cron.
+- **`backend/`** — Cloudflare Workers + Cloudflare D1 TypeScript API, Static Assets host, Remote MCP server for Claude, a 6-hourly Cron that reads your Tempo time log from Google Drive, and (Phase 2) a weekly Google Drive backup Cron.
 - **`pwa/`** — Mobile-first Vite + React + TypeScript review queue and tax export PWA hosted on the same Cloudflare Worker origin.
 - **`android/`** — Thin Kotlin capture app, installed from Google Play, using Companion Device Manager (`CompanionDeviceService`), `ActivityRecognition` `IN_VEHICLE` Classic Bluetooth fallback, 4-minute disconnect grace window, Room offline buffer, WorkManager sync, and daily health watchdog.
 
@@ -103,6 +103,7 @@ npm run db:migrate:local
   - `CF_ACCESS_AUD` — Application Audience (AUD) tag from Cloudflare Access
   - `GAP_THRESHOLD_METERS` — Distance-jump gap threshold in meters (`"400"`)
   - `ALLOW_DEV_AUTH_BYPASS` — Must remain `"false"` in production
+  - `TEMPO_TIME_ZONE` — IANA time zone of the wall-clock times in your Tempo CSV (`"America/Los_Angeles"`)
   - `GDRIVE_FOLDER_ID` *(Phase 2)* — Target Google Drive folder ID for weekly backups
 - **Encrypted Worker Secrets (never commit; provision via `wrangler secret put`):**
 
@@ -112,11 +113,13 @@ npx wrangler secret put INGEST_TOKEN          # Scoped Bearer token for Android 
 npx wrangler secret put OWNER_EMAIL           # The one email allowed through Cloudflare Access
 npx wrangler secret put CF_ACCESS_TEAM_DOMAIN # Zero Trust team domain, e.g. your-team.cloudflareaccess.com
 
-# Phase 2 secrets:
-# npx wrangler secret put ORS_API_KEY
+# Optional: Tempo sync from Google Drive (see "Google Drive OAuth" below)
 # npx wrangler secret put GDRIVE_CLIENT_ID
 # npx wrangler secret put GDRIVE_CLIENT_SECRET
 # npx wrangler secret put GDRIVE_REFRESH_TOKEN
+
+# Phase 2 secrets:
+# npx wrangler secret put ORS_API_KEY
 ```
 
 `OWNER_EMAIL` and `CF_ACCESS_TEAM_DOMAIN` identify the owner, so they live in secrets
@@ -169,6 +172,9 @@ The Worker independently verifies `Cf-Access-Jwt-Assertion` (RS256 signature aga
 | `DELETE` | `/api/trips/:id` | Cloudflare Access JWT | Permanently removes a trip. Returns `{ id, deleted: true }` or `404`. |
 | `GET` | `/api/export.csv` | Cloudflare Access JWT | Tax CSV for `?year=YYYY` or `?from=YYYY-MM-DD&to=YYYY-MM-DD`. Exports reviewed trips only, ordered oldest-first, RFC 4180 escaped. |
 | `GET` | `/api/export/summary` | Cloudflare Access JWT | Per-year ledger for the export screen: reviewed trips and miles by category, plus unreviewed trips and miles, newest year first. Years use the CSV's UTC boundaries. |
+| `GET` | `/api/tempo/status` | Cloudflare Access JWT | Tempo sync state: `{ configured, synced_at, record_count, latest_ended_at, last_error, last_attempt_at }`. `configured` is true only for the owner when the `GDRIVE_*` secrets are set. |
+| `POST` | `/api/tempo/sync` | Cloudflare Access JWT (owner) | Reads the Tempo CSV from Google Drive now and replaces the stored records; returns the status shape. `409 tempo_not_configured` without the secrets (or for other users), `502 tempo_drive_error` / `502 tempo_csv_invalid` when Google or the file fails (recorded as `last_error`). |
+| `GET` | `/api/tempo/records` | Cloudflare Access JWT | `?from=&to=` (dates or timestamps, at most 62 days apart). Returns `{ records: [{ activity, started_at, ended_at, comment, categories }], truncated }`, oldest first, for records overlapping the range, at most 2000. |
 
 Errors are JSON: `{ "error": { "code": "...", "message": "...", "details"?: ... } }`.
 
@@ -214,14 +220,22 @@ If a column is detected wrongly, name it: `--map distance="Business Miles"`. Use
 
 ---
 
-## Phase 2: Google OAuth (`drive.file`) Refresh Token Setup
+## Google Drive OAuth: Tempo Sync (and the Phase 2 Backup)
 
-Weekly Google Drive backups run via a Cloudflare Worker Cron Trigger (`0 6 * * 0`) using a personal Google OAuth 2.0 refresh token (avoiding Google Service Account 0 GB personal Gmail quota limits):
+If you track time with the Tempo app, the Worker can read its log so the review screen can suggest a purpose note from what you wrote for a drive. Tempo keeps `tempo_records_automatic.csv` in a `Time track` folder at the root of your Google Drive and updates it in place. A Cron Trigger (`0 */6 * * *`, every 6 hours) and `POST /api/tempo/sync` download that one file, convert its local times to UTC using `TEMPO_TIME_ZONE`, and replace the owner's `tempo_records` rows in D1. Without the three `GDRIVE_*` secrets the Cron skips quietly and the API reports `configured: false`.
 
-1. In Google Cloud Console, enable the **Google Drive API** and configure the OAuth consent screen.
-2. **Publish** the OAuth consent screen to production (an unpublished "Testing" app expires refresh tokens after 7 days). Restrict usage to your own account by requesting only the narrow `https://www.googleapis.com/auth/drive.file` scope.
-3. Create a Desktop/Web OAuth client (`GDRIVE_CLIENT_ID`, `GDRIVE_CLIENT_SECRET`), complete one offline consent flow (`access_type=offline&prompt=consent`) to obtain `GDRIVE_REFRESH_TOKEN`, and store all three via `wrangler secret put`.
-4. Set the destination folder ID in `GDRIVE_FOLDER_ID` inside `backend/wrangler.jsonc`.
+The Worker uses a personal Google OAuth 2.0 refresh token for your own account (no service account):
+
+1. In Google Cloud Console, create a project, enable the **Google Drive API**, and configure the OAuth consent screen (External, with your own address as a test user while setting up).
+2. Request the scope `https://www.googleapis.com/auth/drive.readonly`. Tempo created the CSV, so the narrower `drive.file` scope (files this app created) cannot read it. When the Phase 2 weekly backup lands, add `https://www.googleapis.com/auth/drive.file` to the same consent.
+3. `drive.readonly` is a **restricted** scope: it can read every file in the Drive it was granted for. It is used here only for your own account, and the Worker only ever queries the `Time track` folder and `tempo_records_automatic.csv` inside it. For personal use you do not need Google's verification; you will see an "unverified app" warning during consent, which is expected.
+4. **Publish** the consent screen to production; it can stay unverified for your own use. A "Testing" app's refresh tokens expire after 7 days.
+5. Create an OAuth client (Desktop or Web) for `GDRIVE_CLIENT_ID` and `GDRIVE_CLIENT_SECRET`, complete one offline consent flow (`access_type=offline&prompt=consent`, scope as above) to obtain `GDRIVE_REFRESH_TOKEN`, and store all three with `npx wrangler secret put`.
+6. Set `TEMPO_TIME_ZONE` in `backend/wrangler.jsonc` if your Tempo times are not in `America/Los_Angeles`, apply migration `0004_tempo_records.sql` (`npm run db:migrate:remote`), and deploy.
+
+To turn it off, delete the three secrets (`npx wrangler secret delete GDRIVE_REFRESH_TOKEN`, etc.) and revoke the app's access at <https://myaccount.google.com/permissions>. Stored records stay in D1 until you remove them: `npx wrangler d1 execute mileage-tracker --remote --command "DELETE FROM tempo_records; DELETE FROM tempo_sync;"`.
+
+For the Phase 2 weekly backup (not built yet), set the destination folder ID in `GDRIVE_FOLDER_ID` inside `backend/wrangler.jsonc`.
 
 ---
 

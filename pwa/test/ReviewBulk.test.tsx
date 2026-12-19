@@ -15,6 +15,9 @@ vi.mock('../src/api', async (importOriginal) => {
   return {
     ...actual,
     listTrips: vi.fn(),
+    fetchTempoStatus: vi.fn().mockResolvedValue({ configured: false }),
+    listTempoRecords: vi.fn().mockResolvedValue([]),
+    syncTempo: vi.fn(),
     batchUpdateTrips: vi.fn(),
     restoreTrips: vi.fn(),
   };

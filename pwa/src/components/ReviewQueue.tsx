@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   SessionExpiredError,
   deleteTrip,
@@ -10,7 +10,10 @@ import {
   type TripCategory,
   type UpdateTripPayload,
 } from '../api';
+import { matchTempoRecord, type TempoMatch } from '../tempoMatch';
 import BulkReview from './BulkReview';
+import { TempoBox, TempoStatusCard } from './TempoPanels';
+import { useTempo } from './useTempo';
 import {
   CATEGORY_LABELS,
   formatDateTime,
@@ -492,6 +495,21 @@ export default function ReviewQueue({
   const current = isQueue
     ? (pending.find((trip) => trip.id === currentId) ?? pending[0] ?? null)
     : null;
+  const tempo = useTempo(trips, active && filter === 'unreviewed');
+  const [tempoDismissed, setTempoDismissed] = useState<Record<string, true>>({});
+  const tempoMatches = useMemo(() => {
+    const matches: Record<string, TempoMatch> = {};
+    if (tempo.records.length === 0) {
+      return matches;
+    }
+    for (const trip of trips) {
+      const match = matchTempoRecord(trip, tempo.records);
+      if (match !== null && (match.record.comment ?? '').trim() !== '') {
+        matches[trip.id] = match;
+      }
+    }
+    return matches;
+  }, [trips, tempo.records]);
   const currentIndex = current === null ? -1 : pending.indexOf(current);
   const leftAfterCurrent = pending.length - currentIndex - 1;
 
@@ -1219,6 +1237,14 @@ export default function ReviewQueue({
               No category yet. Choose one to confirm this drive.
             </p>
           ) : null}
+          {tempoMatches[trip.id] !== undefined && tempoDismissed[trip.id] === undefined ? (
+            <TempoBox
+              match={tempoMatches[trip.id]}
+              note={draft.purpose_note}
+              onUse={(comment) => updateDraft(trip, { purpose_note: comment })}
+              onDismiss={() => setTempoDismissed((existing) => ({ ...existing, [trip.id]: true }))}
+            />
+          ) : null}
           {cardError !== undefined ? (
             <p className="card-alert review-dock__alert" id={errorId} role="alert">
               {cardError}
@@ -1463,10 +1489,19 @@ export default function ReviewQueue({
             const isCurrent = trip.id === currentTrip.id;
             const draft = drafts[trip.id] ?? draftFromTrip(trip);
             const route = `${draft.start_address.trim() || 'No start'} → ${draft.end_address.trim() || 'No destination'}`;
+            const tempoComment =
+              tempoDismissed[trip.id] === undefined
+                ? (tempoMatches[trip.id]?.record.comment?.trim() ?? '')
+                : '';
             return (
               <li key={trip.id}>
                 <button
                   type="button"
+                  aria-label={
+                    tempoComment !== ''
+                      ? `${formatDay(trip.started_at)} · ${formatTime(trip.started_at)}, ${route}, ${formatMiles(changedMiles(trip, draft) ?? trip.distance_miles)} miles`
+                      : undefined
+                  }
                   className={`review-rail__item${isCurrent ? ' review-rail__item--current' : ''}`}
                   aria-current={isCurrent ? 'true' : undefined}
                   disabled={saving !== null}
@@ -1481,7 +1516,7 @@ export default function ReviewQueue({
                     <span className="review-rail__when">
                       {`${formatDay(trip.started_at)} · ${formatTime(trip.started_at)}`}
                     </span>
-                    <span className="review-rail__route">{route}</span>
+                    <span className="review-rail__route">{tempoComment !== '' ? tempoComment : route}</span>
                   </span>
                   <span className="figure review-rail__miles">
                     {formatMiles(changedMiles(trip, draft) ?? trip.distance_miles)}
@@ -1491,6 +1526,14 @@ export default function ReviewQueue({
             );
           })}
         </ol>
+        {tempo.status !== null ? (
+          <TempoStatusCard
+            status={tempo.status}
+            syncing={tempo.syncing}
+            error={tempo.syncError}
+            onSync={() => void tempo.sync()}
+          />
+        ) : null}
       </aside>
     );
   }

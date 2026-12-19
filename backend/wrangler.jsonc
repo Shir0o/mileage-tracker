@@ -48,7 +48,15 @@
   "vars": {
     "CF_ACCESS_AUD": "b951960725bfde658295cb1efff403465ed8bba5c8e31eb9b44ae7076c084684",
     "GAP_THRESHOLD_METERS": "400",
-    "ALLOW_DEV_AUTH_BYPASS": "false"
+    "ALLOW_DEV_AUTH_BYPASS": "false",
+    // Zone of the wall-clock times in the owner's Tempo CSV (no offset in the file).
+    "TEMPO_TIME_ZONE": "America/Los_Angeles"
+  },
+
+  // Every 6 hours: read the owner's Tempo log from Google Drive (skipped when
+  // the GDRIVE_* secrets are not set).
+  "triggers": {
+    "crons": ["0 */6 * * *"]
   }
 
   // Worker Secrets (never commit these; set with `wrangler secret put <NAME>`;
@@ -59,11 +67,15 @@
   //   CF_ACCESS_TEAM_DOMAIN Cloudflare Access team domain
   //                         (`<team>.cloudflareaccess.com`).
   //
-  // Phase 2 secrets:
-  //   ORS_API_KEY           OpenRouteService key for gap routing.
+  // Google Drive (Tempo sync now; weekly backup later). Leave unset to turn
+  // Tempo sync off:
   //   GDRIVE_CLIENT_ID      Google OAuth client id.
   //   GDRIVE_CLIENT_SECRET  Google OAuth client secret.
-  //   GDRIVE_REFRESH_TOKEN  Google OAuth refresh token (drive.file scope).
+  //   GDRIVE_REFRESH_TOKEN  The owner's Google OAuth refresh token
+  //                         (drive.readonly scope; plus drive.file for backups).
+  //
+  // Phase 2 secrets:
+  //   ORS_API_KEY           OpenRouteService key for gap routing.
   //
   // Phase 2 vars: GDRIVE_FOLDER_ID.
 }

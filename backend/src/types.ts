@@ -31,6 +31,17 @@ export interface Env {
   OWNER_EMAIL?: string;
   /** Secret: scoped bearer token used by the Android capture app. */
   INGEST_TOKEN?: string;
+  /** Secret: Google OAuth client id used for the Drive refresh token. */
+  GDRIVE_CLIENT_ID?: string;
+  /** Secret: Google OAuth client secret. */
+  GDRIVE_CLIENT_SECRET?: string;
+  /**
+   * Secret: the owner's Google OAuth refresh token. Needs the `drive.readonly`
+   * scope to read the Tempo CSV (another app's file). Unset = Tempo sync off.
+   */
+  GDRIVE_REFRESH_TOKEN?: string;
+  /** IANA zone the Tempo CSV's wall-clock times are in. Default America/Los_Angeles. */
+  TEMPO_TIME_ZONE?: string;
   /** KV namespace backing the MCP OAuth provider (clients, grants, tokens). */
   OAUTH_KV: KVNamespace;
   /** Injected by `@cloudflare/workers-oauth-provider` before the default handler runs. */

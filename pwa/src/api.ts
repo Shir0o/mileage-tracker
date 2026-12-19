@@ -336,3 +336,53 @@ export async function fetchExportSummary(): Promise<ExportYearSummary[]> {
   const result = await requestJson<{ years?: ExportYearSummary[] }>('/api/export/summary');
   return result?.years ?? [];
 }
+
+/** One entry from the owner's Tempo time log, synced from Google Drive. */
+export interface TempoRecord {
+  /** Tempo activity name; drives are usually "Commute". */
+  activity: string;
+  /** UTC ISO instant. */
+  started_at: string;
+  /** UTC ISO instant. */
+  ended_at: string;
+  /** What the owner wrote for this entry; the purpose-note suggestion. */
+  comment: string | null;
+  categories: string | null;
+}
+
+export interface TempoStatus {
+  /** True only for the owner, when the Worker has Google Drive secrets. */
+  configured: boolean;
+  /** Last successful sync, or `null` if none. */
+  synced_at: string | null;
+  record_count: number;
+  latest_ended_at: string | null;
+  /** Why the latest attempt failed; `null` after a successful sync. */
+  last_error: string | null;
+  last_attempt_at: string | null;
+}
+
+export interface ListTempoRecordsResponse {
+  records: TempoRecord[];
+  /** True when more than 2000 records overlap the range and the rest were left out. */
+  truncated: boolean;
+}
+
+export async function fetchTempoStatus(): Promise<TempoStatus> {
+  return requestJson<TempoStatus>('/api/tempo/status');
+}
+
+/** Reads the Tempo log from Google Drive now; resolves to the new status. */
+export async function syncTempo(): Promise<TempoStatus> {
+  return requestJson<TempoStatus>('/api/tempo/sync', { method: 'POST' });
+}
+
+/**
+ * Tempo records overlapping `[from, to]`, oldest first. Bounds are ISO dates or
+ * timestamps at most 62 days apart.
+ */
+export async function listTempoRecords(from: string, to: string): Promise<TempoRecord[]> {
+  const search = new URLSearchParams({ from, to });
+  const result = await requestJson<ListTempoRecordsResponse>(`/api/tempo/records?${search.toString()}`);
+  return result?.records ?? [];
+}
