@@ -6,12 +6,16 @@ import {
   listTrips,
   updateTrip,
   type ListTripsParams,
+  type PlaceCategory,
   type Trip,
   type TripCategory,
   type UpdateTripPayload,
 } from '../api';
+import { labelFor, type TripStop } from '../places';
+import { usePlaces } from '../placesContext';
 import { matchTempoRecord, type TempoMatch } from '../tempoMatch';
 import BulkReview from './BulkReview';
+import PlaceForm, { nameFromAddress } from './PlaceForm';
 import { TempoBox, TempoStatusCard } from './TempoPanels';
 import { useTempo } from './useTempo';
 import {
@@ -67,6 +71,9 @@ const MAX_SEGMENTS = 20;
 
 /** How many drives the desktop "Up next" rail lists, the current one included. */
 const UP_NEXT_COUNT = 6;
+
+/** Height of the muted street-address line under a saved place's name, in px. */
+const SUB_LINE_PX = 18;
 
 const HEADING_ID = 'review-heading';
 
@@ -393,6 +400,11 @@ export default function ReviewQueue({
   /** Select mode: checkboxes and bulk actions in place of the queue or list. */
   const [selectMode, setSelectMode] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const savedPlaces = usePlaces();
+  /** The one inline place form that is open: which drive and end, and the place when editing. */
+  const [placeEditor, setPlaceEditor] = useState<{ tripId: string; stop: TripStop } | null>(null);
+  const [placeBusy, setPlaceBusy] = useState(false);
+  const [placeError, setPlaceError] = useState<string | null>(null);
   const [saving, setSaving] = useState<{ id: string; action: SavingAction } | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
@@ -600,6 +612,41 @@ export default function ReviewQueue({
         return next;
       });
     }
+  }
+
+  function openPlaceEditor(trip: Trip, stop: TripStop) {
+    setPlaceError(null);
+    setPlaceEditor({ tripId: trip.id, stop });
+  }
+
+  function closePlaceEditor() {
+    setPlaceEditor(null);
+    setPlaceError(null);
+  }
+
+  /** Runs one place change; failures stay in the form, a lapsed session shows the usual panel. */
+  async function runPlaceChange(work: () => Promise<void>, announcement: string) {
+    setPlaceBusy(true);
+    setPlaceError(null);
+    try {
+      await work();
+      setPlaceEditor(null);
+      setAnnouncement(announcement);
+    } catch (err) {
+      if (err instanceof SessionExpiredError) {
+        setSessionExpired(true);
+      } else {
+        setPlaceError("Couldn't save the place. Try again.");
+      }
+    } finally {
+      setPlaceBusy(false);
+    }
+  }
+
+  function stopCoordinates(trip: Trip, stop: TripStop): { lat: number; lng: number } | null {
+    const lat = stop === 'start' ? trip.start_lat : trip.end_lat;
+    const lng = stop === 'start' ? trip.start_lng : trip.end_lng;
+    return typeof lat === 'number' && typeof lng === 'number' ? { lat, lng } : null;
   }
 
   function updateDraft(trip: Trip, patch: Partial<TripDraft>) {
@@ -942,15 +989,23 @@ export default function ReviewQueue({
     const endAddress = draft.end_address.trim();
     const hasStart = startAddress !== '';
     const hasEnd = endAddress !== '';
-    const addressSummary = hasStart
-      ? `${startAddress} to ${hasEnd ? endAddress : 'Add destination'}`
-      : hasEnd
-        ? `Add start to ${endAddress}`
-        : 'Add addresses';
     // Captures that already know the route rest collapsed; a drive with
     // a missing address opens straight into the fields it needs.
     const openNow = addressOpen[trip.id] ?? !(hasStart && hasEnd);
     const mapsUrl = mapsDirectionsUrl(trip, startAddress, endAddress);
+    const startLabel = labelFor(trip, 'start', savedPlaces.places, draft.start_address);
+    const endLabel = labelFor(trip, 'end', savedPlaces.places, draft.end_address);
+    // A place name adds a muted address line under its stop; the route line stretches to match.
+    const startSub = startLabel.address !== null;
+    const endSub = endLabel.address !== null;
+    const lineHeight = 74 + (startSub ? SUB_LINE_PX : 0);
+    const summaryStart = startLabel.place !== null ? `${startLabel.name}, ${startAddress}` : startAddress;
+    const summaryEnd = endLabel.place !== null ? `${endLabel.name}, ${endAddress}` : endAddress;
+    const addressSummaryNamed = hasStart
+      ? `${summaryStart} to ${hasEnd ? summaryEnd : 'Add destination'}`
+      : hasEnd
+        ? `Add start to ${summaryEnd}`
+        : 'Add addresses';
 
     return (
       <div className="route">
@@ -959,7 +1014,7 @@ export default function ReviewQueue({
           className="route__toggle"
           aria-expanded={openNow}
           aria-controls={addressesId}
-          aria-label={`${addressSummary}, ${openNow ? 'hide' : 'edit'} addresses`}
+          aria-label={`${addressSummaryNamed}, ${openNow ? 'hide' : 'edit'} addresses`}
           onClick={() =>
             setAddressOpen((existing) => ({ ...existing, [trip.id]: !openNow }))
           }
@@ -967,8 +1022,8 @@ export default function ReviewQueue({
           <svg
             className="route__line"
             width="14"
-            height="74"
-            viewBox="0 0 14 74"
+            height={lineHeight}
+            viewBox={`0 0 14 ${lineHeight}`}
             aria-hidden="true"
             focusable="false"
           >
@@ -977,19 +1032,21 @@ export default function ReviewQueue({
               x1="7"
               y1="13"
               x2="7"
-              y2="61"
+              y2={lineHeight - 13}
               stroke="var(--progress-track)"
               strokeWidth="2"
               strokeDasharray="3 4"
             />
-            <circle cx="7" cy="68" r="6" fill="currentColor" />
+            <circle cx="7" cy={lineHeight - 6} r="6" fill="currentColor" />
           </svg>
           <span className="route__places" aria-hidden="true">
             <span className={`route__place route__place--start${hasStart ? '' : ' route__place--missing'}`}>
-              {hasStart ? startAddress : 'Add start'}
+              {hasStart ? (startLabel.name ?? startAddress) : 'Add start'}
+              {startSub ? <span className="route__sub">{startLabel.address}</span> : null}
             </span>
             <span className={`route__place route__place--end${hasEnd ? '' : ' route__place--missing'}`}>
-              {hasEnd ? endAddress : 'Add destination'}
+              {hasEnd ? (endLabel.name ?? endAddress) : 'Add destination'}
+              {endSub ? <span className="route__sub">{endLabel.address}</span> : null}
             </span>
           </span>
           <span className="route__action" aria-hidden="true">
@@ -1016,6 +1073,8 @@ export default function ReviewQueue({
             Open in Maps<span className="visually-hidden"> (opens Google Maps)</span>
           </a>
         ) : null}
+
+        {(['start', 'end'] as const).map((stop) => renderStopPlace(trip, draft, stop))}
 
         <div className="route__panel" id={addressesId} hidden={!openNow}>
           <label className="field">
@@ -1055,6 +1114,119 @@ export default function ReviewQueue({
           </label>
         </div>
       </div>
+    );
+  }
+
+  /** One end of the drive: its saved-place status, and the inline form when open. */
+  function renderStopPlace(trip: Trip, draft: TripDraft, stop: TripStop) {
+    const coords = stopCoordinates(trip, stop);
+    if (coords === null) {
+      return null;
+    }
+    const label = labelFor(trip, stop, savedPlaces.places, stop === 'start' ? draft.start_address : draft.end_address);
+    const place = label.place;
+    if (place === null && !savedPlaces.canEdit) {
+      return null;
+    }
+    const tag = stop === 'start' ? 'Start' : 'End';
+    const address = (stop === 'start' ? draft.start_address : draft.end_address).trim();
+    const editing = placeEditor?.tripId === trip.id && placeEditor.stop === stop;
+    const formId = `${domId(trip.id)}-place-${stop}`;
+
+    return (
+      <div className="route__stop" key={stop}>
+        <div className="route__stop-row">
+          <span className="route__stop-tag">{tag}</span>
+          {place !== null ? <span className="place-pill">Saved place</span> : null}
+          {savedPlaces.canEdit && !editing ? (
+            <button
+              type="button"
+              className="route__stop-btn"
+              aria-controls={formId}
+              onClick={() => openPlaceEditor(trip, stop)}
+            >
+              {place !== null ? 'Edit place' : 'Save as place'}
+              <span className="visually-hidden">
+                {place !== null ? ` (${place.name})` : ` (${tag.toLowerCase()}${address !== '' ? `: ${address}` : ''})`}
+              </span>
+            </button>
+          ) : null}
+        </div>
+        {editing ? (
+          <div id={formId}>
+            <PlaceForm
+              key={place?.id ?? 'new'}
+              idPrefix={formId}
+              mode={place !== null ? 'edit' : 'create'}
+              initialName={place !== null ? place.name : nameFromAddress(address)}
+              initialCategory={place?.suggested_category ?? null}
+              busy={placeBusy}
+              error={placeError}
+              onCancel={closePlaceEditor}
+              onSave={(name, category) => {
+                if (place !== null) {
+                  void runPlaceChange(
+                    async () => {
+                      await savedPlaces.update(place.id, { name, suggested_category: category });
+                    },
+                    `Place updated: ${name}.`,
+                  );
+                } else {
+                  void runPlaceChange(
+                    async () => {
+                      await savedPlaces.create({
+                        name,
+                        lat: coords.lat,
+                        lng: coords.lng,
+                        address: address === '' ? null : address,
+                        suggested_category: category,
+                      });
+                    },
+                    `Place saved: ${name}.`,
+                  );
+                }
+              }}
+              onDelete={
+                place !== null
+                  ? () => {
+                      if (
+                        !window.confirm(
+                          `Delete the place "${place.name}"? Drives keep their street addresses.`,
+                        )
+                      ) {
+                        return;
+                      }
+                      void runPlaceChange(() => savedPlaces.remove(place.id), `Place deleted: ${place.name}.`);
+                    }
+                  : undefined
+              }
+            />
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  /** "Usually Business here": a one-tap suggestion from the end place; never applied on its own. */
+  function renderCategoryHint(trip: Trip, draft: TripDraft) {
+    if (draft.category !== 'unassigned') {
+      return null;
+    }
+    const place = labelFor(trip, 'end', savedPlaces.places).place;
+    const suggested: PlaceCategory | null = place?.suggested_category ?? null;
+    if (place === null || suggested === null) {
+      return null;
+    }
+    const categoryLabel = CATEGORY_LABELS[suggested];
+    return (
+      <button
+        type="button"
+        className="place-hint"
+        onClick={() => updateDraft(trip, { category: suggested })}
+      >
+        Usually {categoryLabel} here
+        <span className="visually-hidden"> ({place.name}). Select {categoryLabel}.</span>
+      </button>
     );
   }
 
@@ -1231,6 +1403,7 @@ export default function ReviewQueue({
             </p>
             {renderGlossary()}
           </div>
+          {renderCategoryHint(trip, draft)}
           {renderTiles(trip, draft, labelId, false, true)}
           {needsCategory ? (
             <p className="chip-hint review-dock__hint" id={hintId}>
@@ -1336,6 +1509,7 @@ export default function ReviewQueue({
         <p className="label drive-card__label" id={labelId}>
           Category
         </p>
+        {renderCategoryHint(trip, draft)}
         {renderTiles(trip, draft, labelId, true)}
 
         {needsCategory ? (
@@ -1488,7 +1662,10 @@ export default function ReviewQueue({
           {upcoming.map((trip) => {
             const isCurrent = trip.id === currentTrip.id;
             const draft = drafts[trip.id] ?? draftFromTrip(trip);
-            const route = `${draft.start_address.trim() || 'No start'} → ${draft.end_address.trim() || 'No destination'}`;
+            const startName = labelFor(trip, 'start', savedPlaces.places, draft.start_address);
+            const endName = labelFor(trip, 'end', savedPlaces.places, draft.end_address);
+            const route = `${startName.name ?? 'No start'} → ${endName.name ?? 'No destination'}`;
+            const streetRoute = `${draft.start_address.trim() || 'No start'} → ${draft.end_address.trim() || 'No destination'}`;
             const tempoComment =
               tempoDismissed[trip.id] === undefined
                 ? (tempoMatches[trip.id]?.record.comment?.trim() ?? '')
@@ -1516,7 +1693,12 @@ export default function ReviewQueue({
                     <span className="review-rail__when">
                       {`${formatDay(trip.started_at)} · ${formatTime(trip.started_at)}`}
                     </span>
-                    <span className="review-rail__route">{tempoComment !== '' ? tempoComment : route}</span>
+                    <span
+                      className="review-rail__route"
+                      title={tempoComment === '' && streetRoute !== route ? streetRoute : undefined}
+                    >
+                      {tempoComment !== '' ? tempoComment : route}
+                    </span>
                   </span>
                   <span className="figure review-rail__miles">
                     {formatMiles(changedMiles(trip, draft) ?? trip.distance_miles)}

@@ -187,6 +187,7 @@ describe('MCP tools', () => {
     const list = (await rpc(token, 'tools/list')).result as { tools: { name: string; annotations: Record<string, unknown> }[] };
     expect(list.tools.map((tool) => tool.name)).toEqual([
       'list_trips',
+      'list_places',
       'summarize_mileage',
       'create_trip',
       'update_trip',
@@ -194,7 +195,7 @@ describe('MCP tools', () => {
     ]);
     expect(
       list.tools
-        .filter((tool) => ['list_trips', 'summarize_mileage'].includes(tool.name))
+        .filter((tool) => ['list_trips', 'list_places', 'summarize_mileage'].includes(tool.name))
         .every((tool) => tool.annotations.readOnlyHint === true),
     ).toBe(true);
     expect(list.tools.find((tool) => tool.name === 'delete_trip')?.annotations.destructiveHint).toBe(true);

@@ -1,5 +1,7 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import './AddTripForm.css';
+import { labelFor } from '../places';
+import { usePlaces } from '../placesContext';
 import { OTHER_VEHICLE, normalizeVehicle, vehicleChoices } from '../vehicles';
 import {
   prefillFromTrip,
@@ -103,6 +105,7 @@ export default function AddTripForm({
   onCreated,
   onSessionExpired,
 }: AddTripFormProps) {
+  const { places } = usePlaces();
   const [form, setForm] = useState<FormState>(() => emptyForm());
   // Until the owner picks, follow the default; once they do, their choice sticks.
   const [picked, setPicked] = useState<string | null>(null);
@@ -241,8 +244,12 @@ export default function AddTripForm({
                         {suggestionLabel(trip)} · {trip.category} ·{' '}
                         {trip.distance_miles} mi
                       </span>
-                      <span className="suggestion-item__route">
-                        {trip.start_address || 'Unknown start'} → {trip.end_address || 'Unknown end'}
+                      <span
+                        className="suggestion-item__route"
+                        title={`${trip.start_address || 'Unknown start'} → ${trip.end_address || 'Unknown end'}`}
+                      >
+                        {labelFor(trip, 'start', places).name ?? 'Unknown start'} →{' '}
+                        {labelFor(trip, 'end', places).name ?? 'Unknown end'}
                       </span>
                       {trip.purpose_note ? (
                         <span className="suggestion-item__note">{trip.purpose_note}</span>

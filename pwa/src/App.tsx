@@ -3,6 +3,7 @@ import type { Trip } from './api';
 import ReviewQueue, { type AddedTrip } from './components/ReviewQueue';
 import ExportView from './components/ExportView';
 import AddTripScreen from './components/AddTripScreen';
+import PlacesProvider from './PlacesProvider';
 import { PRIVACY_POLICY_URL } from './privacy';
 
 type Tab = 'trips' | 'export' | 'add';
@@ -55,6 +56,14 @@ const TABS: ReadonlyArray<{ id: Tab; label: string; icon: ReactNode }> = [
  * The app's name lives in the document title; each screen owns its page h1.
  */
 export default function App() {
+  return (
+    <PlacesProvider>
+      <AppShell />
+    </PlacesProvider>
+  );
+}
+
+function AppShell() {
   const [tab, setTab] = useState<Tab>('trips');
   /**
    * The add screen mounts on first visit: its form reads the default vehicle

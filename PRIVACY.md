@@ -31,6 +31,7 @@ Mileage Tracker does not sell your personal information, does not share it for c
 | Diagnostics | Capture/sync events and error messages | Local database only (newest 200); not uploaded |
 | Backend configuration | Worker URL and ingest token | Encrypted on-device DataStore; not uploaded except for authentication with your Worker |
 | Tempo time log (optional) | Activity name, start/end time, comment, categories from the owner's Tempo CSV in Google Drive | Read from the owner's Google Drive by the Worker; stored in the owner's own D1 database |
+| Saved places (optional) | Place names you choose, their coordinates, radius, address and a suggested category | Stored in the owner's own D1 database alongside trips; used only to label drives in the PWA and never added to the CSV export |
 
 The PWA runs in your browser behind Cloudflare Access. It does not store trip data in browser local storage or IndexedDB; its service worker caches only the app-shell assets, never `/api` responses. Cloudflare Access handles sign-in for the PWA and the optional MCP connector, and the Worker verifies the Access token's email.
 
