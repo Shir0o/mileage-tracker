@@ -1,0 +1,116 @@
+.route-map {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin-bottom: 12px;
+  width: 100%;
+}
+
+.route-map__frame {
+  position: relative;
+  width: 100%;
+  height: 200px;
+  border: 1px solid var(--hairline);
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.route-map__canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.route-map__msg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  pointer-events: none;
+}
+
+.route-map__zoom {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.route-map__zoom button {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 1.125rem;
+  cursor: pointer;
+}
+
+.route-map__zoom button + button {
+  border-top: 1px solid var(--hairline);
+}
+
+.route-map__hide,
+.route-map-optin {
+  font: inherit;
+}
+
+.route-map__hide {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.route-map-optin {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--hairline);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.route-map-optin:hover {
+  border-color: var(--accent);
+}
+
+.route-map-optin__title {
+  color: var(--accent);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.route-map-optin__note {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+@media (min-width: 1024px) {
+  .route-map__frame {
+    height: 240px;
+  }
+}

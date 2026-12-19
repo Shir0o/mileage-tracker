@@ -15,6 +15,7 @@ import { labelFor, type TripStop } from '../places';
 import { usePlaces } from '../placesContext';
 import { matchTempoRecord, type TempoMatch } from '../tempoMatch';
 import BulkReview from './BulkReview';
+import RouteMapSlot from './RouteMapSlot';
 import PlaceForm, { nameFromAddress } from './PlaceForm';
 import { TempoBox, TempoStatusCard } from './TempoPanels';
 import { useTempo } from './useTempo';
@@ -980,7 +981,7 @@ export default function ReviewQueue({
     return <CategoryGlossary />;
   }
 
-  function renderRoute(trip: Trip, draft: TripDraft) {
+  function renderRoute(trip: Trip, draft: TripDraft, withMap = false) {
     const tripDomId = domId(trip.id);
     const addressesId = `${tripDomId}-addresses`;
     // Addresses are summarised per field, so a half-known route never
@@ -1009,6 +1010,9 @@ export default function ReviewQueue({
 
     return (
       <div className="route">
+        {withMap ? (
+          <RouteMapSlot trip={trip} startLabel={startLabel.name} endLabel={endLabel.name} />
+        ) : null}
         <button
           type="button"
           className="route__toggle"
@@ -1391,7 +1395,7 @@ export default function ReviewQueue({
         >
           {renderCardTop(trip, 'h2', null)}
           {renderMiles(trip, draft)}
-          {renderRoute(trip, draft)}
+          {renderRoute(trip, draft, true)}
           {renderPurpose(trip, draft)}
           {renderDelete(trip)}
         </article>
