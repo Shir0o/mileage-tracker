@@ -16,7 +16,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * On-device reverse geocoding for trip endpoints.
+ * Reverse geocoding for trip endpoints.
+ *
+ * Uses Android's platform [Geocoder]. On devices with Google Play services,
+ * `Geocoder.getFromLocation` sends the coordinates to Google's network
+ * geocoding service to resolve an address, so this lookup is not strictly
+ * on-device. See PRIVACY.md and the Diagnostics notice at collection.
  *
  * Shared by the capture service (right after a drive ends) and the upload
  * worker (a second chance once the network is up), so a trip finalized from a

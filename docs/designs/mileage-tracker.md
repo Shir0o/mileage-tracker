@@ -73,7 +73,7 @@ flowchart LR
     CDM["CompanionDeviceService\n(Presence Events)"]
     AR["ActivityRecognition\n(IN_VEHICLE -> Classic BT Check)"]
     SM["Trip State Machine\n(IDLE/RECORDING/GRACE_PAUSE/FINALIZED)"]
-    GPS["FusedLocation + Drift Filter\n+ Async Geocoder"]
+    GPS["FusedLocation + Drift Filter\n+ Async Geocoder (network)"]
     ROOM[("Local Room DB\n(Incremental Checkpoints + Diagnostics)")]
     SYNC["WorkManager Sync\n(Non-Destructive PUT)"]
     CDM --> SM
@@ -117,9 +117,9 @@ The Android app handles capture, local buffering, upload, and diagnostics—all 
     *   States: `IDLE -> RECORDING -> GRACE_PAUSE -> FINALIZED -> IDLE`.
     *   On car Bluetooth disconnect, the location Foreground Service (FGS) pauses GPS sampling for a 4-minute grace window. If the same car reconnects before expiry, recording resumes under the same trip ID; if a *different* paired car connects, the paused trip finalizes immediately and a new trip begins; otherwise, the trip finalizes at the disconnect timestamp and last valid coordinate.
     *   Active trip coordinates are checkpointed incrementally to Room so OS kills or reboots mid-drive finalize cleanly rather than losing data.
-*   **GPS Filtering, On-Device Geocoding & Sync:**
+*   **GPS Filtering, Network-Backed Geocoding & Sync:**
     *   While `RECORDING`, high-accuracy fixes are filtered by horizontal accuracy (`<= 35 m`), speed ceiling (`<= 120 mph`), and a stationary jitter floor (`distance >= max(10 m, accuracy)` or `speed >= 1.5 mph`).
-    *   On finalization, Android Play Services `Geocoder` resolves start/end addresses asynchronously on-device at \$0 API cost.
+    *   On finalization, Android's `Geocoder` resolves start/end addresses asynchronously at \$0 API cost. On devices with Google Play services, `Geocoder.getFromLocation` sends the endpoint coordinates to Google's network geocoding service; this lookup is **not strictly on-device**, and this transfer is disclosed in the app's Diagnostics notice and `PRIVACY.md`.
     *   Trips are buffered in Room with client-generated UUIDv4 IDs and uploaded via `WorkManager` with a scoped Bearer token.
 *   **Permissions, Hibernation & Diagnostics:**
     *   Onboarding requests all Android 15/16 background location, Bluetooth, activity recognition, companion device, and battery-optimization exemptions (protecting fallback FGS starts and preventing Pixel's 90-day app hibernation).
@@ -175,9 +175,9 @@ Hosted via Cloudflare Workers Static Assets on the same origin (built with Vite 
 
 ### Alternative D: Google Maps API, Public OSRM Demo, or ORS Pelias for All Geocoding
 
-*   **Pros:** Google Maps bundles maps, routing, and US addresses; public Open Source Routing Machine (OSRM) requires no API key; OpenRouteService Pelias avoids on-device geocoding.
+*   **Pros:** Google Maps bundles maps, routing, and US addresses; public Open Source Routing Machine (OSRM) requires no API key; OpenRouteService Pelias avoids using Android's `Geocoder`.
 *   **Cons:** Google Maps requires a billing account and risks charges. Public OSRM demo forbids production/app use with no SLA. ORS Pelias has weaker US residential/POI accuracy than Android Play Services `Geocoder`.
-*   **Reason for Rejection:** Combining on-device Android Play Services `Geocoder`, MapLibre + OpenFreeMap tiles, and OpenRouteService strictly for on-demand gap routing keeps cost at \$0/month with accurate US addresses.
+*   **Reason for Rejection:** Combining Android Play Services `Geocoder` (network-backed for address resolution on Play Services devices, disclosed in `PRIVACY.md`), MapLibre + OpenFreeMap tiles, and OpenRouteService strictly for on-demand gap routing keeps cost at \$0/month with accurate US addresses.
 
 ### Alternative E: Recording Unverified `IN_VEHICLE` Fallback Trips Without Car Bluetooth
 
@@ -219,11 +219,11 @@ Hosted via Cloudflare Workers Static Assets on the same origin (built with Vite 
 
 ## Non-Functional Requirements
 
-*   **Security & Privacy:** Location history is never publicly readable. Cloudflare Access protects the PWA and `/authorize`; the Android ingest token is scoped strictly to non-destructive `PUT /api/ingest/trips/:id`; Google OAuth credentials and `INGEST_TOKEN` live exclusively in encrypted Cloudflare Worker Secrets; Phase 3 MCP enforces OAuth 2.0 and `SELECT`-only queries.
+*   **Security & Privacy:** Published policy and Notice at Collection live in `PRIVACY.md` (Google Play Data Safety answers in `docs/play-data-safety.md`). Location history is never publicly readable. Cloudflare Access protects the PWA and `/authorize`; the Android ingest token is scoped strictly to non-destructive `PUT /api/ingest/trips/:id`; Google OAuth credentials and `INGEST_TOKEN` live exclusively in encrypted Cloudflare Worker Secrets; Phase 3 MCP enforces OAuth 2.0 and `SELECT`-only queries.
 *   **Free-Tier Quota & Performance Budgets:**
     *   *Cloudflare D1 Free:* 1 row per trip (~1,500 trips/year = ~5–15 MB vs. 500 MB cap; <100 writes/day vs. 100k/day hard limit).
     *   *Cloudflare Workers Free:* Stay under the 10 ms CPU cap by caching Access JWKS, indexing SQL filters, scoping weekly CSV exports to the current tax year with compact JSON, and rendering maps client-side.
-    *   *External APIs:* Android Play Services `Geocoder` handles reverse geocoding at \$0; OpenRouteService free tier (`2,000 directions req/day`) is called only on explicit "Insert missing trip" clicks.
+    *   *External APIs:* Android Play Services `Geocoder` handles reverse geocoding at \$0 (on Play Services devices it sends the start/end coordinates to Google's network geocoding service; disclosed in `PRIVACY.md`); OpenRouteService free tier (`2,000 directions req/day`) is called only on explicit "Insert missing trip" clicks.
 *   **Rollout & Rollback:** Run the Phase 1 capture app in parallel with TripLog for 1–2 weeks to verify zero missed starts before uninstalling TripLog. Weekly Google Drive JSON + CSV snapshots allow full restoration beyond D1's 7-day Time Travel window.
 
 ## Open Questions
@@ -366,7 +366,7 @@ All components live in a single repository (`mileage-tracker/`) organized into `
 
 #### 30. `android/app/src/main/java/com/shir0o/mileagetracker/capture/TripForegroundService.kt` (Create — P1)
 *   **Type / Scope**: Location foreground service.
-*   **Proposed Changes**: Manage `FusedLocationProviderClient` updates (3–5 s interval), persistent recording notification, incremental Room checkpointing (every 30 s or 10 accepted fixes), pausing GPS updates during `GRACE_PAUSE`, Android 13+ async `Geocoder.getFromLocation(lat, lng, 1, GeocodeListener)` start/end address lookup on finalization, and triggering `TripSyncWorker`.
+*   **Proposed Changes**: Manage `FusedLocationProviderClient` updates (3–5 s interval), persistent recording notification, incremental Room checkpointing (every 30 s or 10 accepted fixes), pausing GPS updates during `GRACE_PAUSE`, Android 13+ async `Geocoder.getFromLocation(lat, lng, 1, GeocodeListener)` start/end address lookup on finalization (network-backed on devices with Google Play services, disclosed in `PRIVACY.md`), and triggering `TripSyncWorker`.
 
 #### 31. `android/app/src/main/java/com/shir0o/mileagetracker/sync/TripSyncWorker.kt` (Create — P1)
 *   **Type / Scope**: Offline-capable upload worker.

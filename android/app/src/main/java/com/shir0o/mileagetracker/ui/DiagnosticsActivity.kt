@@ -66,6 +66,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -172,6 +173,7 @@ private fun DiagnosticsScreen() {
     val app = context.mileageApp()
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val uriHandler = LocalUriHandler.current
 
     val vehicles by app.database.pairedVehicleDao()
         .observeAll()
@@ -390,6 +392,26 @@ private fun DiagnosticsScreen() {
                         }) {
                             Text("App info")
                         }
+                    }
+                }
+            }
+
+            item {
+                SectionCard(
+                    title = "Privacy & notice at collection",
+                    subtitle = "What Mileage Tracker records and where it goes",
+                ) {
+                    Text(
+                        PrivacyPolicy.NOTICE_AT_COLLECTION,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(onClick = {
+                        runCatching { uriHandler.openUri(PrivacyPolicy.URL) }
+                            .onFailure { showToast(context, "Could not open the privacy policy") }
+                    }) {
+                        Text("Privacy Policy")
                     }
                 }
             }

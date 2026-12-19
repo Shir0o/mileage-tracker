@@ -8,6 +8,10 @@ A \$0/month personal and business tax mileage tracker built for Pixel 10 Pro, co
 
 See [docs/designs/mileage-tracker.md](docs/designs/mileage-tracker.md) for the full architecture and phased delivery plan.
 
+## Privacy & Data
+
+The published Privacy Policy and Notice at Collection are in [PRIVACY.md](PRIVACY.md). They cover the precise location and trip data the Android app records, local encryption, HTTPS sync to your Worker, retention/deletion, and the Google Play services geocoding transfer. The matching Google Play Data Safety worksheet is in [docs/play-data-safety.md](docs/play-data-safety.md). The PWA links to the policy from its footer, and the Android Diagnostics screen shows the notice at collection and a Privacy Policy link.
+
 ---
 
 ## Local Development
