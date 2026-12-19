@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://github.com/Shir0o/mileage-tracker/compare/v0.14.0...v0.14.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **pwa:** open category glossary as an overlay ([#76](https://github.com/Shir0o/mileage-tracker/issues/76)) ([adb5edc](https://github.com/Shir0o/mileage-tracker/commit/adb5edc646b63ce56cc5f9b0444f7b257ab9f59d))
+
 ## [0.14.0](https://github.com/Shir0o/mileage-tracker/compare/v0.13.0...v0.14.0) (2026-12-19)
 
 
