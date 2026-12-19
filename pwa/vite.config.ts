@@ -7,6 +7,10 @@ export default defineConfig({
     outDir: 'dist',
   },
   server: {
+    // The privacy test reads the repo-root policy and Play worksheet with ?raw.
+    fs: {
+      allow: ['.', '../PRIVACY.md', '../docs/play-data-safety.md'],
+    },
     proxy: {
       '/api': {
         target: 'http://localhost:8787',

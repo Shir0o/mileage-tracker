@@ -19,6 +19,7 @@ import {
   formatMiles,
   formatTime,
   localDayKey,
+  mapsDirectionsUrl,
 } from './reviewFormat';
 import './ReviewQueue.css';
 
@@ -889,6 +890,7 @@ export default function ReviewQueue({
     // Captures that already know the route rest collapsed; a drive with
     // a missing address opens straight into the fields it needs.
     const openNow = addressOpen[trip.id] ?? !(hasStart && hasEnd);
+    const mapsUrl = mapsDirectionsUrl(trip, startAddress, endAddress);
 
     return (
       <div className="route">
@@ -934,6 +936,26 @@ export default function ReviewQueue({
             {openNow ? 'Hide' : 'Edit'}
           </span>
         </button>
+
+        {mapsUrl !== null ? (
+          <a className="route__maps" href={mapsUrl} target="_blank" rel="noopener noreferrer">
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" />
+            </svg>
+            Open in Maps<span className="visually-hidden"> (opens Google Maps)</span>
+          </a>
+        ) : null}
 
         <div className="route__panel" id={addressesId} hidden={!openNow}>
           <label className="field">
