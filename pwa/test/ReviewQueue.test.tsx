@@ -15,6 +15,10 @@ vi.mock('../src/api', async (importOriginal) => {
   return {
     ...actual,
     listTrips: vi.fn(),
+    listPlaces: vi.fn().mockResolvedValue([]),
+    createPlace: vi.fn(),
+    updatePlace: vi.fn(),
+    deletePlace: vi.fn(),
     updateTrip: vi.fn(),
     deleteTrip: vi.fn(),
   };

@@ -6,6 +6,8 @@ import {
   type Trip,
   type TripCategory,
 } from '../api';
+import { labelFor } from '../places';
+import { usePlaces } from '../placesContext';
 import { CATEGORY_LABELS, formatMiles } from './reviewFormat';
 
 const PAGE_SIZE = 50;
@@ -24,6 +26,11 @@ function formatDate(value: string): string {
   return Number.isNaN(date.getTime()) ? value : dateFormatter.format(date);
 }
 
+/** The street-address route, kept as the cell's title when place names replace it. */
+function streetRoute(trip: Trip): string {
+  return `${trip.start_address || 'Unknown start'} → ${trip.end_address || 'Unknown end'}`;
+}
+
 /** Each result remembers the query it answers, so a new year or filter reads as loading. */
 type DrivesState =
   | { status: 'loading' }
@@ -40,6 +47,7 @@ interface ReviewedDrivesProps {
 
 /** Desktop Ledger: the year's reviewed drives, newest first, as the CSV will hold them. */
 export default function ReviewedDrives({ year, active, onSessionExpired }: ReviewedDrivesProps) {
+  const { places } = usePlaces();
   const [filter, setFilter] = useState<TripCategory | 'all'>('all');
   const [result, setResult] = useState<DrivesState>({ status: 'loading' });
   const [moreFailed, setMoreFailed] = useState<string | null>(null);
@@ -176,8 +184,9 @@ export default function ReviewedDrives({ year, active, onSessionExpired }: Revie
                 {state.trips.map((trip) => (
                   <tr key={trip.id}>
                     <td className="drives__date">{formatDate(trip.started_at)}</td>
-                    <td>
-                      {trip.start_address || 'Unknown start'} → {trip.end_address || 'Unknown end'}
+                    <td title={streetRoute(trip)}>
+                      {labelFor(trip, 'start', places).name ?? 'Unknown start'} →{' '}
+                      {labelFor(trip, 'end', places).name ?? 'Unknown end'}
                     </td>
                     <td className="drives__purpose">{trip.purpose_note || '—'}</td>
                     <td>

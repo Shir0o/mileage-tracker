@@ -286,6 +286,58 @@ export async function deleteTrip(id: string): Promise<void> {
   await requestJson<unknown>(`/api/trips/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
+/** A category a saved place can suggest for drives that end there. */
+export type PlaceCategory = 'business' | 'commuting' | 'personal';
+
+/** A place the owner named; trip stops within `radius_m` of it show its name. */
+export interface Place {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  radius_m: number;
+  address: string | null;
+  suggested_category: PlaceCategory | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreatePlacePayload {
+  name: string;
+  lat: number;
+  lng: number;
+  radius_m?: number;
+  address?: string | null;
+  suggested_category?: PlaceCategory | null;
+}
+
+export interface UpdatePlacePayload {
+  name?: string;
+  radius_m?: number;
+  address?: string | null;
+  suggested_category?: PlaceCategory | null;
+}
+
+export async function listPlaces(): Promise<Place[]> {
+  const result = await requestJson<{ places?: Place[] }>('/api/places');
+  return result?.places ?? [];
+}
+
+export async function createPlace(payload: CreatePlacePayload): Promise<Place> {
+  return requestJson<Place>('/api/places', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export async function updatePlace(id: string, payload: UpdatePlacePayload): Promise<Place> {
+  return requestJson<Place>(`/api/places/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deletePlace(id: string): Promise<void> {
+  await requestJson<unknown>(`/api/places/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
 export function getExportCsvUrl(year: number): string {
   return `/api/export.csv?year=${encodeURIComponent(String(year))}`;
 }

@@ -219,8 +219,8 @@
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 22px;
+  justify-content: flex-start;
+  gap: 38px;
   min-width: 0;
   min-height: 78px;
 }
@@ -1211,5 +1211,128 @@
 @media (min-width: 1024px) {
   .review .tempo-box__btn {
     min-height: 40px;
+  }
+}
+
+/* ---- Saved places --------------------------------------------------------- */
+
+/* The street address, muted, under a saved place's name. */
+.review .route__sub {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.review .route__stop {
+  margin-left: 28px;
+}
+
+.review .route__stop-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.review .route__stop-tag {
+  min-width: 36px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.review .place-pill {
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.review .route__stop-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.review .route__stop-btn:hover {
+  background: var(--accent-soft);
+}
+
+.review .place-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 0 8px;
+  padding: 14px;
+  border-radius: var(--radius-control);
+  background: var(--bg);
+}
+
+.review .place-form .card-alert {
+  margin: 0;
+}
+
+.review .place-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.review .place-form__btn {
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 0.875rem;
+}
+
+.review .place-form__delete {
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--danger);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* "Usually Business here": one tap picks the place's suggested category. */
+.review .place-hint {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.review .place-hint:hover {
+  background: var(--surface);
+}
+
+@media (min-width: 1024px) {
+  .review .place-hint {
+    min-height: 32px;
   }
 }

@@ -10,6 +10,8 @@
  *   DELETE /api/trips/:id         Remove a trip (Cloudflare Access)
  *   GET   /api/export.csv         Tax-year CSV export (Cloudflare Access)
  *   GET   /api/export/summary     Per-year export ledger (Cloudflare Access)
+ *   GET|POST /api/places          Saved place labels (Cloudflare Access)
+ *   PATCH|DELETE /api/places/:id  Edit or remove a saved place (Cloudflare Access)
  *   GET   /api/tempo/status       Tempo (Google Drive) sync state (Cloudflare Access)
  *   POST  /api/tempo/sync         Sync the Tempo log from Google Drive now (Cloudflare Access, owner)
  *   GET   /api/tempo/records      Tempo records overlapping ?from&to (Cloudflare Access)
@@ -34,6 +36,7 @@ import { mcpHandler } from './mcp/server';
 import { apiError, methodNotAllowed } from './lib/http';
 import { handleExportCsv, handleExportSummary } from './routes/exportImport';
 import { handleIngestTrip } from './routes/ingest';
+import { handleCreatePlace, handleDeletePlace, handleListPlaces, handlePatchPlace } from './routes/places';
 import { handleListTempoRecords, handleTempoStatus, handleTempoSync } from './routes/tempo';
 import {
   handleBatchPatchTrips,
@@ -48,6 +51,7 @@ import type { Env } from './types';
 const INGEST_TRIP_PATH = /^\/api\/ingest\/trips\/([^/]+)$/;
 const TRIP_BATCH_PATH = '/api/trips/batch';
 const TRIP_PATH = /^\/api\/trips\/([^/]+)$/;
+const PLACE_PATH = /^\/api\/places\/([^/]+)$/;
 const TEMPO_PATHS = new Set(['/api/tempo/status', '/api/tempo/sync', '/api/tempo/records']);
 /** Paths the OAuth provider owns; never let them fall through to the SPA. */
 const OAUTH_PATHS = new Set(['/mcp', '/token', '/register']);
@@ -188,6 +192,38 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
       return methodNotAllowed(['GET']);
     }
     return handleExportSummary(env, auth.tenantId);
+  }
+
+  if (pathname === '/api/places') {
+    const auth = await authenticateAccess(request, env);
+    if (auth instanceof Response) {
+      return auth;
+    }
+    if (request.method === 'POST') {
+      return handleCreatePlace(request, env, auth.tenantId);
+    }
+    if (request.method !== 'GET') {
+      return methodNotAllowed(['GET', 'POST']);
+    }
+    return handleListPlaces(env, auth.tenantId);
+  }
+
+  const placeMatch = PLACE_PATH.exec(pathname);
+  if (placeMatch !== null) {
+    const auth = await authenticateAccess(request, env);
+    if (auth instanceof Response) {
+      return auth;
+    }
+    if (request.method !== 'PATCH' && request.method !== 'DELETE') {
+      return methodNotAllowed(['PATCH', 'DELETE']);
+    }
+    const id = decodePathSegment(placeMatch[1]);
+    if (typeof id !== 'string') {
+      return id;
+    }
+    return request.method === 'DELETE'
+      ? handleDeletePlace(env, id, auth.tenantId)
+      : handlePatchPlace(request, env, id, auth.tenantId);
   }
 
   if (TEMPO_PATHS.has(pathname)) {

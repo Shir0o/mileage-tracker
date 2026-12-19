@@ -7,6 +7,7 @@
 import { z } from 'zod';
 import { normalizeInstant } from '../lib/query';
 import { categorySchema, formatZodIssues, reviewStatusSchema } from '../lib/schemas';
+import { MAX_PLACES, type PlaceRow } from '../routes/places';
 import { handleCreateTrip, handleDeleteTrip, handlePatchTrip } from '../routes/trips';
 import { OWNER_TENANT_ID, type Env, type TripRow } from '../types';
 
@@ -74,6 +75,16 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
       },
       additionalProperties: false,
     },
+    annotations: READ_ONLY_ANNOTATIONS,
+  },
+  {
+    name: 'list_places',
+    title: 'List saved places',
+    description:
+      'List the places the owner has named (e.g. "Home", "Northgate Clinic"), with coordinates, ' +
+      'match radius in metres and an optional suggested category. Trips whose start or end is ' +
+      'within a place radius are shown under that name in the app.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: READ_ONLY_ANNOTATIONS,
   },
   {
@@ -216,6 +227,16 @@ export async function callTool(env: Env, name: string, rawArgs: unknown): Promis
       return toolError(`Invalid arguments: ${JSON.stringify(formatZodIssues(parsed.error))}`);
     }
     return listTrips(env, parsed.data);
+  }
+  if (name === 'list_places') {
+    const result = await env.DB.prepare(
+      `SELECT id, name, lat, lng, radius_m, address, suggested_category
+         FROM places WHERE owner_id = ? ORDER BY name COLLATE NOCASE ASC, id ASC LIMIT ?`,
+    )
+      .bind(OWNER_TENANT_ID, MAX_PLACES)
+      .all<Partial<PlaceRow>>();
+    const places = result.results ?? [];
+    return toolOk({ places, count: places.length });
   }
   if (name === 'summarize_mileage') {
     const parsed = summarizeArgs.safeParse(args);
