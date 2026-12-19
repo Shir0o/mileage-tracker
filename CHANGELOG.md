@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.15.0](https://github.com/Shir0o/mileage-tracker/compare/v0.14.1...v0.15.0) (2026-12-19)
+
+
+### Features
+
+* **places:** name places once and label every drive near them ([#81](https://github.com/Shir0o/mileage-tracker/issues/81)) ([346a7e0](https://github.com/Shir0o/mileage-tracker/commit/346a7e0f9cac86a469e793b824bfa646a805d607))
+* **pwa:** desktop Ledger and Add trip, Open in Maps ([#78](https://github.com/Shir0o/mileage-tracker/issues/78)) ([3c71d26](https://github.com/Shir0o/mileage-tracker/commit/3c71d26f265a1444561e9cf10b7e8c277dd334cb))
+* **tempo:** read the Tempo log from Google Drive and suggest purpose notes ([#80](https://github.com/Shir0o/mileage-tracker/issues/80)) ([f89674d](https://github.com/Shir0o/mileage-tracker/commit/f89674d701dd4be2809ccd62d9e0cedddfc6b209))
+
 ## [0.14.1](https://github.com/Shir0o/mileage-tracker/compare/v0.14.0...v0.14.1) (2026-12-19)
 
 
