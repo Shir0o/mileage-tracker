@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ExportView from '../src/components/ExportView';
@@ -6,7 +6,9 @@ import {
   SessionExpiredError,
   fetchExportCsv,
   fetchExportSummary,
+  listTrips,
   type ExportYearSummary,
+  type Trip,
 } from '../src/api';
 
 vi.mock('../src/api', async (importOriginal) => {
@@ -15,6 +17,7 @@ vi.mock('../src/api', async (importOriginal) => {
     ...actual,
     fetchExportCsv: vi.fn(),
     fetchExportSummary: vi.fn(),
+    listTrips: vi.fn(),
   };
 });
 
@@ -41,6 +44,7 @@ function makeYear(overrides: Partial<ExportYearSummary> = {}): ExportYearSummary
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(fetchExportSummary).mockResolvedValue([]);
+  vi.mocked(listTrips).mockResolvedValue({ trips: [], next_cursor: null });
   Object.defineProperty(URL, 'createObjectURL', {
     value: () => 'blob:mock',
     configurable: true,
@@ -215,5 +219,93 @@ describe('ExportView', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: `Download ${CURRENT_YEAR} CSV` })).toBeEnabled();
     expect(screen.getByRole('button', { name: String(CURRENT_YEAR - 4) })).toBeInTheDocument();
+  });
+});
+
+function reviewedTrip(overrides: Partial<Trip> = {}): Trip {
+  return {
+    id: 'r-1',
+    vehicle_name: 'Civic',
+    started_at: `${CURRENT_YEAR}-03-10T15:00:00.000Z`,
+    ended_at: `${CURRENT_YEAR}-03-10T15:30:00.000Z`,
+    start_lat: null,
+    start_lng: null,
+    end_lat: null,
+    end_lng: null,
+    start_address: 'Home',
+    end_address: 'Westfield Depot',
+    distance_miles: 22.8,
+    encoded_polyline: null,
+    category: 'business',
+    purpose_note: 'Inventory count',
+    review_status: 'reviewed',
+    distance_source: 'gps_measured',
+    trigger_source: 'cdm_bt',
+    captured_at: `${CURRENT_YEAR}-03-10T15:31:00.000Z`,
+    reviewed_at: `${CURRENT_YEAR}-03-11T09:00:00.000Z`,
+    gap_dismissed_reason: null,
+    gap_dismissed_prev_trip_id: null,
+    ...overrides,
+  };
+}
+
+describe('ExportView reviewed drives (desktop)', () => {
+  it('lists the year\'s reviewed drives and filters by category', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listTrips).mockResolvedValue({ trips: [reviewedTrip()], next_cursor: null });
+
+    render(<ExportView />);
+
+    const table = await screen.findByRole('table', { name: `Reviewed drives in ${CURRENT_YEAR}` });
+    expect(within(table).getByText('Home → Westfield Depot')).toBeInTheDocument();
+    expect(within(table).getByText('Inventory count')).toBeInTheDocument();
+    expect(listTrips).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        review_status: 'reviewed',
+        from: `${CURRENT_YEAR}-01-01`,
+        to: `${CURRENT_YEAR}-12-31`,
+        category: undefined,
+      }),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Business' }));
+    await waitFor(() =>
+      expect(listTrips).toHaveBeenLastCalledWith(expect.objectContaining({ category: 'business' })),
+    );
+  });
+
+  it('loads older drives from the cursor', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listTrips)
+      .mockResolvedValueOnce({ trips: [reviewedTrip()], next_cursor: 'c1' })
+      .mockResolvedValueOnce({
+        trips: [reviewedTrip({ id: 'r-2', end_address: 'Northgate Clinic' })],
+        next_cursor: null,
+      });
+
+    render(<ExportView />);
+
+    await user.click(await screen.findByRole('button', { name: 'Load older drives' }));
+    expect(await screen.findByText('Home → Northgate Clinic')).toBeInTheDocument();
+    expect(listTrips).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'c1' }));
+    expect(screen.queryByRole('button', { name: 'Load older drives' })).not.toBeInTheDocument();
+  });
+
+  it('skips the table on a phone', async () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    })) as unknown as typeof window.matchMedia;
+    try {
+      render(<ExportView />);
+      await screen.findByRole('heading', { name: 'Ledger' });
+      expect(screen.queryByRole('heading', { name: 'Reviewed drives' })).not.toBeInTheDocument();
+      expect(listTrips).not.toHaveBeenCalled();
+    } finally {
+      window.matchMedia = original;
+    }
   });
 });

@@ -97,10 +97,10 @@ export default function App() {
             active={tab === 'trips'}
           />
         </div>
-        <div className="app-view" hidden={tab !== 'export'}>
+        <div className="app-view app-view--wide" hidden={tab !== 'export'}>
           <ExportView active={tab === 'export'} onReviewDrives={() => setTab('trips')} />
         </div>
-        <div className="app-view" hidden={tab !== 'add'}>
+        <div className="app-view app-view--wide" hidden={tab !== 'add'}>
           {addMounted ? (
             <AddTripScreen
               defaultVehicle={addedVehicle || queueVehicle}

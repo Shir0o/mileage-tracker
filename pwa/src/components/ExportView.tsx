@@ -8,7 +8,12 @@ import {
   type ExportYearSummary,
   type MileageTally,
 } from '../api';
+import ReviewedDrives from './ReviewedDrives';
+import { useMediaQuery } from '../useMediaQuery';
 import './ExportView.css';
+
+/** Matches the desktop breakpoint in styles.css. */
+const DESKTOP_QUERY = '(min-width: 1024px)';
 
 const CURRENT_YEAR = new Date().getFullYear();
 /** Used only when the ledger cannot be read: the current year and four prior. */
@@ -85,6 +90,8 @@ export default function ExportView({ active = true, onReviewDrives }: ExportView
   const [message, setMessage] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [sessionExpired, setSessionExpired] = useState(false);
+  /** The drive table needs a wide screen, so phones never fetch it. */
+  const desktop = useMediaQuery(DESKTOP_QUERY);
 
   useEffect(() => {
     if (!active) {
@@ -169,9 +176,26 @@ export default function ExportView({ active = true, onReviewDrives }: ExportView
 
   return (
     <section className="export" aria-labelledby={HEADING_ID}>
-      <div className="page-head">
-        <h1 id={HEADING_ID}>Ledger</h1>
-        <p className="page-head__summary">Reviewed drives as a tax-ready CSV</p>
+      <div className="export__head">
+        <div className="page-head">
+          <h1 id={HEADING_ID}>Ledger</h1>
+          <p className="page-head__summary">Reviewed drives as a tax-ready CSV</p>
+        </div>
+        {sessionExpired ? null : (
+          <div className="years" role="group" aria-label="Tax year">
+            {years.map((option) => (
+              <button
+                key={option}
+                type="button"
+                className="chip"
+                aria-pressed={option === year}
+                onClick={() => selectYear(option)}
+              >
+                {option}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {sessionExpired ? (
@@ -188,20 +212,7 @@ export default function ExportView({ active = true, onReviewDrives }: ExportView
         </div>
       ) : (
         <>
-          <div className="years" role="group" aria-label="Tax year">
-            {years.map((option) => (
-              <button
-                key={option}
-                type="button"
-                className="chip"
-                aria-pressed={option === year}
-                onClick={() => selectYear(option)}
-              >
-                {option}
-              </button>
-            ))}
-          </div>
-
+          <div className="export__grid">
           <div className="card ledger">
             {ledger.status === 'loading' ? (
               <p className="ledger__loading" role="status">
@@ -266,6 +277,7 @@ export default function ExportView({ active = true, onReviewDrives }: ExportView
             ) : null}
           </div>
 
+          <div className="export__side">
           {summary !== null ? (
             <Readiness summary={summary} onReviewDrives={onReviewDrives} />
           ) : null}
@@ -314,6 +326,16 @@ export default function ExportView({ active = true, onReviewDrives }: ExportView
               </p>
             </details>
           </div>
+          </div>
+          </div>
+
+          {desktop ? (
+            <ReviewedDrives
+              year={year}
+              active={active}
+              onSessionExpired={() => setSessionExpired(true)}
+            />
+          ) : null}
         </>
       )}
     </section>

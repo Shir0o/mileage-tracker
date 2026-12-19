@@ -65,7 +65,11 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: /^Review/ }));
 
     expect(within(review).getByLabelText('Purpose note')).toHaveValue('Parking permit run');
-    expect(listTrips).toHaveBeenCalledTimes(1);
+    // The queue loaded once; the desktop Ledger's reviewed-drive table reads its own list.
+    const queueReads = vi
+      .mocked(listTrips)
+      .mock.calls.filter(([params]) => params?.review_status !== 'reviewed');
+    expect(queueReads).toHaveLength(1);
   });
 
   it('carries the unreviewed count on the Review tab', async () => {

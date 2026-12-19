@@ -164,7 +164,7 @@ The theme is light only (`color-scheme: light`). There is no dark theme, no illu
 - One accent, electric blue (`#2140e8`), for selection, links, the focus ring, the current-drive marker, the tab count, and the done check.
 - Inter for body text, Space Grotesk for headings and for figures (miles, totals).
 - Three tabs in a fixed bottom bar on a phone, a left sidebar from 1024px: Review, Ledger, Add trip.
-- A single column capped at 720px, with 16px gutters; on desktop only Review widens, to a two-column drive card with an "Up next" rail.
+- A single column capped at 720px, with 16px gutters; on desktop every tab widens to 1180px: Review to a two-column drive card with an "Up next" rail, Ledger to a summary beside the export with a reviewed-drive table beneath, Add trip to a form beside the past-drive search.
 - Every tappable control is at least 44px tall; primary actions are 52px.
 
 ## Colors
@@ -219,7 +219,7 @@ Figures are tabular (`font-variant-numeric: tabular-nums` on `:root`), so miles 
 
 ## Layout
 
-One column, mobile-first, capped at **720px** and centred. The base stylesheet is the phone layout. A breakpoint at **760px** raises the top padding to 40px, widens the tab bar's side padding, and adjusts the day headings in the All list. A second at **1024px** is the desktop layout: the tab bar becomes a left sidebar and Review widens (see *Desktop* below).
+One column, mobile-first, capped at **720px** and centred. The base stylesheet is the phone layout. A breakpoint at **760px** raises the top padding to 40px, widens the tab bar's side padding, and adjusts the day headings in the All list. A second at **1024px** is the desktop layout: the tab bar becomes a left sidebar and every tab widens (see *Desktop* below).
 
 - Main: `24px 16px calc(112px + safe-area-inset-bottom)`. The bottom padding clears the fixed tab bar, and `scroll-padding-bottom` keeps focused elements above it.
 - Each tab owns exactly one `h1`. Ledger and Add trip stack their content with 12px gaps; Review uses a 12px flex column.
@@ -228,14 +228,16 @@ One column, mobile-first, capped at **720px** and centred. The base stylesheet i
 
 ### Desktop (1024px and up)
 - A 240px sidebar is fixed on the left (see Navigation); main sits to its right with 40px/48px padding and no bottom padding for a bar.
-- Ledger and Add trip keep their 720px column, centred in the content area. Review is capped at **1180px**.
+- Review, Ledger and Add trip are capped at **1180px**, centred in the content area.
+- **Ledger:** the title and the tax-year chips share one row. Below, a 2:1 grid: the ledger card (from 1280px the business figure and the category table sit side by side inside it) and, beside it, the readiness row over a white card holding Download, its note and "What's in the file?". Under both, a full-width **Reviewed drives** card lists the year's reviewed drives newest first (Date, Route, Purpose, a Category pill, Miles in Space Grotesk), 50 at a time with "Load older drives", filtered by All, Business, Commute or Personal pills (the pressed pill is accent-filled). Phones never fetch or show this table.
+- **Add trip:** the card becomes two columns, 28px padding: the fields on the left (from 1280px Date, Set off and Arrived share one row) and "Prefill from a past drive" on the right behind a Hairline rule, its list scrolling past 420px. Under the card, the category tiles fill a row with the 280px **Add to review queue** beside them.
 - Review's head is one row: the title and "{n} of {total} · {miles} mi left" on the left, the Unreviewed/All control on the right, the progress strip full width beneath. The page title steps up to 2rem on every tab.
 - In the queue, the drive card is one white card in two columns (32px apart, 28px padding): the drive on the left (time and vehicle, the miles at 6rem, the route, the purpose note, Delete drive) and the decision on the right ("This drive was…", the tiles, hint, Confirm & next and Skip, a muted row of `<kbd>` shortcuts, and the undo receipt). The dock is part of the card, not pushed to the bottom of the screen.
 - From **1280px** a 320px "Up next" rail sits beside the card.
 - The All list, the caught-up screen and the state panels stay a single 720px column, centred under the full-width head.
 
 ### Named Rules
-**The 720 Rule.** On a phone, and for every screen except the Review queue, content never exceeds 720px and the page has one column. Only the Review queue at 1024px and up widens (to 1180px) and gains a second column inside its card, plus the Up next rail from 1280px. The phone layout is never changed by the desktop one.
+**The 720 Rule.** On a phone, content never exceeds 720px and the page has one column. From 1024px the Review queue, Ledger and Add trip widen to 1180px and gain a second column; the All list, the caught-up screen and state panels keep the 720px column. The phone layout is never changed by the desktop one.
 
 **The Thumb-Bottom Rule.** On a phone, the category choice and the commit sit in a dock pushed to the bottom of the screen. The only persistent navigation is the fixed bottom bar, padded for the home indicator. On desktop there is no thumb: the dock lives inside the card, and the sidebar replaces the bar.
 

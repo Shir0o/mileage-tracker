@@ -280,3 +280,195 @@
 .export__actions .disclosure {
   margin-top: 4px;
 }
+
+/* Phone: the grid wrappers just keep the column. */
+.export__head,
+.export__grid,
+.export__side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Reviewed drives: a desktop-only table under the ledger. */
+.drives {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px 28px;
+}
+
+.drives__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.drives__head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.drives__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.drives__filter {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.drives__filter:hover {
+  border-color: var(--ink);
+}
+
+.drives__filter[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.drives__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.drives__scroll {
+  overflow-x: auto;
+}
+
+.drives__table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.drives__table th {
+  padding: 0 12px 10px 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.drives__table td {
+  padding: 12px 12px 12px 0;
+  border-top: 1px solid var(--hairline);
+  vertical-align: top;
+}
+
+.drives__table .drives__date {
+  white-space: nowrap;
+}
+
+.drives__table .drives__purpose {
+  color: var(--muted);
+}
+
+.drives__category {
+  display: inline-block;
+  padding: 3px 10px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.drives__table .drives__miles {
+  padding-right: 0;
+  text-align: right;
+}
+
+.drives__table td.drives__miles {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.drives__more {
+  align-self: center;
+  min-height: 48px;
+  padding: 0 20px;
+  font-size: 0.875rem;
+}
+
+/* Desktop: title and years share a row; the ledger and the export sit side by
+   side, and the reviewed drives run full width beneath. */
+@media (min-width: 1024px) {
+  .export {
+    gap: 20px;
+  }
+
+  .export__head {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .export h1 {
+    font-size: 2rem;
+  }
+
+  .export .page-head__summary {
+    margin-top: 6px;
+    font-size: 0.9375rem;
+  }
+
+  .export__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+    align-items: start;
+    gap: 20px;
+  }
+
+  .ledger {
+    padding: 28px;
+  }
+
+  .ledger__figure {
+    font-size: 5rem;
+  }
+
+  .export__actions {
+    margin-top: 0;
+    padding: 20px;
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
+  }
+}
+
+/* Wide desktop: the business figure and the category table share the card. */
+@media (min-width: 1280px) {
+  .ledger {
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) minmax(280px, 1fr);
+    align-items: start;
+    gap: 28px 40px;
+  }
+
+  .ledger__loading,
+  .ledger__note {
+    grid-column: 1 / -1;
+  }
+}
