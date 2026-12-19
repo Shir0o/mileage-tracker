@@ -51,7 +51,8 @@ data class CaptureUiState(
 /**
  * Records a trip with high-accuracy fused location updates while the paired car
  * is connected, checkpoints accepted fixes to Room, and finalizes the trip with
- * on-device reverse geocoding before enqueuing an upload.
+ * platform reverse geocoding (network-backed on devices with Google Play
+ * services; see TripGeocoder) before enqueuing an upload.
  */
 class TripForegroundService : Service() {
 
@@ -267,7 +268,8 @@ class TripForegroundService : Service() {
     }
 
     /**
-     * Persists a completed trip, resolves addresses asynchronously on device,
+     * Persists a completed trip, resolves addresses asynchronously through the
+     * platform Geocoder (network-backed on devices with Google Play services),
      * and queues the non-destructive upload.
      */
     private suspend fun persistFinalized(trip: FinalizedTrip) {

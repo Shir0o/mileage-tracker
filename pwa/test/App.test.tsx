@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import { createTrip, fetchExportSummary, listTrips, type Trip } from '../src/api';
+import { PRIVACY_POLICY_URL } from '../src/privacy';
 
 vi.mock('../src/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/api')>();
@@ -163,6 +164,24 @@ describe('App', () => {
     await user.click(within(review).getByRole('button', { name: 'Skip' }));
     expect(within(review).getByLabelText('Purpose note')).toHaveValue('Parking permit run');
   });
+  it('links to the published privacy policy from every tab', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listTrips).mockResolvedValue({ trips: [], next_cursor: null });
+
+    render(<App />);
+
+    const link = screen.getByRole('link', { name: 'Privacy Policy' });
+    expect(link).toHaveAttribute('href', PRIVACY_POLICY_URL);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));
+
+    await user.click(screen.getByRole('button', { name: 'Ledger' }));
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Add trip' }));
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toBeVisible();
+  });
+
   it('keeps one primary nav, and review shortcuts stay quiet on other tabs', async () => {
     const user = userEvent.setup();
     vi.mocked(listTrips).mockResolvedValue({ trips: [makeTrip()], next_cursor: null });

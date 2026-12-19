@@ -3,6 +3,7 @@ import type { Trip } from './api';
 import ReviewQueue, { type AddedTrip } from './components/ReviewQueue';
 import ExportView from './components/ExportView';
 import AddTripScreen from './components/AddTripScreen';
+import { PRIVACY_POLICY_URL } from './privacy';
 
 type Tab = 'trips' | 'export' | 'add';
 
@@ -107,6 +108,13 @@ export default function App() {
             />
           ) : null}
         </div>
+
+        <footer className="app-footer">
+          <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer">
+            Privacy Policy
+          </a>
+          <span>Trip data stays in your own accounts.</span>
+        </footer>
       </main>
 
       <nav className="tab-bar" aria-label="Primary">
