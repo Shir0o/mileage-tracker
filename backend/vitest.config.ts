@@ -30,6 +30,10 @@ export default defineConfig(async () => {
             CF_ACCESS_AUD: 'test-access-audience',
             OWNER_EMAIL: 'driver@example.com',
             ALLOW_DEV_AUTH_BYPASS: 'false',
+            // Fake Google credentials; tests stub every outbound fetch.
+            GDRIVE_CLIENT_ID: 'test-client-id',
+            GDRIVE_CLIENT_SECRET: 'test-client-secret',
+            GDRIVE_REFRESH_TOKEN: 'test-refresh-token',
           },
         },
       }),

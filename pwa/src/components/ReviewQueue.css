@@ -1093,3 +1093,123 @@
 .review .route__maps:hover {
   text-decoration: underline;
 }
+
+/* ---- Tempo match ---------------------------------------------------------- */
+
+.review .tempo-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+}
+
+.review .tempo-box__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.review .tempo-box__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.review .tempo-box__icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.review .tempo-box__pill {
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--hairline);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.review .tempo-box__pill--covers {
+  background: var(--success-soft);
+  color: var(--success-text);
+}
+
+.review .tempo-box__meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.review .tempo-box__comment {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.review .tempo-box__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.review .tempo-box__btn {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 0.875rem;
+}
+
+.review .tempo-box__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.review .tempo-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+}
+
+.review .tempo-status__title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.review .tempo-status__meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.review .tempo-status__error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.8125rem;
+}
+
+.review .tempo-status__sync {
+  min-height: 40px;
+  margin-top: 6px;
+  padding: 0 14px;
+  font-size: 0.875rem;
+}
+
+@media (min-width: 1024px) {
+  .review .tempo-box__btn {
+    min-height: 40px;
+  }
+}

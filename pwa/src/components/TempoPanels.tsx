@@ -1,0 +1,109 @@
+import type { TempoStatus } from '../api';
+import type { TempoMatch } from '../tempoMatch';
+import { formatDateTime, formatDuration, formatTime } from './reviewFormat';
+
+interface TempoBoxProps {
+  match: TempoMatch;
+  /** The purpose note currently in the draft. */
+  note: string;
+  onUse: (comment: string) => void;
+  onDismiss: () => void;
+}
+
+/** The Tempo comment for the current drive, offered as a purpose note only. */
+export function TempoBox({ match, note, onUse, onDismiss }: TempoBoxProps) {
+  const { record, coverage } = match;
+  const comment = (record.comment ?? '').trim();
+  const alreadyUsed = note.trim() === comment;
+  const duration = formatDuration(record.started_at, record.ended_at);
+  const line = [
+    record.activity,
+    `${formatTime(record.started_at)}–${formatTime(record.ended_at)}`,
+    duration,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <section className="tempo-box" aria-label="From your Tempo log">
+      <div className="tempo-box__head">
+        <p className="tempo-box__title">
+          <svg
+            className="tempo-box__icon"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v5l3 2" />
+          </svg>
+          From your Tempo log
+        </p>
+        <span
+          className={`tempo-box__pill${coverage === 'covers' ? ' tempo-box__pill--covers' : ''}`}
+        >
+          {coverage === 'covers' ? 'Covers the whole drive' : 'Overlaps this drive'}
+        </span>
+      </div>
+      <p className="tempo-box__meta">{line}</p>
+      <p className="tempo-box__comment">{`“${comment}”`}</p>
+      <div className="tempo-box__actions">
+        {alreadyUsed ? null : (
+          <button
+            type="button"
+            className="btn btn--quiet tempo-box__btn"
+            onClick={() => onUse(comment)}
+          >
+            Use as purpose note
+          </button>
+        )}
+        <button type="button" className="btn btn--ghost tempo-box__btn" onClick={onDismiss}>
+          Not this drive
+        </button>
+      </div>
+      <p className="tempo-box__note">
+        {`Tempo labels driving as ${record.activity}. Choose the tax category yourself.`}
+      </p>
+    </section>
+  );
+}
+
+interface TempoStatusCardProps {
+  status: TempoStatus;
+  syncing: boolean;
+  error: string | null;
+  onSync: () => void;
+}
+
+/** Sync health for the Tempo log, at the foot of the desktop Up next rail. */
+export function TempoStatusCard({ status, syncing, error, onSync }: TempoStatusCardProps) {
+  return (
+    <div className="tempo-status">
+      <p className="tempo-status__title">Tempo log</p>
+      <p className="tempo-status__meta">
+        {status.latest_ended_at !== null
+          ? `${status.record_count} records · up to ${formatDateTime(status.latest_ended_at)}`
+          : `${status.record_count} records`}
+      </p>
+      {status.last_error ? <p className="tempo-status__error">{status.last_error}</p> : null}
+      {error !== null ? (
+        <p className="tempo-status__error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <button
+        type="button"
+        className="btn btn--quiet tempo-status__sync"
+        disabled={syncing}
+        onClick={onSync}
+      >
+        {syncing ? 'Syncing…' : 'Sync now'}
+      </button>
+    </div>
+  );
+}

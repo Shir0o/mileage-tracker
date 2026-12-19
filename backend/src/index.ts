@@ -10,6 +10,9 @@
  *   DELETE /api/trips/:id         Remove a trip (Cloudflare Access)
  *   GET   /api/export.csv         Tax-year CSV export (Cloudflare Access)
  *   GET   /api/export/summary     Per-year export ledger (Cloudflare Access)
+ *   GET   /api/tempo/status       Tempo (Google Drive) sync state (Cloudflare Access)
+ *   POST  /api/tempo/sync         Sync the Tempo log from Google Drive now (Cloudflare Access, owner)
+ *   GET   /api/tempo/records      Tempo records overlapping ?from&to (Cloudflare Access)
  *   GET|POST /authorize           MCP consent page (Cloudflare Access)
  *   POST  /mcp                    Read-only MCP server (OAuth bearer token)
  *   /token, /register, /.well-known/oauth-*   Served by the OAuth provider
@@ -18,6 +21,10 @@
  * `@cloudflare/workers-oauth-provider` wraps the whole Worker: it answers the
  * OAuth endpoints, checks tokens on `/mcp`, and hands every other request to
  * `appHandler` below.
+ *
+ * The `scheduled` handler (cron in wrangler.jsonc) syncs the owner's Tempo
+ * log from Google Drive every six hours; it skips when the Drive secrets are
+ * not set.
  */
 
 import { OAuthProvider } from '@cloudflare/workers-oauth-provider';
@@ -27,6 +34,7 @@ import { mcpHandler } from './mcp/server';
 import { apiError, methodNotAllowed } from './lib/http';
 import { handleExportCsv, handleExportSummary } from './routes/exportImport';
 import { handleIngestTrip } from './routes/ingest';
+import { handleListTempoRecords, handleTempoStatus, handleTempoSync } from './routes/tempo';
 import {
   handleBatchPatchTrips,
   handleCreateTrip,
@@ -34,11 +42,13 @@ import {
   handleListTrips,
   handlePatchTrip,
 } from './routes/trips';
+import { runScheduledTempoSync } from './tempo/sync';
 import type { Env } from './types';
 
 const INGEST_TRIP_PATH = /^\/api\/ingest\/trips\/([^/]+)$/;
 const TRIP_BATCH_PATH = '/api/trips/batch';
 const TRIP_PATH = /^\/api\/trips\/([^/]+)$/;
+const TEMPO_PATHS = new Set(['/api/tempo/status', '/api/tempo/sync', '/api/tempo/records']);
 /** Paths the OAuth provider owns; never let them fall through to the SPA. */
 const OAUTH_PATHS = new Set(['/mcp', '/token', '/register']);
 
@@ -82,6 +92,9 @@ function providerFor(origin: string): OAuthProvider<Env> {
 const worker: ExportedHandler<Env> = {
   fetch(request, env, ctx) {
     return providerFor(new URL(request.url).origin).fetch(request, env, ctx);
+  },
+  scheduled(_controller, env, ctx) {
+    ctx.waitUntil(runScheduledTempoSync(env));
   },
 };
 
@@ -175,6 +188,25 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
       return methodNotAllowed(['GET']);
     }
     return handleExportSummary(env, auth.tenantId);
+  }
+
+  if (TEMPO_PATHS.has(pathname)) {
+    const auth = await authenticateAccess(request, env);
+    if (auth instanceof Response) {
+      return auth;
+    }
+    if (pathname === '/api/tempo/sync') {
+      if (request.method !== 'POST') {
+        return methodNotAllowed(['POST']);
+      }
+      return handleTempoSync(env, auth.tenantId);
+    }
+    if (request.method !== 'GET') {
+      return methodNotAllowed(['GET']);
+    }
+    return pathname === '/api/tempo/status'
+      ? handleTempoStatus(env, auth.tenantId)
+      : handleListTempoRecords(request, env, auth.tenantId);
   }
 
   if (pathname.startsWith('/api/')) {

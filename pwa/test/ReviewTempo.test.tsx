@@ -1,0 +1,156 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import ReviewQueue from '../src/components/ReviewQueue';
+import {
+  fetchTempoStatus,
+  listTempoRecords,
+  listTrips,
+  syncTempo,
+  type TempoStatus,
+  type Trip,
+} from '../src/api';
+
+vi.mock('../src/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/api')>();
+  return {
+    ...actual,
+    listTrips: vi.fn(),
+    updateTrip: vi.fn(),
+    deleteTrip: vi.fn(),
+    fetchTempoStatus: vi.fn(),
+    listTempoRecords: vi.fn(),
+    syncTempo: vi.fn(),
+  };
+});
+
+function makeTrip(overrides: Partial<Trip> = {}): Trip {
+  return {
+    id: 'trip-1',
+    vehicle_name: 'Blue Subaru',
+    started_at: '2026-11-24T08:15:00.000Z',
+    ended_at: '2026-11-24T08:45:00.000Z',
+    start_lat: 37.7749,
+    start_lng: -122.4194,
+    end_lat: 37.8044,
+    end_lng: -122.2712,
+    start_address: 'Home',
+    end_address: 'Office',
+    distance_miles: 12.4,
+    encoded_polyline: null,
+    category: 'unassigned',
+    purpose_note: null,
+    review_status: 'unreviewed',
+    distance_source: 'gps_measured',
+    trigger_source: 'cdm_bt',
+    captured_at: '2026-11-24T08:50:00.000Z',
+    reviewed_at: null,
+    gap_dismissed_reason: null,
+    gap_dismissed_prev_trip_id: null,
+    ...overrides,
+  };
+}
+
+const STATUS: TempoStatus = {
+  configured: true,
+  synced_at: '2026-11-24T09:00:00.000Z',
+  record_count: 42,
+  latest_ended_at: '2026-11-24T08:45:00.000Z',
+  last_error: null,
+  last_attempt_at: '2026-11-24T09:00:00.000Z',
+};
+
+const RECORD = {
+  activity: 'Commute',
+  started_at: '2026-11-24T08:00:00.000Z',
+  ended_at: '2026-11-24T09:00:00.000Z',
+  comment: 'Client kickoff at Acme',
+  categories: null,
+};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(listTrips).mockResolvedValue({
+    trips: [makeTrip(), makeTrip({ id: 'trip-2', start_address: 'Depot' })],
+    next_cursor: null,
+  });
+});
+
+describe('Review Tempo match', () => {
+  it('shows the Tempo comment and fills the purpose note on request', async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchTempoStatus).mockResolvedValue(STATUS);
+    vi.mocked(listTempoRecords).mockResolvedValue([RECORD]);
+    render(<ReviewQueue />);
+
+    expect(await screen.findByText('From your Tempo log')).toBeInTheDocument();
+    expect(screen.getByText('Covers the whole drive')).toBeInTheDocument();
+    expect(screen.getAllByText(/Client kickoff at Acme/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Tempo labels driving as Commute/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Use as purpose note' }));
+    expect(screen.getByLabelText('Purpose note')).toHaveValue('Client kickoff at Acme');
+    expect(screen.queryByRole('button', { name: 'Use as purpose note' })).not.toBeInTheDocument();
+    // The category is never set from Tempo.
+    expect(screen.getByText(/No category yet/)).toBeInTheDocument();
+  });
+
+  it('hides the box for a drive after "Not this drive"', async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchTempoStatus).mockResolvedValue(STATUS);
+    vi.mocked(listTempoRecords).mockResolvedValue([RECORD]);
+    render(<ReviewQueue />);
+
+    await user.click(await screen.findByRole('button', { name: 'Not this drive' }));
+    expect(screen.queryByText('From your Tempo log')).not.toBeInTheDocument();
+  });
+
+  it('renders nothing Tempo-related when not configured', async () => {
+    vi.mocked(fetchTempoStatus).mockResolvedValue({ ...STATUS, configured: false });
+    render(<ReviewQueue />);
+
+    expect(await screen.findByDisplayValue('Home')).toBeInTheDocument();
+    await waitFor(() => expect(fetchTempoStatus).toHaveBeenCalled());
+    expect(listTempoRecords).not.toHaveBeenCalled();
+    expect(screen.queryByText('From your Tempo log')).not.toBeInTheDocument();
+    expect(screen.queryByText('Tempo log')).not.toBeInTheDocument();
+  });
+
+  it('keeps reviewing when the Tempo fetch fails', async () => {
+    vi.mocked(fetchTempoStatus).mockResolvedValue(STATUS);
+    vi.mocked(listTempoRecords).mockRejectedValue(new Error('boom'));
+    render(<ReviewQueue />);
+
+    expect(await screen.findByDisplayValue('Home')).toBeInTheDocument();
+    await waitFor(() => expect(listTempoRecords).toHaveBeenCalled());
+    expect(screen.queryByText('From your Tempo log')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('syncs from the status card and refetches records', async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchTempoStatus)
+      .mockResolvedValueOnce(STATUS)
+      .mockResolvedValue({ ...STATUS, record_count: 43 });
+    vi.mocked(listTempoRecords).mockResolvedValue([RECORD]);
+    vi.mocked(syncTempo).mockResolvedValue({ ...STATUS, record_count: 43 });
+    render(<ReviewQueue />);
+
+    expect(await screen.findByText(/42 records/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Sync now' }));
+    expect(syncTempo).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/43 records/)).toBeInTheDocument();
+    await waitFor(() => expect(listTempoRecords).toHaveBeenCalledTimes(2));
+  });
+
+  it('shows a readable error when sync fails', async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchTempoStatus).mockResolvedValue(STATUS);
+    vi.mocked(listTempoRecords).mockResolvedValue([]);
+    vi.mocked(syncTempo).mockRejectedValue(new Error('502'));
+    render(<ReviewQueue />);
+
+    await user.click(await screen.findByRole('button', { name: 'Sync now' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Could not sync Tempo/);
+  });
+});
