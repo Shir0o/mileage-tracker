@@ -316,21 +316,36 @@
 }
 
 .review .review-glossary {
+  position: relative;
   flex: 0 1 auto;
   text-align: right;
+  z-index: 20;
 }
 
-.review .review-glossary[open] {
-  flex-basis: 100%;
-}
-
-.review .review-glossary .chip-hint {
-  margin: 0 0 4px;
+.review .review-glossary .glossary__panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 20;
+  width: min(340px, calc(100vw - 32px));
+  padding: 12px 14px;
+  border: 1px solid var(--control-border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  line-height: 1.5;
   text-align: left;
 }
 
-.review .review-head__tools .review-glossary[open] .chip-hint {
-  margin-bottom: 0;
+.review .review-glossary .glossary__panel p {
+  margin: 0;
+}
+
+.review .review-head__tools .review-glossary .glossary__panel {
+  top: calc(100% + 8px);
+  bottom: auto;
 }
 
 .review .review-tiles .category-tile {
