@@ -220,6 +220,7 @@ h1 {
 }
 
 .glossary summary,
+.glossary__trigger,
 .disclosure summary {
   display: inline-flex;
   align-items: center;
@@ -230,18 +231,30 @@ h1 {
   list-style: none;
 }
 
+.glossary__trigger {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+}
+
 .glossary summary::-webkit-details-marker,
 .disclosure summary::-webkit-details-marker {
   display: none;
 }
 
 .glossary summary::after,
+.glossary__trigger::after,
 .disclosure summary::after {
   content: '+';
   margin-left: 6px;
+  width: 0.75em;
+  text-align: center;
 }
 
 .glossary[open] summary::after,
+.glossary__trigger[aria-expanded='true']::after,
 .disclosure[open] summary::after {
   content: '−';
 }

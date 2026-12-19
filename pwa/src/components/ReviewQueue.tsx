@@ -302,6 +302,56 @@ function ProgressStrip({ trips, settled, currentId, more }: ProgressStripProps) 
   );
 }
 
+/** Category definitions as an overlay, so opening it never moves the drive controls. */
+function CategoryGlossary() {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function handlePointerDown(event: PointerEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    }
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div className="glossary review-glossary" ref={rootRef}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="glossary__trigger"
+        aria-expanded={open}
+        aria-controls={CATEGORY_DEFS_ID}
+        onClick={() => setOpen((value) => !value)}
+      >
+        What counts as business?
+      </button>
+      <div className="glossary__panel" id={CATEGORY_DEFS_ID} hidden={!open}>
+        <p>
+          Business — a drive for a client, job site, or work errand. Commute — your regular trip
+          to your usual workplace. Personal — any other drive.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 interface ReviewQueueProps {
   /** Reports the Unreviewed queue's size so the shell can carry it on the Review tab. */
   onToReviewChange?: (count: string | null) => void;
@@ -861,15 +911,7 @@ export default function ReviewQueue({
   }
 
   function renderGlossary() {
-    return (
-      <details className="glossary review-glossary">
-        <summary>What counts as business?</summary>
-        <p className="chip-hint" id={CATEGORY_DEFS_ID}>
-          Business — a drive for a client, job site, or work errand. Commute — your regular trip
-          to your usual workplace. Personal — any other drive.
-        </p>
-      </details>
-    );
+    return <CategoryGlossary />;
   }
 
   function renderRoute(trip: Trip, draft: TripDraft) {
