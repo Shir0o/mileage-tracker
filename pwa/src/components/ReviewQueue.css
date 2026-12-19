@@ -1075,3 +1075,21 @@
     transform: none;
   }
 }
+
+/* Opens the drive in Google Maps; nothing leaves the app until it is followed. */
+.review .route__maps {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  min-height: 44px;
+  margin-left: 28px;
+  color: var(--accent);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.review .route__maps:hover {
+  text-decoration: underline;
+}

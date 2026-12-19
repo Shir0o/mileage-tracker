@@ -714,13 +714,14 @@ h1 {
     padding: calc(40px + env(safe-area-inset-top, 0px)) 48px 56px;
   }
 
-  /* Ledger and Add trip keep the 720 column, centred in the content area. */
   .app-view {
     max-width: 720px;
     margin: 0 auto;
   }
 
-  .app-view--review {
+  /* Review, Ledger and Add trip each lay out in two columns at this width. */
+  .app-view--review,
+  .app-view--wide {
     max-width: 1180px;
   }
 

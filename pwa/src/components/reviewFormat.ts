@@ -1,6 +1,6 @@
 /** Display formatting shared by the Review queue and bulk select. */
 
-import type { TripCategory } from '../api';
+import type { Trip, TripCategory } from '../api';
 
 export const CATEGORY_LABELS: Record<TripCategory, string> = {
   business: 'Business',
@@ -81,4 +81,37 @@ export function formatDay(value: string, now: Date = new Date()): string {
   return date.getFullYear() === now.getFullYear()
     ? dayFormatter.format(date)
     : dayWithYearFormatter.format(date);
+}
+
+function place(lat: number | null, lng: number | null, address: string): string | null {
+  if (lat !== null && lng !== null) {
+    return `${lat},${lng}`;
+  }
+  const trimmed = address.trim();
+  return trimmed === '' ? null : trimmed;
+}
+
+/**
+ * Google Maps directions for a drive, from its captured coordinates when it has
+ * them and its addresses otherwise; null when neither end is known. Nothing is
+ * sent to Google until the owner opens the link.
+ */
+export function mapsDirectionsUrl(
+  trip: Pick<Trip, 'start_lat' | 'start_lng' | 'end_lat' | 'end_lng'>,
+  startAddress: string,
+  endAddress: string,
+): string | null {
+  const origin = place(trip.start_lat, trip.start_lng, startAddress);
+  const destination = place(trip.end_lat, trip.end_lng, endAddress);
+  if (origin === null && destination === null) {
+    return null;
+  }
+  const params = new URLSearchParams({ api: '1' });
+  if (origin !== null) {
+    params.set('origin', origin);
+  }
+  if (destination !== null) {
+    params.set('destination', destination);
+  }
+  return `https://www.google.com/maps/dir/?${params.toString()}`;
 }
