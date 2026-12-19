@@ -327,6 +327,35 @@ describe('ReviewQueue', () => {
     expect(document.querySelectorAll('#category-defs')).toHaveLength(1);
   });
 
+  it('opens the category glossary without shifting the drive controls', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listTrips).mockResolvedValue({ trips: [makeTrip()], next_cursor: null });
+
+    render(<ReviewQueue />);
+
+    await screen.findByDisplayValue('Home');
+
+    const trigger = screen.getByRole('button', { name: /what counts as business/i });
+    const panel = document.getElementById('category-defs');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(panel).not.toBeVisible();
+    expect(document.querySelector('.review-glossary details')).toBeNull();
+
+    await user.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(panel).toBeVisible();
+
+    await user.keyboard('{Escape}');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).toHaveFocus();
+    expect(panel).not.toBeVisible();
+
+    await user.click(trigger);
+    await user.click(screen.getByRole('button', { name: 'Business' }));
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: 'Business' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('states the category glossary once for the whole All list', async () => {
     const user = userEvent.setup();
     const first = makeTrip({ id: 'trip-1' });
