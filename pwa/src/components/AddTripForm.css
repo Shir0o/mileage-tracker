@@ -90,7 +90,7 @@
   flex-direction: column;
   gap: 8px;
   padding-bottom: 4px;
-  border-bottom: 1px solid var(--line, #e5e7eb);
+  border-bottom: 1px solid var(--hairline);
 }
 
 .suggestion-list {
@@ -109,7 +109,7 @@
   gap: 2px;
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid var(--line, #e5e7eb);
+  border: 1px solid var(--hairline);
   border-radius: 12px;
   background: transparent;
   color: inherit;
@@ -119,14 +119,14 @@
 
 .suggestion-item:hover,
 .suggestion-item:focus-visible {
-  background: var(--surface-2, #f3f4f6);
+  background: var(--bg);
 }
 
 .suggestion-item__meta,
 .suggestion-item__note,
 .suggestion-empty {
   font-size: 0.8125rem;
-  color: var(--muted, #6b7280);
+  color: var(--muted);
 }
 
 .suggestion-item__route {
@@ -140,6 +140,15 @@
 /* Desktop: the form and the past-drive search share the card, and the category
    tiles sit beside the primary action. The phone layout above is unchanged. */
 @media (min-width: 1024px) {
+  .add-trip-screen {
+    max-width: 720px;
+    margin: 0 auto;
+  }
+
+  .add-trip-screen:has(.add-trip--with-suggestions) {
+    max-width: none;
+  }
+
   .add-trip {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 280px;
@@ -173,17 +182,22 @@
 
   .add-trip__card {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+    grid-template-columns: minmax(0, 1fr);
     align-content: start;
-    gap: 16px 28px;
+    gap: 16px;
     padding: 28px;
+  }
+
+  .add-trip__card--with-suggestions {
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+    gap: 16px 28px;
   }
 
   .add-trip__card > * {
     grid-column: 1;
   }
 
-  .add-trip__card > .add-trip__suggestions {
+  .add-trip__card--with-suggestions > .add-trip__suggestions {
     grid-column: 2;
     grid-row: 1 / span 8;
     align-self: stretch;

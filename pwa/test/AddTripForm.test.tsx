@@ -33,7 +33,7 @@ function setup(
       onSessionExpired={onSessionExpired}
     />
   );
-  render(
+  const { container } = render(
     props.places === undefined ? (
       form
     ) : (
@@ -50,7 +50,7 @@ function setup(
       </PlacesContext.Provider>
     ),
   );
-  return { onCreated, onSessionExpired };
+  return { onCreated, onSessionExpired, container };
 }
 
 describe('AddTripForm', () => {
@@ -126,6 +126,35 @@ describe('AddTripForm', () => {
     expect(screen.getByRole('button', { name: 'Business' })).toHaveAttribute(
       'aria-pressed',
       'false',
+    );
+  });
+
+  it('marks the two-column layout only when past drives are available', () => {
+    const empty = setup({ pastTrips: [] });
+    expect(empty.container.querySelector('.add-trip')).not.toHaveClass(
+      'add-trip--with-suggestions',
+    );
+    expect(empty.container.querySelector('.add-trip__card')).not.toHaveClass(
+      'add-trip__card--with-suggestions',
+    );
+
+    const pastTrip = {
+      id: 'old-trip',
+      vehicle_name: 'Test Sedan',
+      started_at: '2026-12-15T09:30:00',
+      ended_at: '2026-12-15T10:15:00',
+      start_address: 'Home',
+      end_address: 'Client office',
+      distance_miles: 12.4,
+      category: 'business',
+      purpose_note: 'Quarterly review',
+    } as Trip;
+    const withTrips = setup({ pastTrips: [pastTrip] });
+    expect(withTrips.container.querySelector('.add-trip')).toHaveClass(
+      'add-trip--with-suggestions',
+    );
+    expect(withTrips.container.querySelector('.add-trip__card')).toHaveClass(
+      'add-trip__card--with-suggestions',
     );
   });
 
