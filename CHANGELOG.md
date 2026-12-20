@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.20.0](https://github.com/Shir0o/mileage-tracker/compare/v0.19.0...v0.20.0) (2026-12-20)
+
+
+### Features
+
+* **android:** one-step-at-a-time setup and the web app's look ([#110](https://github.com/Shir0o/mileage-tracker/issues/110)) ([0290c92](https://github.com/Shir0o/mileage-tracker/commit/0290c921345b40c7f8863d63c760790a35b98c84))
+
+
+### Bug Fixes
+
+* **tempo:** show why a Drive sync failed instead of a generic message ([#106](https://github.com/Shir0o/mileage-tracker/issues/106)) ([6115548](https://github.com/Shir0o/mileage-tracker/commit/6115548930fc5c43923929970d525a99960d226f))
+
 ## [0.19.0](https://github.com/Shir0o/mileage-tracker/compare/v0.18.2...v0.19.0) (2026-12-20)
 
 
