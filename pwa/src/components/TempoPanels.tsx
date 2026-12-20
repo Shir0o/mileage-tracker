@@ -100,7 +100,8 @@ export function TempoStatusCard({
           ? `${status.record_count} records · up to ${formatDateTime(status.latest_ended_at)}`
           : `${status.record_count} records`}
       </p>
-      {status.last_error ? <p className="tempo-status__error">{status.last_error}</p> : null}
+      {/* A fresh sync error already names the reason; skip the stored copy. */}
+      {status.last_error && error === null ? <p className="tempo-status__error">{status.last_error}</p> : null}
       {error !== null ? (
         <p className="tempo-status__error" role="alert">
           {error}

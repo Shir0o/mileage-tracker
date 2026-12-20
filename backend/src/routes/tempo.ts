@@ -19,6 +19,7 @@ import {
   readTempoStatus,
   syncTempo,
   TempoNotConfiguredError,
+  TempoStorageError,
 } from '../tempo/sync';
 import { OWNER_TENANT_ID, type Env } from '../types';
 
@@ -58,6 +59,9 @@ export async function handleTempoSync(env: Env, tenantId: string): Promise<Respo
     }
     if (error instanceof CsvFormatError) {
       return apiError(502, 'tempo_csv_invalid', error.message);
+    }
+    if (error instanceof TempoStorageError) {
+      return apiError(503, 'tempo_storage_error', error.message);
     }
     throw error;
   }

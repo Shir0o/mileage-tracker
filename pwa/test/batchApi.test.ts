@@ -56,4 +56,13 @@ describe('batch trip API', () => {
     mockFetch(404, { error: { code: 'trip_not_found', message: 'gone' } });
     await expect(batchUpdateTrips(['fixture-1'], { category: 'business' })).rejects.toThrow(/404/);
   });
+
+  it("keeps the server's error code and message on the thrown error", async () => {
+    mockFetch(404, { error: { code: 'trip_not_found', message: 'gone' } });
+    await expect(batchUpdateTrips(['fixture-1'], { category: 'business' })).rejects.toMatchObject({
+      status: 404,
+      code: 'trip_not_found',
+      detail: 'gone',
+    });
+  });
 });
