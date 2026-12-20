@@ -218,8 +218,18 @@ export default function AddTripForm({
   }
 
   return (
-    <form noValidate className="add-trip" onSubmit={(event) => void handleSubmit(event)}>
-      <div className="card add-trip__card">
+    <form
+      noValidate
+      className={pastTrips.length > 0 ? 'add-trip add-trip--with-suggestions' : 'add-trip'}
+      onSubmit={(event) => void handleSubmit(event)}
+    >
+      <div
+        className={
+          pastTrips.length > 0
+            ? 'card add-trip__card add-trip__card--with-suggestions'
+            : 'card add-trip__card'
+        }
+      >
         {pastTrips.length > 0 ? (
           <div className="add-trip__suggestions">
             <label className="field">
