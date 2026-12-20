@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ReviewQueue from '../src/components/ReviewQueue';
@@ -129,6 +129,17 @@ describe('Review Tempo match', () => {
     await waitFor(() => expect(listTempoRecords).toHaveBeenCalled());
     expect(screen.queryByText('From your Tempo log')).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('keeps the Tempo log reachable when only one drive is left', async () => {
+    vi.mocked(listTrips).mockResolvedValue({ trips: [makeTrip()], next_cursor: null });
+    vi.mocked(fetchTempoStatus).mockResolvedValue(STATUS);
+    vi.mocked(listTempoRecords).mockResolvedValue([]);
+    render(<ReviewQueue />);
+
+    const rail = await screen.findByRole('complementary', { name: 'Up next' });
+    expect(await within(rail).findByText('Tempo log')).toBeInTheDocument();
+    expect(await within(rail).findByText(/42 records/)).toBeInTheDocument();
   });
 
   it('syncs from the status card and refetches records', async () => {

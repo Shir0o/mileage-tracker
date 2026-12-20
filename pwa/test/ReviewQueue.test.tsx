@@ -649,7 +649,7 @@ describe('ReviewQueue', () => {
     await user.clear(miles);
     await user.type(miles, '10');
     // The big figure follows the corrected distance.
-    expect(screen.getByText('10.0')).toBeInTheDocument();
+    expect(within(screen.getByRole('article')).getByText('10.0')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /hide addresses/i }));
     expect(document.getElementById(panelId)).toHaveAttribute('hidden');
@@ -922,7 +922,7 @@ describe('ReviewQueue', () => {
       />,
     );
 
-    expect(await screen.findByText('14.3')).toBeInTheDocument();
+    expect(await within(await screen.findByRole('article')).findByText('14.3')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(/drive added to the review queue/i);
     expect(screen.getByRole('article').querySelector('h2')).toHaveFocus();
     expect(screen.getByRole('button', { name: 'Business' })).toHaveAttribute(
@@ -1196,17 +1196,22 @@ describe('ReviewQueue', () => {
 
       // The confirmed drive leaves the rail; the one after it becomes current.
       await waitFor(() => expect(updateTrip).toHaveBeenCalledWith('b', expect.anything()));
-      await waitFor(() => expect(within(rail).getAllByRole('listitem')).toHaveLength(2));
+      await waitFor(() => expect(within(rail).getAllByRole('listitem')).toHaveLength(1));
       expect(within(rail).queryByText('Clinic → Depot')).not.toBeInTheDocument();
+      expect(within(rail).getByRole('button')).toHaveAttribute('aria-current', 'true');
     });
 
-    it('is left out when nothing waits behind the current drive', async () => {
+    it('lists the lone remaining drive when nothing waits behind it', async () => {
       vi.mocked(listTrips).mockResolvedValue({ trips: [queue[0]!], next_cursor: null });
 
       render(<ReviewQueue />);
       await screen.findByDisplayValue('Home');
 
-      expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+      const rail = screen.getByRole('complementary', { name: 'Up next' });
+      const items = within(within(rail).getByRole('list')).getAllByRole('listitem');
+      expect(items).toHaveLength(1);
+      expect(items[0]).toHaveTextContent('Home → Clinic');
+      expect(within(items[0]!).getByRole('button')).toHaveAttribute('aria-current', 'true');
     });
 
     it('lists at most six drives', async () => {
