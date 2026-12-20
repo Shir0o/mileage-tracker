@@ -236,6 +236,95 @@ describe('POST /api/tempo/sync', () => {
     expect(count?.n).toBe(4_000);
   });
 
+  /** Runs a sync through the route with a D1 binding that keeps each batch's results. */
+  async function syncCountingWrites(): Promise<{ statements: number; recordWrites: number; total: number }> {
+    const results: D1Result[] = [];
+    const countingDb = new Proxy(env.DB, {
+      get(target, property, receiver) {
+        if (property === 'batch') {
+          return async (statements: D1PreparedStatement[]) => {
+            const batch = await target.batch(statements);
+            results.push(...batch);
+            return batch;
+          };
+        }
+        const value = Reflect.get(target, property, receiver) as unknown;
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+    const response = await handleTempoSync({ ...env, DB: countingDb } as Env, 'owner');
+    expect(response.status).toBe(200);
+    const writes = results.map((result) => result.meta.rows_written ?? 0);
+    // The last statement of every sync is the tempo_sync status row.
+    return {
+      statements: results.length,
+      recordWrites: writes.slice(0, -1).reduce((sum, n) => sum + n, 0),
+      total: writes.reduce((sum, n) => sum + n, 0),
+    };
+  }
+
+  function bigLog(days: number, edit: (day: number) => string | null = () => 'note'): string {
+    const lines = [HEADER];
+    for (let day = 0; day < days; day += 1) {
+      const date = new Date(Date.UTC(1995, 0, 1) + day * 86_400_000).toISOString().slice(0, 10);
+      const comment = edit(day);
+      if (comment !== null) {
+        lines.push(`Work,${date} 09:00:00,${date} 10:00:00,${comment},,,,`);
+      }
+    }
+    return lines.join('\n');
+  }
+
+  it('writes nothing to the records when the log has not changed', async () => {
+    drive.csv = bigLog(500);
+    const first = await syncCountingWrites();
+    expect(first.recordWrites).toBeGreaterThanOrEqual(500);
+
+    const again = await syncCountingWrites();
+    expect(again).toMatchObject({ statements: 1, recordWrites: 0 });
+    expect(again.total).toBeLessThanOrEqual(3);
+    const status = (await (await api('/api/tempo/status')).json()) as Record<string, unknown>;
+    expect(status).toMatchObject({ record_count: 500, last_error: null });
+  });
+
+  it('writes only new, edited and removed records across several read pages', async () => {
+    drive.csv = bigLog(11_000);
+    await syncCountingWrites();
+
+    // Day 3 removed, day 7 edited, day 11,000 added; 10,998 records unchanged.
+    drive.csv = bigLog(11_001, (day) => (day === 3 ? null : day === 7 ? 'edited' : 'note'));
+    const second = await syncCountingWrites();
+    expect(second.recordWrites).toBeGreaterThan(0);
+    expect(second.recordWrites).toBeLessThanOrEqual(10);
+
+    const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM tempo_records').first<{ n: number }>();
+    expect(count?.n).toBe(11_000);
+    const comments = await env.DB.prepare(
+      "SELECT started_at, comment FROM tempo_records WHERE comment <> 'note' ORDER BY started_at",
+    ).all<{ started_at: string; comment: string }>();
+    expect(comments.results).toEqual([{ started_at: '1995-01-08T17:00:00.000Z', comment: 'edited' }]);
+    const removed = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM tempo_records WHERE started_at = '1995-01-04T17:00:00.000Z'",
+    ).first<{ n: number }>();
+    expect(removed?.n).toBe(0);
+    const added = await env.DB.prepare(
+      'SELECT MAX(started_at) AS latest FROM tempo_records',
+    ).first<{ latest: string }>();
+    expect(added?.latest).toBe(
+      new Date(Date.UTC(1995, 0, 1) + 11_000 * 86_400_000 + 17 * 3_600_000).toISOString(),
+    );
+  });
+
+  it('clears a comment that was removed from a record', async () => {
+    await api('/api/tempo/sync', { method: 'POST' });
+    drive.csv = drive.csv.replace('"Client visit, Acme"', '');
+    await api('/api/tempo/sync', { method: 'POST' });
+    const row = await env.DB.prepare(
+      "SELECT comment, categories FROM tempo_records WHERE started_at = '2026-12-01T16:00:00.000Z'",
+    ).first();
+    expect(row).toEqual({ comment: null, categories: 'Driving' });
+  });
+
   it('returns 502 and records last_error when Google rejects the refresh token', async () => {
     await api('/api/tempo/sync', { method: 'POST' });
     resetGoogleTokenCache();

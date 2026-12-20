@@ -1,6 +1,11 @@
 /**
- * Tempo sync: downloads the owner's Tempo CSV from Google Drive and replaces
- * the owner's `tempo_records` rows in one D1 batch.
+ * Tempo sync: downloads the owner's Tempo CSV from Google Drive and brings the
+ * owner's `tempo_records` rows in line with it. The CSV is the whole log, so
+ * each run compares it with the stored rows and writes only the difference:
+ * new records are inserted, records whose comment or categories changed are
+ * updated, and records no longer in the CSV are deleted. Unchanged records are
+ * never rewritten, which keeps a sync to a handful of D1 row writes instead of
+ * several per stored record (D1's free plan allows 100,000 a day).
  *
  * The Drive token belongs to the deployment owner (`OWNER_EMAIL`), so records
  * are only ever stored under the owner tenant. Other Access users see Tempo
@@ -15,6 +20,8 @@ import { isValidTimeZone } from './zonedTime';
 export const DEFAULT_TEMPO_TIME_ZONE = 'America/Los_Angeles';
 /** Keeps each bound JSON parameter well under D1's 2 MB value limit. */
 const INSERT_CHUNK_CHARS = 400_000;
+/** Stored rows read per query while comparing with the CSV. */
+const READ_PAGE_SIZE = 5_000;
 
 export interface TempoStatus {
   configured: boolean;
@@ -79,8 +86,83 @@ export async function clearTempoRecords(env: Env): Promise<TempoStatus> {
   return readTempoStatus(env, OWNER_TENANT_ID);
 }
 
-function recordKey(record: TempoRecord): string {
+type StoredTempoRecord = Pick<TempoRecord, 'activity' | 'started_at' | 'ended_at' | 'comment' | 'categories'>;
+
+function recordKey(record: StoredTempoRecord): string {
   return `${record.started_at}\n${record.ended_at}\n${record.activity}`;
+}
+
+/** What one sync has to write to make the stored rows match the CSV. */
+export interface TempoRecordChanges {
+  /** New records and records whose comment or categories changed. */
+  upserts: StoredTempoRecord[];
+  /** Stored records that are no longer in the CSV. */
+  deletes: StoredTempoRecord[];
+}
+
+/**
+ * Compares the CSV's records (already de-duplicated by key) with the stored
+ * ones. Records that match on key, comment and categories need no write.
+ */
+export function diffTempoRecords(
+  incoming: ReadonlyMap<string, StoredTempoRecord>,
+  stored: ReadonlyMap<string, StoredTempoRecord>,
+): TempoRecordChanges {
+  const upserts: StoredTempoRecord[] = [];
+  for (const [key, record] of incoming) {
+    const existing = stored.get(key);
+    if (
+      existing === undefined ||
+      existing.comment !== record.comment ||
+      existing.categories !== record.categories
+    ) {
+      upserts.push(record);
+    }
+  }
+  const deletes: StoredTempoRecord[] = [];
+  for (const [key, record] of stored) {
+    if (!incoming.has(key)) {
+      deletes.push(record);
+    }
+  }
+  return { upserts, deletes };
+}
+
+/** Reads every stored record of the owner, a page at a time in key order. */
+async function readStoredRecords(env: Env): Promise<Map<string, StoredTempoRecord>> {
+  const stored = new Map<string, StoredTempoRecord>();
+  let after: StoredTempoRecord | null = null;
+  for (;;) {
+    const page: D1Result<StoredTempoRecord> =
+      after === null
+        ? await env.DB.prepare(
+            `SELECT activity, started_at, ended_at, comment, categories FROM tempo_records
+             WHERE owner_id = ?
+             ORDER BY started_at, ended_at, activity LIMIT ?`,
+          )
+            .bind(OWNER_TENANT_ID, READ_PAGE_SIZE)
+            .all<StoredTempoRecord>()
+        : await env.DB.prepare(
+            `SELECT activity, started_at, ended_at, comment, categories FROM tempo_records
+             WHERE owner_id = ? AND (started_at, ended_at, activity) > (?, ?, ?)
+             ORDER BY started_at, ended_at, activity LIMIT ?`,
+          )
+            .bind(OWNER_TENANT_ID, after.started_at, after.ended_at, after.activity, READ_PAGE_SIZE)
+            .all<StoredTempoRecord>();
+    for (const row of page.results) {
+      stored.set(recordKey(row), {
+        activity: row.activity,
+        started_at: row.started_at,
+        ended_at: row.ended_at,
+        comment: row.comment ?? null,
+        categories: row.categories ?? null,
+      });
+    }
+    if (page.results.length < READ_PAGE_SIZE) {
+      return stored;
+    }
+    after = page.results[page.results.length - 1] ?? null;
+  }
 }
 
 /** Splits rows into JSON arrays no longer than `INSERT_CHUNK_CHARS` each. */
@@ -163,34 +245,62 @@ export async function syncTempo(env: Env): Promise<TempoStatus> {
   }
 
   // The same (start, end, activity) twice keeps the last row, like the PK would.
-  const unique = new Map<string, TempoRecord>();
+  const unique = new Map<string, StoredTempoRecord>();
+  let latestEndedAt: string | null = null;
   for (const record of records) {
-    unique.set(recordKey(record), record);
+    unique.set(recordKey(record), {
+      activity: record.activity,
+      started_at: record.started_at,
+      ended_at: record.ended_at,
+      comment: record.comment,
+      categories: record.categories,
+    });
+    if (latestEndedAt === null || record.ended_at > latestEndedAt) {
+      latestEndedAt = record.ended_at;
+    }
   }
-  const rows = [...unique.values()].map((record) => [
+
+  let changes: TempoRecordChanges;
+  try {
+    changes = diffTempoRecords(unique, await readStoredRecords(env));
+  } catch (error) {
+    await recordFailure(env, sanitizeFailure(env, error), attemptedAt);
+    throw error;
+  }
+
+  const statements: D1PreparedStatement[] = [];
+  const deleteRows = changes.deletes.map((record) => [record.started_at, record.ended_at, record.activity]);
+  for (const chunk of chunkAsJson(deleteRows)) {
+    statements.push(
+      env.DB.prepare(
+        `DELETE FROM tempo_records
+         WHERE owner_id = ? AND (started_at, ended_at, activity) IN (
+           SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]')
+           FROM json_each(?)
+         )`,
+      ).bind(OWNER_TENANT_ID, chunk),
+    );
+  }
+  const upsertRows = changes.upserts.map((record) => [
     record.activity,
     record.started_at,
     record.ended_at,
     record.comment,
     record.categories,
   ]);
-  let latestEndedAt: string | null = null;
-  for (const record of unique.values()) {
-    if (latestEndedAt === null || record.ended_at > latestEndedAt) {
-      latestEndedAt = record.ended_at;
-    }
-  }
-
-  const statements: D1PreparedStatement[] = [
-    env.DB.prepare('DELETE FROM tempo_records WHERE owner_id = ?').bind(OWNER_TENANT_ID),
-  ];
-  for (const chunk of chunkAsJson(rows)) {
+  for (const chunk of chunkAsJson(upsertRows)) {
+    // `WHERE true` lets SQLite parse the upsert clause after a SELECT. The
+    // DO UPDATE condition skips the write if another sync already stored it.
     statements.push(
       env.DB.prepare(
-        `INSERT OR REPLACE INTO tempo_records (owner_id, activity, started_at, ended_at, comment, categories)
+        `INSERT INTO tempo_records (owner_id, activity, started_at, ended_at, comment, categories)
          SELECT ?, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'),
                 json_extract(value, '$[3]'), json_extract(value, '$[4]')
-         FROM json_each(?)`,
+         FROM json_each(?) WHERE true
+         ON CONFLICT (owner_id, started_at, ended_at, activity) DO UPDATE SET
+           comment = excluded.comment,
+           categories = excluded.categories
+         WHERE comment IS NOT excluded.comment OR categories IS NOT excluded.categories`,
       ).bind(OWNER_TENANT_ID, chunk),
     );
   }
@@ -204,7 +314,7 @@ export async function syncTempo(env: Env): Promise<TempoStatus> {
          latest_ended_at = excluded.latest_ended_at,
          last_error = NULL,
          last_attempt_at = excluded.last_attempt_at`,
-    ).bind(OWNER_TENANT_ID, attemptedAt, rows.length, latestEndedAt, attemptedAt),
+    ).bind(OWNER_TENANT_ID, attemptedAt, unique.size, latestEndedAt, attemptedAt),
   );
   try {
     await env.DB.batch(statements);
@@ -213,6 +323,9 @@ export async function syncTempo(env: Env): Promise<TempoStatus> {
     throw error;
   }
 
+  console.log(
+    `Tempo sync: ${unique.size} records, ${changes.upserts.length} new or changed, ${changes.deletes.length} removed`,
+  );
   return readTempoStatus(env, OWNER_TENANT_ID);
 }
 
