@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.3](https://github.com/Shir0o/mileage-tracker/compare/v0.16.2...v0.16.3) (2026-12-20)
+
+
+### Bug Fixes
+
+* **pwa:** keep the Up next rail when one row remains (closes [#87](https://github.com/Shir0o/mileage-tracker/issues/87)) ([#94](https://github.com/Shir0o/mileage-tracker/issues/94)) ([76feb98](https://github.com/Shir0o/mileage-tracker/commit/76feb98796c3d6ae9955a6a23e4fc5bf2b49ee30))
+
 ## [0.16.2](https://github.com/Shir0o/mileage-tracker/compare/v0.16.1...v0.16.2) (2026-12-20)
 
 
