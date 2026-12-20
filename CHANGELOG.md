@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.18.2](https://github.com/Shir0o/mileage-tracker/compare/v0.18.1...v0.18.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* **pwa:** recover from stale map chunk loads ([#104](https://github.com/Shir0o/mileage-tracker/issues/104)) ([b8f7eea](https://github.com/Shir0o/mileage-tracker/commit/b8f7eea18bce0000d9321d1d23e237f005266e22))
+* **tempo:** write only new, edited and removed records on sync ([#102](https://github.com/Shir0o/mileage-tracker/issues/102)) ([957e759](https://github.com/Shir0o/mileage-tracker/commit/957e7594daad93bf61edf7b31ab3f572fa7e736a))
+
 ## [0.18.1](https://github.com/Shir0o/mileage-tracker/compare/v0.18.0...v0.18.1) (2026-12-20)
 
 
