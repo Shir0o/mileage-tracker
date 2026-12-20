@@ -339,6 +339,12 @@ The Ledger tab (internally the export view) shows one tax year before it is down
 ### State panels
 `state` is a white card with 24px/18px padding and centred muted copy; the empty variant is taller. Error is Danger Soft with a Danger Border and a primary button; session-expired is Warning Soft with a Warning Border and a warning-ink button.
 
+### Android app
+The phone app (`android/`, Jetpack Compose) uses the same field, white cards, ink buttons, accent and status colours, from `Mt` in `ui/MileageTheme.kt`. It uses the system sans font rather than bundling Inter and Space Grotesk; figures keep the tight tracking.
+
+- **Setup, one step at a time.** While any step is missing (precise location, location all the time, drive detection, nearby devices, notifications, battery saver off, not paused when unused, a paired car, the sync server), the app shows only the first missing step: a headline ("Set up recording", or "Almost ready" with two or fewer left), "Step n of 9", a progress strip (done steps ink, the current step accent, the rest Progress Track), one white card with the step's number, title, a short explanation and one ink action, then a quiet "Skip for now". Permission steps add an accent "Not working? Open app settings". Done steps are listed underneath with green checks, and a muted "Next:" row names the following step. Background location waits until precise location is granted. Skips last until the app restarts.
+- **Home.** Once setup is done or skipped: the live-drive card (a status pill, the miles in display type while recording, "End this drive now"), the upload row with **Sync now**, then Cars, Sync server, Phone settings (each with a check or an accent **Fix**), the privacy notice, and a diagnostic log hidden behind **Show**. A "setup steps left" card with **Finish setup** leads the page while anything was skipped.
+
 ## Do's and Don'ts
 
 ### Do:
