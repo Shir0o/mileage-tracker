@@ -5,7 +5,7 @@
  *
  * DST rules:
  *  - Ambiguous times (the repeated hour when clocks fall back) resolve to the
- *    earlier instant.
+ *    earlier instant unless the caller asks for the later one.
  *  - Nonexistent times (the skipped hour when clocks spring forward) move
  *    forward by the size of the gap, e.g. 02:30 becomes 03:30 local.
  */
@@ -67,9 +67,15 @@ function offsetAt(instant: number, timeZone: string): number {
 /**
  * Parses `yyyy-MM-dd HH:mm[:ss]` as wall-clock time in `timeZone` and returns
  * the UTC instant as an ISO string, or `null` for an unparseable or impossible
- * date. Throws `RangeError` for an unknown time zone.
+ * date. An ambiguous wall time (the repeated fall-back hour) resolves to the
+ * earlier instant unless `ambiguous` is `'later'`. Throws `RangeError` for an
+ * unknown time zone.
  */
-export function wallTimeToUtcIso(wallTime: string, timeZone: string): string | null {
+export function wallTimeToUtcIso(
+  wallTime: string,
+  timeZone: string,
+  ambiguous: 'earlier' | 'later' = 'earlier',
+): string | null {
   const match = WALL_TIME.exec(wallTime.trim());
   if (match === null) {
     return null;
@@ -94,7 +100,7 @@ export function wallTimeToUtcIso(wallTime: string, timeZone: string): string | n
     (instant) => instant + offsetAt(instant, timeZone) === naive,
   );
   if (candidates.length > 0) {
-    return new Date(Math.min(...candidates)).toISOString();
+    return new Date(ambiguous === 'later' ? Math.max(...candidates) : Math.min(...candidates)).toISOString();
   }
   // In a spring-forward gap: read the time with the pre-transition offset,
   // which lands the same distance past the transition.

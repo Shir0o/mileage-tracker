@@ -73,6 +73,12 @@ describe('wallTimeToUtcIso', () => {
     expect(wallTimeToUtcIso('2026-11-01 00:59:00', LA)).toBe('2026-11-01T07:59:00.000Z');
   });
 
+  it('can pick the later instant for an ambiguous fall-back time', () => {
+    expect(wallTimeToUtcIso('2026-11-01 01:30:00', LA, 'later')).toBe('2026-11-01T09:30:00.000Z');
+    expect(wallTimeToUtcIso('2026-11-01 01:30:00', LA, 'earlier')).toBe('2026-11-01T08:30:00.000Z');
+    expect(wallTimeToUtcIso('2026-11-01 02:00:00', LA, 'later')).toBe('2026-11-01T10:00:00.000Z');
+  });
+
   it('handles midnight and a missing seconds field', () => {
     expect(wallTimeToUtcIso('2026-01-01 00:00', LA)).toBe('2026-01-01T08:00:00.000Z');
   });
@@ -136,6 +142,26 @@ describe('parseTempoCsv', () => {
         categories: null,
       },
     ]);
+  });
+
+  it('keeps a record spanning the fall-back hour by retrying the end with the later offset', () => {
+    const csv = [
+      HEADER,
+      'Commute,2026-11-01 01:50:00,2026-11-01 01:10:00,across fall back,,,00:20,20',
+      '',
+    ].join('\n');
+    expect(parseTempoCsv(csv, LA)).toEqual({
+      records: [
+        {
+          activity: 'Commute',
+          started_at: '2026-11-01T08:50:00.000Z',
+          ended_at: '2026-11-01T09:10:00.000Z',
+          comment: 'across fall back',
+          categories: null,
+        },
+      ],
+      skipped: 0,
+    });
   });
 
   it('skips rows with missing, unreadable or reversed times', () => {
