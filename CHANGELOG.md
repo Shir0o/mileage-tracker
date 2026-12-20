@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/Shir0o/mileage-tracker/compare/v0.17.0...v0.18.0) (2026-12-20)
+
+
+### Features
+
+* **tempo:** remove stored Tempo records from the app (closes [#86](https://github.com/Shir0o/mileage-tracker/issues/86)) ([#98](https://github.com/Shir0o/mileage-tracker/issues/98)) ([7739390](https://github.com/Shir0o/mileage-tracker/commit/77393907d682c4b7de0ceee207b0a1debc373c52))
+
 ## [0.17.0](https://github.com/Shir0o/mileage-tracker/compare/v0.16.3...v0.17.0) (2026-12-20)
 
 
