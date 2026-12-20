@@ -40,6 +40,14 @@ export class TempoNotConfiguredError extends Error {
   }
 }
 
+/** D1 refused a read or write during sync (for example the daily write limit). */
+export class TempoStorageError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'TempoStorageError';
+  }
+}
+
 export function tempoTimeZone(env: Env): string {
   const configured = env.TEMPO_TIME_ZONE?.trim() ?? '';
   return configured.length > 0 ? configured : DEFAULT_TEMPO_TIME_ZONE;
@@ -214,10 +222,22 @@ async function recordFailure(env: Env, message: string, attemptedAt: string): Pr
 }
 
 /**
+ * Records a D1 failure and wraps it so the route can report it. When D1 refuses
+ * writes (such as after the free plan's daily row-write limit), recording the
+ * failure fails too; the returned error still carries the reason.
+ */
+async function storageFailure(env: Env, error: unknown, attemptedAt: string): Promise<TempoStorageError> {
+  const message = `The database refused the Tempo sync: ${sanitizeFailure(env, error)}`;
+  await recordFailure(env, message, attemptedAt);
+  return new TempoStorageError(message.slice(0, 500));
+}
+
+/**
  * Runs one sync for the owner. Throws `TempoNotConfiguredError` when the Drive
  * secrets are missing, or when `TEMPO_TIME_ZONE` is invalid (after recording
  * the attempt). Google, CSV and storage failures record a token-free message
- * as `last_error` and `last_attempt_at`; earlier records stay in place.
+ * as `last_error` and `last_attempt_at`; earlier records stay in place. D1 failures
+ * are thrown as `TempoStorageError`.
  */
 export async function syncTempo(env: Env): Promise<TempoStatus> {
   const credentials = readGoogleCredentials(env);
@@ -264,8 +284,7 @@ export async function syncTempo(env: Env): Promise<TempoStatus> {
   try {
     changes = diffTempoRecords(unique, await readStoredRecords(env));
   } catch (error) {
-    await recordFailure(env, sanitizeFailure(env, error), attemptedAt);
-    throw error;
+    throw await storageFailure(env, error, attemptedAt);
   }
 
   const statements: D1PreparedStatement[] = [];
@@ -319,8 +338,7 @@ export async function syncTempo(env: Env): Promise<TempoStatus> {
   try {
     await env.DB.batch(statements);
   } catch (error) {
-    await recordFailure(env, sanitizeFailure(env, error), attemptedAt);
-    throw error;
+    throw await storageFailure(env, error, attemptedAt);
   }
 
   console.log(

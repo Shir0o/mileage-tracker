@@ -103,6 +103,25 @@ export class SessionExpiredError extends Error {
   }
 }
 
+/**
+ * A non-2xx answer. `code` and `detail` come from the server's
+ * `{ error: { code, message } }` body when it has one; `message` keeps the
+ * HTTP status for debugging.
+ */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string | null;
+  readonly detail: string | null;
+
+  constructor(status: number, message: string, code: string | null = null, detail: string | null = null) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.detail = detail;
+  }
+}
+
 export type FailureAction =
   | 'load'
   | 'loadMore'
@@ -197,16 +216,22 @@ async function requestGuarded(url: string, init: RequestInit = {}): Promise<Guar
     // Diagnostic only. The UI turns failures into plain sentences through
     // `describeFailure`, so this status string is never shown to the owner.
     let message = `Request failed (${response.status})`;
+    let code: string | null = null;
+    let detail: string | null = null;
     try {
       const parsed = JSON.parse(body) as { error?: unknown; message?: unknown };
-      const detail = parsed.error ?? parsed.message;
-      if (typeof detail === 'string' && detail.trim() !== '') {
-        message = detail;
+      const error = parsed.error ?? parsed.message;
+      if (typeof error === 'string' && error.trim() !== '') {
+        message = error;
+      } else if (typeof error === 'object' && error !== null) {
+        const nested = error as { code?: unknown; message?: unknown };
+        code = typeof nested.code === 'string' ? nested.code : null;
+        detail = typeof nested.message === 'string' && nested.message.trim() !== '' ? nested.message : null;
       }
     } catch {
       // Keep the generic status message when the error body is not JSON.
     }
-    throw new Error(message);
+    throw new ApiError(response.status, message, code, detail);
   }
 
   return { response, body };

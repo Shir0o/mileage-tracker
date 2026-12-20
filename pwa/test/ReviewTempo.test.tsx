@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ReviewQueue from '../src/components/ReviewQueue';
 import {
+  ApiError,
   deleteTempoRecords,
   fetchTempoStatus,
   listTempoRecords,
@@ -169,6 +170,22 @@ describe('Review Tempo match', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Sync now' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/Could not sync Tempo/);
+  });
+
+  it("names the server's reason when sync fails and reloads the status", async () => {
+    const user = userEvent.setup();
+    const reason = 'Google no longer accepts the saved Drive sign-in (invalid_grant).';
+    vi.mocked(fetchTempoStatus)
+      .mockResolvedValueOnce(STATUS)
+      .mockResolvedValue({ ...STATUS, last_error: reason });
+    vi.mocked(listTempoRecords).mockResolvedValue([]);
+    vi.mocked(syncTempo).mockRejectedValue(new ApiError(502, 'Request failed (502)', 'tempo_drive_error', reason));
+    render(<ReviewQueue />);
+
+    await user.click(await screen.findByRole('button', { name: 'Sync now' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(`Could not sync Tempo. ${reason}`);
+    await waitFor(() => expect(fetchTempoStatus).toHaveBeenCalledTimes(2));
+    expect(screen.getAllByText(new RegExp(reason.replace(/[().]/g, '\\$&')))).toHaveLength(1);
   });
 
   it('removes stored Tempo records after confirmation', async () => {

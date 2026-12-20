@@ -89,8 +89,16 @@ export async function getGoogleAccessToken(credentials: GoogleCredentials): Prom
 
   if (!response.ok || typeof body.access_token !== 'string' || body.access_token.length === 0) {
     // Google's `error` is a short code such as `invalid_grant`; it never echoes secrets.
-    const code = typeof body.error === 'string' && /^[a-z_]{1,64}$/.test(body.error) ? ` (${body.error})` : '';
-    throw new DriveError(`Google token endpoint returned HTTP ${response.status}${code}`);
+    const code = typeof body.error === 'string' && /^[a-z_]{1,64}$/.test(body.error) ? body.error : null;
+    if (code === 'invalid_grant') {
+      // Revoked, expired (a "Testing" consent screen expires tokens after 7 days)
+      // or issued for another client. Only a new consent flow fixes it.
+      throw new DriveError(
+        'Google no longer accepts the saved Drive sign-in (invalid_grant). ' +
+          'Create a new refresh token and store it with `wrangler secret put GDRIVE_REFRESH_TOKEN`.',
+      );
+    }
+    throw new DriveError(`Google token endpoint returned HTTP ${response.status}${code === null ? '' : ` (${code})`}`);
   }
 
   const lifetimeSeconds = typeof body.expires_in === 'number' && body.expires_in > 0 ? body.expires_in : 3600;

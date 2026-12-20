@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  ApiError,
   SessionExpiredError,
   deleteTempoRecords,
   fetchTempoStatus,
@@ -13,6 +14,24 @@ const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 /** The records endpoint accepts at most 62 days; stay under it. */
 const CHUNK_MS = 60 * DAY_MS;
+/** Sync failures whose server message is written for the owner to act on. */
+const EXPLAINED_SYNC_CODES = new Set([
+  'tempo_drive_error',
+  'tempo_csv_invalid',
+  'tempo_storage_error',
+  'tempo_not_configured',
+]);
+
+/** The sentence shown when Sync now fails, naming the server's reason when it gave one. */
+export function describeSyncFailure(err: unknown): string {
+  if (err instanceof SessionExpiredError) {
+    return err.message;
+  }
+  if (err instanceof ApiError && err.detail !== null && err.code !== null && EXPLAINED_SYNC_CODES.has(err.code)) {
+    return `Could not sync Tempo. ${err.detail}`;
+  }
+  return 'Could not sync Tempo. Check the Drive connection and try again.';
+}
 
 interface TripSpan {
   started_at: string;
@@ -114,11 +133,9 @@ export function useTempo(trips: readonly TripSpan[], enabled: boolean): TempoSta
       }
       setRefetchKey((key) => key + 1);
     } catch (err) {
-      setSyncError(
-        err instanceof SessionExpiredError
-          ? err.message
-          : 'Could not sync Tempo. Check the Drive connection and try again.',
-      );
+      setSyncError(describeSyncFailure(err));
+      // The server records the failure as `last_error`; reload the status.
+      setRefetchKey((key) => key + 1);
     } finally {
       setSyncing(false);
     }

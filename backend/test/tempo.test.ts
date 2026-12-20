@@ -332,13 +332,14 @@ describe('POST /api/tempo/sync', () => {
     drive.tokenBody = { error: 'invalid_grant', error_description: 'Token has been expired or revoked.' };
 
     const error = await expectApiError(await api('/api/tempo/sync', { method: 'POST' }), 502, 'tempo_drive_error');
-    expect(error.message).toBe('Google token endpoint returned HTTP 400 (invalid_grant)');
+    expect(error.message).toMatch(/^Google no longer accepts the saved Drive sign-in \(invalid_grant\)\./);
+    expect(error.message).toContain('GDRIVE_REFRESH_TOKEN');
 
     const status = (await (await api('/api/tempo/status')).json()) as Record<string, unknown>;
     expect(status).toMatchObject({
       configured: true,
       record_count: 3,
-      last_error: 'Google token endpoint returned HTTP 400 (invalid_grant)',
+      last_error: error.message,
     });
     expect(status.last_attempt_at).not.toBe(status.synced_at);
     const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM tempo_records').first<{ n: number }>();
@@ -423,7 +424,11 @@ describe('POST /api/tempo/sync', () => {
       },
     });
     const failingEnv = { ...env, DB: failingDb } as Env;
-    await expect(handleTempoSync(failingEnv, 'owner')).rejects.toThrow('D1 failed');
+    const response = await handleTempoSync(failingEnv, 'owner');
+    const error = await expectApiError(response, 503, 'tempo_storage_error');
+    expect(error.message).toContain('The database refused the Tempo sync: D1 failed');
+    expect(error.message).not.toContain('test-refresh-token');
+    expect(error.message).not.toContain('access-99');
 
     const status = (await (await api('/api/tempo/status')).json()) as Record<string, unknown>;
     expect(status).toMatchObject({
