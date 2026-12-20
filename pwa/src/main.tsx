@@ -9,6 +9,7 @@ import '@fontsource/space-grotesk/600.css';
 import '@fontsource/space-grotesk/700.css';
 import './styles.css';
 import App from './App';
+import { attemptChunkReload } from './chunkRecovery';
 
 const container = document.getElementById('root');
 
@@ -21,6 +22,15 @@ createRoot(container).render(
     <App />
   </StrictMode>,
 );
+
+// Vite fires this when a dynamic chunk fails after a deploy replaced hashed
+// files (or an Access redirect intercepted the module request). Reload once
+// so the page picks up the current build; components show a retry if it fails
+// again immediately.
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault();
+  attemptChunkReload();
+});
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
