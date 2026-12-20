@@ -595,6 +595,13 @@
   gap: 12px;
 }
 
+/* Below the desktop width the card is one column, so its two halves are only
+   groupings for the wide layout. */
+.review .drive-card__side,
+.review .drive-card__decide {
+  display: contents;
+}
+
 .review .drive-card--compact .drive-card__figure {
   font-size: 2.5rem;
 }
@@ -863,12 +870,27 @@
     justify-content: flex-end;
   }
 
+  /* The filter keeps the right edge under every filter and in Select mode, so
+     the switch never moves out from under the pointer when Select or the
+     glossary come and go to its left. */
+  .review .review-head__filter {
+    order: 1;
+  }
+
+  /* Room for the summary line even when it has nothing to say, so the title
+     holds its place as the filter or Select mode changes. */
+  .review .review-head__title {
+    min-height: 64px;
+  }
+
   .review .review-head__filter button {
     padding: 0 18px;
   }
 
-  /* States, the All list and the caught-up screen keep a centred 720 column. */
-  .review > :not(.review-head):not(.review-stage):not(.visually-hidden) {
+  /* States and the caught-up screen keep a centred 720 column. The All list and
+     Select mode take the full width, like the queue, so switching between them
+     keeps the desktop layout. */
+  .review > :not(.review-head):not(.review-stage):not(.review-list):not(.bulk):not(.visually-hidden) {
     width: 100%;
     max-width: 720px;
     margin-inline: auto;
@@ -943,6 +965,65 @@
   /* The undo receipt sits inside the card now, so it takes the field tone. */
   .review .review-focus .review-receipt--inline {
     background: var(--bg);
+  }
+
+  /* The All list: each drive is the queue's two-column card, smaller. */
+  .review .drive-card--compact {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 16px 32px;
+    padding: 24px 28px;
+  }
+
+  .review .drive-card--compact > .drive-card__side,
+  .review .drive-card--compact > .drive-card__decide {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .review .drive-card--compact > .drive-card__side {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+
+  .review .drive-card--compact > .drive-card__decide {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .review .drive-card--compact > .drive-card__foot {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: end;
+  }
+
+  /* Select mode: the bar lays its controls out side by side. */
+  .review .bulk-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: end;
+    gap: 14px 24px;
+    padding: 18px 20px;
+  }
+
+  .review .bulk-bar > :not(.bulk-bar__group):not(.bulk-bar__note) {
+    grid-column: 1 / -1;
+  }
+
+  .review .bulk-bar__actions {
+    justify-content: flex-end;
+  }
+
+  .review .bulk-bar__actions .btn {
+    flex: 0 0 220px;
+  }
+
+  .review .bulk-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    gap: 8px 12px;
   }
 }
 
