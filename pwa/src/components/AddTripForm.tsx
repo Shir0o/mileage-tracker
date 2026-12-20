@@ -118,7 +118,7 @@ export default function AddTripForm({
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [suggestionQuery, setSuggestionQuery] = useState('');
-  const suggestions = suggestTrips(pastTrips, suggestionQuery);
+  const suggestions = suggestTrips(pastTrips, suggestionQuery, places);
   const categoryId = useId();
   const problemId = useId();
 
@@ -228,7 +228,7 @@ export default function AddTripForm({
                 type="search"
                 value={suggestionQuery}
                 onChange={(event) => setSuggestionQuery(event.target.value)}
-                placeholder="Search address, note, category, date or time"
+                placeholder="Search place, address, note, category, date or time"
               />
             </label>
             {suggestions.length > 0 ? (

@@ -1,4 +1,5 @@
-import type { Trip, TripCategory } from './api';
+import type { Place, Trip, TripCategory } from './api';
+import { labelFor } from './places';
 
 /** How many past drives the Add trip suggestions show at once. */
 export const MAX_TRIP_SUGGESTIONS = 5;
@@ -84,10 +85,18 @@ function localTime(value: string | Date): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function searchableText(trip: Trip): string {
+function stopNames(trip: Trip, places: readonly Place[]): [string, string] {
+  return [
+    labelFor(trip, 'start', places).name ?? '',
+    labelFor(trip, 'end', places).name ?? '',
+  ];
+}
+
+function searchableText(trip: Trip, places: readonly Place[]): string {
   const start = new Date(trip.started_at);
   const end = new Date(trip.ended_at);
   return [
+    ...stopNames(trip, places),
     trip.start_address ?? '',
     trip.end_address ?? '',
     trip.purpose_note ?? '',
@@ -100,28 +109,33 @@ function searchableText(trip: Trip): string {
   ].join(' ');
 }
 
-function scoreTrip(trip: Trip, query: string): number {
+function scoreTrip(trip: Trip, query: string, places: readonly Place[]): number {
   const queryTokens = tokens(query);
   if (queryTokens.length === 0) return 0;
+  const [startName, endName] = stopNames(trip, places);
   const fields = [
+    startName,
+    endName,
     trip.start_address ?? '',
     trip.end_address ?? '',
     trip.purpose_note ?? '',
     trip.vehicle_name,
     trip.category,
-    searchableText(trip),
+    searchableText(trip, places),
   ];
   return Math.max(...fields.map((field) => fieldScore(queryTokens, field)));
 }
 
 /**
- * Past drives matching [query] across address, note, vehicle, category and
- * local date/time. With no query, recent drives are offered. Results are
- * capped at [limit] (MAX_TRIP_SUGGESTIONS by default).
+ * Past drives matching [query] across stop place name (via [places]),
+ * address, note, vehicle, category and local date/time. With no query,
+ * recent drives are offered. Results are capped at [limit]
+ * (MAX_TRIP_SUGGESTIONS by default).
  */
 export function suggestTrips(
   trips: ReadonlyArray<Trip>,
   query: string,
+  places: readonly Place[] = [],
   limit = MAX_TRIP_SUGGESTIONS,
 ): Trip[] {
   const max = Math.max(0, Math.min(limit, MAX_TRIP_SUGGESTIONS));
@@ -131,7 +145,7 @@ export function suggestTrips(
     return [...trips].sort(byNewest).slice(0, max);
   }
   return trips
-    .map((trip) => ({ trip, score: scoreTrip(trip, query) }))
+    .map((trip) => ({ trip, score: scoreTrip(trip, query, places) }))
     .filter((entry) => entry.score >= 0.45)
     .sort((a, b) => b.score - a.score || byNewest(a.trip, b.trip))
     .slice(0, max)
