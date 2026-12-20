@@ -8,8 +8,8 @@
  */
 
 import { OWNER_TENANT_ID, type Env } from '../types';
-import { CsvFormatError, parseTempoCsv, type TempoRecord } from './csv';
-import { DriveError, downloadTempoCsv, readGoogleCredentials } from './googleDrive';
+import { parseTempoCsv, type TempoRecord } from './csv';
+import { downloadTempoCsv, readGoogleCredentials } from './googleDrive';
 import { isValidTimeZone } from './zonedTime';
 
 export const DEFAULT_TEMPO_TIME_ZONE = 'America/Los_Angeles';
@@ -92,6 +92,20 @@ function chunkAsJson(rows: unknown[][]): string[] {
   return chunks;
 }
 
+const REDACTED = '[redacted]';
+
+/** Strips configured Google secrets and bearer tokens from a stored error. */
+function sanitizeFailure(env: Env, error: unknown): string {
+  let message = error instanceof Error ? error.message : String(error);
+  for (const secret of [env.GDRIVE_CLIENT_SECRET, env.GDRIVE_REFRESH_TOKEN]) {
+    const value = secret?.trim();
+    if (value !== undefined && value.length > 0) {
+      message = message.split(value).join(REDACTED);
+    }
+  }
+  return message.replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, `Bearer ${REDACTED}`);
+}
+
 async function recordFailure(env: Env, message: string, attemptedAt: string): Promise<void> {
   try {
     await env.DB.prepare(
@@ -106,9 +120,10 @@ async function recordFailure(env: Env, message: string, attemptedAt: string): Pr
 }
 
 /**
- * Runs one sync for the owner. Throws `TempoNotConfiguredError` when it cannot
- * run, and `DriveError` / `CsvFormatError` when Google or the file fails (after
- * recording the message as `last_error`; earlier records stay in place).
+ * Runs one sync for the owner. Throws `TempoNotConfiguredError` when the Drive
+ * secrets are missing, or when `TEMPO_TIME_ZONE` is invalid (after recording
+ * the attempt). Google, CSV and storage failures record a token-free message
+ * as `last_error` and `last_attempt_at`; earlier records stay in place.
  */
 export async function syncTempo(env: Env): Promise<TempoStatus> {
   const credentials = readGoogleCredentials(env);
@@ -117,20 +132,21 @@ export async function syncTempo(env: Env): Promise<TempoStatus> {
       'Tempo sync needs the GDRIVE_CLIENT_ID, GDRIVE_CLIENT_SECRET and GDRIVE_REFRESH_TOKEN secrets',
     );
   }
-  const timeZone = tempoTimeZone(env);
-  if (!isValidTimeZone(timeZone)) {
-    throw new TempoNotConfiguredError(`TEMPO_TIME_ZONE "${timeZone}" is not a valid IANA time zone`);
-  }
 
   const attemptedAt = new Date().toISOString();
+  const timeZone = tempoTimeZone(env);
+  if (!isValidTimeZone(timeZone)) {
+    const error = new TempoNotConfiguredError(`TEMPO_TIME_ZONE "${timeZone}" is not a valid IANA time zone`);
+    await recordFailure(env, sanitizeFailure(env, error), attemptedAt);
+    throw error;
+  }
+
   let records: TempoRecord[];
   try {
     const csv = await downloadTempoCsv(credentials);
     records = parseTempoCsv(csv, timeZone).records;
   } catch (error) {
-    if (error instanceof DriveError || error instanceof CsvFormatError) {
-      await recordFailure(env, error.message, attemptedAt);
-    }
+    await recordFailure(env, sanitizeFailure(env, error), attemptedAt);
     throw error;
   }
 
@@ -178,7 +194,12 @@ export async function syncTempo(env: Env): Promise<TempoStatus> {
          last_attempt_at = excluded.last_attempt_at`,
     ).bind(OWNER_TENANT_ID, attemptedAt, rows.length, latestEndedAt, attemptedAt),
   );
-  await env.DB.batch(statements);
+  try {
+    await env.DB.batch(statements);
+  } catch (error) {
+    await recordFailure(env, sanitizeFailure(env, error), attemptedAt);
+    throw error;
+  }
 
   return readTempoStatus(env, OWNER_TENANT_ID);
 }
