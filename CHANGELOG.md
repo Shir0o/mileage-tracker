@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.0](https://github.com/Shir0o/mileage-tracker/compare/v0.15.0...v0.16.0) (2026-12-20)
+
+
+### Features
+
+* **pwa:** one category and note for every drive of an outing ([#84](https://github.com/Shir0o/mileage-tracker/issues/84)) ([14d383d](https://github.com/Shir0o/mileage-tracker/commit/14d383d32c8f44e9de5912dd577256458524811a))
+* **pwa:** opt-in route map on the current drive ([#82](https://github.com/Shir0o/mileage-tracker/issues/82)) ([dca5d10](https://github.com/Shir0o/mileage-tracker/commit/dca5d107557be00e8d6d637c6d26df11cb040322))
+
 ## [0.15.0](https://github.com/Shir0o/mileage-tracker/compare/v0.14.1...v0.15.0) (2026-12-19)
 
 
