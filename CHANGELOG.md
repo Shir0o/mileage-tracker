@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.1](https://github.com/Shir0o/mileage-tracker/compare/v0.16.0...v0.16.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **tempo:** keep records crossing the fall-back DST hour (closes [#89](https://github.com/Shir0o/mileage-tracker/issues/89)) ([#90](https://github.com/Shir0o/mileage-tracker/issues/90)) ([0dc59e3](https://github.com/Shir0o/mileage-tracker/commit/0dc59e31826dea40a3c16aa24983d514172d8509))
+
 ## [0.16.0](https://github.com/Shir0o/mileage-tracker/compare/v0.15.0...v0.16.0) (2026-12-20)
 
 
