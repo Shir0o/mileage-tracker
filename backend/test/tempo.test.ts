@@ -9,7 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { resetAccessJwksCache } from '../src/auth';
 import worker from '../src/index';
-import { handleTempoSync } from '../src/routes/tempo';
+import { handleDeleteTempoRecords, handleTempoSync } from '../src/routes/tempo';
 import { resetGoogleTokenCache } from '../src/tempo/googleDrive';
 import { runScheduledTempoSync } from '../src/tempo/sync';
 import type { Env } from '../src/types';
@@ -133,6 +133,7 @@ describe('Tempo API auth', () => {
       ['/api/tempo/status', 'GET'],
       ['/api/tempo/sync', 'POST'],
       ['/api/tempo/records?from=2026-12-01&to=2026-12-02', 'GET'],
+      ['/api/tempo/records', 'DELETE'],
     ] as const) {
       await expectApiError(await SELF.fetch(`${BASE_URL}${path}`, { method }), 401, 'unauthorized');
     }
@@ -141,6 +142,7 @@ describe('Tempo API auth', () => {
   it('rejects the wrong methods', async () => {
     await expectApiError(await api('/api/tempo/sync'), 405, 'method_not_allowed');
     await expectApiError(await api('/api/tempo/status', { method: 'POST' }), 405, 'method_not_allowed');
+    await expectApiError(await api('/api/tempo/records', { method: 'POST' }), 405, 'method_not_allowed');
   });
 });
 
@@ -412,6 +414,53 @@ describe('GET /api/tempo/records', () => {
       'other-driver@example.com',
     );
     expect(await response.json()).toEqual({ records: [], truncated: false });
+  });
+});
+
+describe('DELETE /api/tempo/records', () => {
+  it('clears the owner records and resets the sync state without calling Google', async () => {
+    await api('/api/tempo/sync', { method: 'POST' });
+    const callsAfterSync = googleCalls.length;
+    expect(callsAfterSync).toBeGreaterThan(0);
+    expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM tempo_records').first<{ n: number }>())?.n).toBe(3);
+
+    const response = await api('/api/tempo/records', { method: 'DELETE' });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ configured: true, ...EMPTY_STATUS });
+    expect(googleCalls.length).toBe(callsAfterSync);
+
+    const records = await env.DB.prepare('SELECT COUNT(*) AS n FROM tempo_records').first<{ n: number }>();
+    expect(records?.n).toBe(0);
+    const sync = await env.DB.prepare('SELECT COUNT(*) AS n FROM tempo_sync').first<{ n: number }>();
+    expect(sync?.n).toBe(0);
+  });
+
+  it('succeeds when the owner has no stored records', async () => {
+    const response = await api('/api/tempo/records', { method: 'DELETE' });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ configured: true, ...EMPTY_STATUS });
+  });
+
+  it('still lets the owner delete after the Drive secrets are removed', async () => {
+    await api('/api/tempo/sync', { method: 'POST' });
+    const unconfigured = { ...env, GDRIVE_REFRESH_TOKEN: undefined } as Env;
+
+    const response = await handleDeleteTempoRecords(unconfigured, 'owner');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ configured: false, ...EMPTY_STATUS });
+    const records = await env.DB.prepare('SELECT COUNT(*) AS n FROM tempo_records').first<{ n: number }>();
+    expect(records?.n).toBe(0);
+  });
+
+  it('refuses other Access users and keeps the owner records', async () => {
+    await api('/api/tempo/sync', { method: 'POST' });
+
+    const response = await api('/api/tempo/records', { method: 'DELETE' }, 'other-driver@example.com');
+    await expectApiError(response, 409, 'tempo_not_configured');
+    const records = await env.DB.prepare('SELECT COUNT(*) AS n FROM tempo_records').first<{ n: number }>();
+    expect(records?.n).toBe(3);
+    const sync = await env.DB.prepare('SELECT COUNT(*) AS n FROM tempo_sync').first<{ n: number }>();
+    expect(sync?.n).toBe(1);
   });
 });
 

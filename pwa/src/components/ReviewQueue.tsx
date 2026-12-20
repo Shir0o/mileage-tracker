@@ -2071,8 +2071,10 @@ export default function ReviewQueue({
           <TempoStatusCard
             status={tempo.status}
             syncing={tempo.syncing}
-            error={tempo.syncError}
+            removing={tempo.removing}
+            error={tempo.syncError ?? tempo.removeError}
             onSync={() => void tempo.sync()}
+            onRemove={() => void tempo.remove()}
           />
         ) : null}
       </aside>

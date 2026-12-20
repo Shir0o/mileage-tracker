@@ -67,6 +67,18 @@ export async function readTempoStatus(env: Env, tenantId: string): Promise<Tempo
   };
 }
 
+/**
+ * Removes the owner's stored Tempo records and sync state in one D1 batch, so
+ * the next sync starts fresh. Works whether or not the Drive secrets remain.
+ */
+export async function clearTempoRecords(env: Env): Promise<TempoStatus> {
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM tempo_records WHERE owner_id = ?').bind(OWNER_TENANT_ID),
+    env.DB.prepare('DELETE FROM tempo_sync WHERE owner_id = ?').bind(OWNER_TENANT_ID),
+  ]);
+  return readTempoStatus(env, OWNER_TENANT_ID);
+}
+
 function recordKey(record: TempoRecord): string {
   return `${record.started_at}\n${record.ended_at}\n${record.activity}`;
 }

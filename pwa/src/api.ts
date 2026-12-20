@@ -429,6 +429,11 @@ export async function syncTempo(): Promise<TempoStatus> {
   return requestJson<TempoStatus>('/api/tempo/sync', { method: 'POST' });
 }
 
+/** Removes the stored Tempo records and sync state; resolves to the reset status. */
+export async function deleteTempoRecords(): Promise<TempoStatus> {
+  return requestJson<TempoStatus>('/api/tempo/records', { method: 'DELETE' });
+}
+
 /**
  * Tempo records overlapping `[from, to]`, oldest first. Bounds are ISO dates or
  * timestamps at most 62 days apart.

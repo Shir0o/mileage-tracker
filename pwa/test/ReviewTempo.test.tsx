@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ReviewQueue from '../src/components/ReviewQueue';
 import {
+  deleteTempoRecords,
   fetchTempoStatus,
   listTempoRecords,
   listTrips,
@@ -25,6 +26,7 @@ vi.mock('../src/api', async (importOriginal) => {
     fetchTempoStatus: vi.fn(),
     listTempoRecords: vi.fn(),
     syncTempo: vi.fn(),
+    deleteTempoRecords: vi.fn(),
   };
 });
 
@@ -167,5 +169,56 @@ describe('Review Tempo match', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Sync now' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/Could not sync Tempo/);
+  });
+
+  it('removes stored Tempo records after confirmation', async () => {
+    const user = userEvent.setup();
+    let removed = false;
+    vi.mocked(fetchTempoStatus).mockImplementation(async () =>
+      removed ? { ...STATUS, synced_at: null, record_count: 0, latest_ended_at: null, last_attempt_at: null } : STATUS,
+    );
+    vi.mocked(listTempoRecords).mockImplementation(async () => (removed ? [] : [RECORD]));
+    vi.mocked(deleteTempoRecords).mockImplementation(async () => {
+      removed = true;
+      return { ...STATUS, synced_at: null, record_count: 0, latest_ended_at: null, last_attempt_at: null };
+    });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<ReviewQueue />);
+
+    await screen.findByText('From your Tempo log');
+    await user.click(screen.getByRole('button', { name: 'Remove Tempo data' }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(deleteTempoRecords).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('0 records')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('From your Tempo log')).not.toBeInTheDocument());
+    confirm.mockRestore();
+  });
+
+  it('does not remove Tempo records when confirmation is cancelled', async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchTempoStatus).mockResolvedValue(STATUS);
+    vi.mocked(listTempoRecords).mockResolvedValue([]);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    render(<ReviewQueue />);
+
+    await user.click(await screen.findByRole('button', { name: 'Remove Tempo data' }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(deleteTempoRecords).not.toHaveBeenCalled();
+    expect(screen.getByText(/42 records/)).toBeInTheDocument();
+    confirm.mockRestore();
+  });
+
+  it('shows a readable error when removing Tempo data fails', async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchTempoStatus).mockResolvedValue(STATUS);
+    vi.mocked(listTempoRecords).mockResolvedValue([]);
+    vi.mocked(deleteTempoRecords).mockRejectedValue(new Error('500'));
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<ReviewQueue />);
+
+    await user.click(await screen.findByRole('button', { name: 'Remove Tempo data' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Could not remove Tempo/);
+    expect(screen.getByText(/42 records/)).toBeInTheDocument();
+    confirm.mockRestore();
   });
 });

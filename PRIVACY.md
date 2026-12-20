@@ -60,7 +60,7 @@ No method of transmission or storage is perfectly secure, but the software is de
 - **On your phone:** finalized trip rows remain in the encrypted local database after sync until you clear the app's storage or uninstall the app. Diagnostic events are pruned to the newest 200 rows. Paired vehicles remain until you remove them in Diagnostics. Backend configuration remains until you clear it in Diagnostics.
 - **In your backend:** trip rows stay in your Cloudflare D1 database until you delete a trip in the PWA (or issue a `DELETE /api/trips/:id` request) or delete/clear the database. Cloudflare may retain database backups or Time Travel snapshots according to Cloudflare's terms and configuration.
 - **In your browser:** the PWA caches only app-shell files; clear site data in your browser to remove them.
-- **Tempo records:** each sync replaces the stored copy with the current contents of the Tempo CSV, so a record you delete in Tempo disappears at the next sync. Stored records stay in D1 after you turn the sync off until you delete them (`DELETE FROM tempo_records`).
+- **Tempo records:** each sync replaces the stored copy with the current contents of the Tempo CSV, so a record you delete in Tempo disappears at the next sync. Stored records stay in D1 after you turn the sync off until you remove them with **Remove Tempo data** on the Tempo log card (or a `DELETE /api/tempo/records` request), which clears `tempo_records` and resets `tempo_sync`.
 
 ## Third-Party Processors and Disclosures
 
@@ -91,7 +91,7 @@ Depending on where you live (including California under the CCPA/CPRA and CalOPP
 
 - Delete individual trips in the PWA, or clear the Android app's storage/uninstall the app to remove local data.
 - Delete your D1 database or its rows if you operate the backend.
-- Stop the optional Tempo sync by deleting the `GDRIVE_*` Worker secrets or revoking the token in your Google Account, and remove its stored records from the `tempo_records` table.
+- Stop the optional Tempo sync by deleting the `GDRIVE_*` Worker secrets or revoking the token in your Google Account. To remove the stored records, use **Remove Tempo data** on the Tempo log card (or a `DELETE /api/tempo/records` request) before deleting the secrets.
 - Email **yilongwang05@gmail.com** or open an issue at **https://github.com/Shir0o/mileage-tracker/issues** to request access, deletion, correction, or a copy of personal information. Because the maintainer does not operate your backend, the maintainer may be able to help with the app and repository but not with data held in your own Cloudflare/Google accounts; you can act directly in those accounts.
 - We will acknowledge and respond to verifiable requests within the time required by applicable law (generally 45 days, with an extension where permitted). We may verify your identity through the email associated with your Cloudflare Access account or the details of your request.
 

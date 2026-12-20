@@ -175,6 +175,7 @@ The Worker independently verifies `Cf-Access-Jwt-Assertion` (RS256 signature aga
 | `GET` | `/api/tempo/status` | Cloudflare Access JWT | Tempo sync state: `{ configured, synced_at, record_count, latest_ended_at, last_error, last_attempt_at }`. `configured` is true only for the owner when the `GDRIVE_*` secrets are set. |
 | `POST` | `/api/tempo/sync` | Cloudflare Access JWT (owner) | Reads the Tempo CSV from Google Drive now and replaces the stored records; returns the status shape. `409 tempo_not_configured` without the secrets (or for other users), `502 tempo_drive_error` / `502 tempo_csv_invalid` when Google or the file fails (recorded as `last_error`). |
 | `GET` | `/api/tempo/records` | Cloudflare Access JWT | `?from=&to=` (dates or timestamps, at most 62 days apart). Returns `{ records: [{ activity, started_at, ended_at, comment, categories }], truncated }`, oldest first, for records overlapping the range, at most 2000. |
+| `DELETE` | `/api/tempo/records` | Cloudflare Access JWT (owner) | Removes the owner's stored Tempo records and resets `tempo_sync`; returns the status shape. `409 tempo_not_configured` for other users. Works even without the `GDRIVE_*` secrets, so an owner who removed them can still clear stored records. |
 
 Errors are JSON: `{ "error": { "code": "...", "message": "...", "details"?: ... } }`.
 
@@ -233,7 +234,7 @@ The Worker uses a personal Google OAuth 2.0 refresh token for your own account (
 5. Create an OAuth client (Desktop or Web) for `GDRIVE_CLIENT_ID` and `GDRIVE_CLIENT_SECRET`, complete one offline consent flow (`access_type=offline&prompt=consent`, scope as above) to obtain `GDRIVE_REFRESH_TOKEN`, and store all three with `npx wrangler secret put`.
 6. Set `TEMPO_TIME_ZONE` in `backend/wrangler.jsonc` if your Tempo times are not in `America/Los_Angeles`, apply migration `0004_tempo_records.sql` (`npm run db:migrate:remote`), and deploy.
 
-To turn it off, delete the three secrets (`npx wrangler secret delete GDRIVE_REFRESH_TOKEN`, etc.) and revoke the app's access at <https://myaccount.google.com/permissions>. Stored records stay in D1 until you remove them: `npx wrangler d1 execute mileage-tracker --remote --command "DELETE FROM tempo_records; DELETE FROM tempo_sync;"`.
+To turn it off, use **Remove Tempo data** on the Tempo log card (or a `DELETE /api/tempo/records` request), then delete the three secrets (`npx wrangler secret delete GDRIVE_REFRESH_TOKEN`, etc.) and revoke the app's access at <https://myaccount.google.com/permissions>. While the secrets remain, the Cron Trigger and **Sync now** download the log again, so remove the data before deleting the secrets.
 
 For the Phase 2 weekly backup (not built yet), set the destination folder ID in `GDRIVE_FOLDER_ID` inside `backend/wrangler.jsonc`.
 
