@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   SessionExpiredError,
+  batchUpdateTrips,
   deleteTrip,
   describeFailure,
   listTrips,
+  restoreTrips,
   updateTrip,
   type ListTripsParams,
   type PlaceCategory,
   type Trip,
   type TripCategory,
+  type TripReviewState,
   type UpdateTripPayload,
 } from '../api';
+import { groupOutings, type Outing } from '../outings';
 import { labelFor, type TripStop } from '../places';
 import { usePlaces } from '../placesContext';
 import { matchTempoRecord, type TempoMatch } from '../tempoMatch';
@@ -75,6 +79,9 @@ const UP_NEXT_COUNT = 6;
 
 /** Height of the muted street-address line under a saved place's name, in px. */
 const SUB_LINE_PX = 18;
+
+/** Most recent purpose notes offered as one-tap chips (not counting "Same as last drive"). */
+const RECENT_NOTE_COUNT = 3;
 
 const HEADING_ID = 'review-heading';
 
@@ -268,6 +275,49 @@ function nextInQueue(pending: Trip[], id: string, moreToLoad: boolean): Trip | n
   return pending.find((item) => item.id !== id) ?? null;
 }
 
+/** Distinct non-empty notes, most recent first, capped. */
+function distinctNotes(notes: ReadonlyArray<string | null | undefined>, skip: string | null): string[] {
+  const seen = new Set<string>();
+  if (skip !== null) {
+    seen.add(skip);
+  }
+  const result: string[] = [];
+  for (const raw of notes) {
+    const note = (raw ?? '').trim();
+    if (note === '' || seen.has(note)) {
+      continue;
+    }
+    seen.add(note);
+    result.push(note);
+    if (result.length === RECENT_NOTE_COUNT) {
+      break;
+    }
+  }
+  return result;
+}
+
+/** A row of the "Up next" rail: one drive, or the drives of one outing. */
+interface RailRow {
+  key: string;
+  trips: Trip[];
+  outing: Outing<Trip> | null;
+}
+
+/** Collapses consecutive drives that belong to one outing into a single row. */
+function railRows(pending: Trip[], outings: Map<string, Outing<Trip>>): RailRow[] {
+  const rows: RailRow[] = [];
+  for (const trip of pending) {
+    const outing = outings.get(trip.id) ?? null;
+    const last = rows[rows.length - 1];
+    if (outing !== null && last !== undefined && last.outing === outing) {
+      last.trips.push(trip);
+    } else {
+      rows.push({ key: trip.id, trips: [trip], outing });
+    }
+  }
+  return rows;
+}
+
 interface ProgressStripProps {
   trips: Trip[];
   settled: Record<string, Trip>;
@@ -418,6 +468,18 @@ export default function ReviewQueue({
   const [settled, setSettled] = useState<Record<string, Trip>>({});
   /** The most recent confirm, offered for Undo while the queue is still going. */
   const [lastSettledId, setLastSettledId] = useState<string | null>(null);
+  /** The last outing confirm, offered for Undo with the states it replaced. */
+  const [lastBatch, setLastBatch] = useState<{
+    ids: string[];
+    previous: TripReviewState[];
+    category: TripCategory;
+  } | null>(null);
+  /** Outing drives the owner unticked; everything else in an outing is ticked by default. */
+  const [unticked, setUnticked] = useState<Record<string, true>>({});
+  /** Purpose notes confirmed this visit, most recent first. */
+  const [sessionNotes, setSessionNotes] = useState<string[]>([]);
+  /** The note on the previously confirmed drive, when it had one. */
+  const [lastConfirmedNote, setLastConfirmedNote] = useState<string | null>(null);
   /** The drive on screen in the Unreviewed queue; null means the first one waiting. */
   const [currentId, setCurrentId] = useState<string | null>(null);
   /** Bumped whenever the list is replaced, so a slow older page never lands in the wrong list. */
@@ -453,6 +515,8 @@ export default function ReviewQueue({
         setNextCursor(response.next_cursor);
         setSettled({});
         setLastSettledId(null);
+        setLastBatch(null);
+        setUnticked({});
         setCardErrors({});
         setDrafts((current) => seedDrafts(current, response.trips));
       })
@@ -508,6 +572,10 @@ export default function ReviewQueue({
   const current = isQueue
     ? (pending.find((trip) => trip.id === currentId) ?? pending[0] ?? null)
     : null;
+  const outings = useMemo(
+    () => (isQueue ? groupOutings(trips.filter((trip) => settled[trip.id] === undefined)) : new Map<string, Outing<Trip>>()),
+    [isQueue, trips, settled],
+  );
   const tempo = useTempo(trips, active && filter === 'unreviewed');
   const [tempoDismissed, setTempoDismissed] = useState<Record<string, true>>({});
   const tempoMatches = useMemo(() => {
@@ -714,6 +782,112 @@ export default function ReviewQueue({
     moveTo(next);
   }
 
+  /** Remembers a confirmed drive's note for the recent-note chips. */
+  function rememberNote(note: string | null) {
+    setLastConfirmedNote(note);
+    if (note !== null) {
+      setSessionNotes((existing) => [note, ...existing.filter((item) => item !== note)]);
+    }
+  }
+
+  /** Ids ticked in the outing box for `trip`; just the drive itself when it is alone or all others are unticked. */
+  function tickedIds(trip: Trip): string[] {
+    const outing = outings.get(trip.id);
+    if (outing === undefined || filter !== 'unreviewed') {
+      return [trip.id];
+    }
+    return outing.ids.filter((id) => id === trip.id || unticked[id] === undefined);
+  }
+
+  function confirmCurrent(trip: Trip) {
+    if (tickedIds(trip).length >= 2) {
+      void handleConfirmOuting(trip);
+    } else {
+      void handleConfirm(trip);
+    }
+  }
+
+  async function handleConfirmOuting(trip: Trip) {
+    const draft = drafts[trip.id] ?? draftFromTrip(trip);
+    const ids = tickedIds(trip);
+    if (draft.category === 'unassigned' || ids.length < 2 || saving !== null) {
+      return;
+    }
+    const note = emptyToNull(draft.purpose_note);
+    const idSet = new Set(ids);
+    const index = pending.findIndex((item) => item.id === trip.id);
+    const nextTrip =
+      pending.slice(index + 1).find((item) => !idSet.has(item.id)) ??
+      (nextCursor !== null ? null : (pending.find((item) => !idSet.has(item.id)) ?? null));
+
+    setSaving({ id: trip.id, action: 'confirm' });
+    setCardErrors((existing) => withoutKey(existing, trip.id));
+    try {
+      // Edits to the current drive's addresses or distance are saved first, so the
+      // batch (which only sets category, note and review state) never drops them.
+      const edits: UpdateTripPayload = {};
+      if (draft.start_address.trim() !== (trip.start_address ?? '').trim()) {
+        edits.start_address = emptyToNull(draft.start_address);
+      }
+      if (draft.end_address.trim() !== (trip.end_address ?? '').trim()) {
+        edits.end_address = emptyToNull(draft.end_address);
+      }
+      const miles = changedMiles(trip, draft);
+      if (miles !== null) {
+        edits.distance_miles = miles;
+      }
+      if (Object.keys(edits).length > 0) {
+        await updateTrip(trip.id, edits);
+      }
+      const response = await batchUpdateTrips(ids, {
+        category: draft.category,
+        purpose_note: note,
+        review_status: 'reviewed',
+      });
+      handleBulkChanged(response.updated);
+      setLastBatch({ ids, previous: response.previous, category: draft.category });
+      setLastSettledId(null);
+      setUnticked({});
+      rememberNote(note);
+      setAnnouncement(`${describeDrives(response.updated.length)} reviewed as one outing.`);
+      moveTo(nextTrip);
+    } catch (err) {
+      if (err instanceof SessionExpiredError) {
+        setSessionExpired(true);
+      } else {
+        setCardErrors((existing) => ({ ...existing, [trip.id]: describeFailure('save') }));
+      }
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  async function handleUndoBatch() {
+    if (lastBatch === null || saving !== null) {
+      return;
+    }
+    const { ids, previous } = lastBatch;
+    setSaving({ id: ids[0], action: 'unreview' });
+    setCardErrors((existing) => withoutKey(existing, ids[0]));
+    try {
+      const updated = await restoreTrips(previous);
+      handleBulkChanged(updated);
+      setLastBatch(null);
+      setAnnouncement(`Undone. ${describeDrives(updated.length)} back in the queue.`);
+      setCurrentId(ids[0]);
+      setFocusTarget({ kind: 'drive', id: ids[0] });
+    } catch (err) {
+      if (err instanceof SessionExpiredError) {
+        setSessionExpired(true);
+      } else {
+        setCardErrors((existing) => ({ ...existing, [ids[0]]: describeFailure('bulkUndo') }));
+        setFocusTarget({ kind: 'undo', id: ids[0] });
+      }
+    } finally {
+      setSaving(null);
+    }
+  }
+
   async function handleConfirm(trip: Trip) {
     const draft = drafts[trip.id] ?? draftFromTrip(trip);
     if (draft.category === 'unassigned') {
@@ -757,6 +931,8 @@ export default function ReviewQueue({
       } else if (isQueue) {
         setSettled((existing) => ({ ...existing, [trip.id]: reviewed }));
         setLastSettledId(trip.id);
+        setLastBatch(null);
+        rememberNote(emptyToNull(draft.purpose_note));
         setAnnouncement(
           nextCursor === null
             ? `Drive reviewed: ${label}. ${describeDrives(pending.length - 1)} left.`
@@ -797,6 +973,7 @@ export default function ReviewQueue({
       );
       setSettled((existing) => withoutKey(existing, trip.id));
       setLastSettledId((existing) => (existing === trip.id ? null : existing));
+      setLastBatch(null);
       setDrafts((existing) => ({ ...existing, [trip.id]: draftFromTrip(unreviewed) }));
       setAnnouncement(
         fromReceipt
@@ -904,7 +1081,7 @@ export default function ReviewQueue({
           return;
         }
         event.preventDefault();
-        void handleConfirm(current);
+        confirmCurrent(current);
       }
     };
   });
@@ -1234,20 +1411,143 @@ export default function ReviewQueue({
     );
   }
 
-  function renderPurpose(trip: Trip, draft: TripDraft) {
+  function renderPurpose(trip: Trip, draft: TripDraft, withRecent = false) {
     return (
-      <label className="field drive-card__purpose">
-        <span className="field__label">Purpose note</span>
-        <input
-          type="text"
-          enterKeyHint="done"
-          value={draft.purpose_note}
-          onChange={(event) => updateDraft(trip, { purpose_note: event.target.value })}
-          placeholder={
-            draft.category === 'business' ? 'Who or what was it for?' : 'e.g. Client site visit'
-          }
-        />
-      </label>
+      <div className="drive-card__purpose-wrap">
+        <label className="field drive-card__purpose">
+          <span className="field__label">Purpose note</span>
+          <input
+            type="text"
+            enterKeyHint="done"
+            value={draft.purpose_note}
+            onChange={(event) => updateDraft(trip, { purpose_note: event.target.value })}
+            placeholder={
+              draft.category === 'business' ? 'Who or what was it for?' : 'e.g. Client site visit'
+            }
+          />
+        </label>
+        {withRecent ? renderRecentNotes(trip) : null}
+      </div>
+    );
+  }
+
+  /** One-tap chips for notes used lately; the row is absent when there is nothing to offer. */
+  function renderRecentNotes(trip: Trip) {
+    const loadedReviewed = trips
+      .filter((item) => item.review_status === 'reviewed' && !sessionNotes.includes((item.purpose_note ?? '').trim()))
+      .sort((a, b) => (b.reviewed_at ?? '').localeCompare(a.reviewed_at ?? ''))
+      .map((item) => item.purpose_note);
+    const recent = distinctNotes([...sessionNotes, ...loadedReviewed], lastConfirmedNote);
+    if (lastConfirmedNote === null && recent.length === 0) {
+      return null;
+    }
+    return (
+      <div className="recent-notes" role="group" aria-label="Recent purpose notes">
+        {lastConfirmedNote !== null ? (
+          <button
+            type="button"
+            className="recent-notes__chip recent-notes__chip--last"
+            title={lastConfirmedNote}
+            onClick={() => updateDraft(trip, { purpose_note: lastConfirmedNote })}
+          >
+            Same as last drive
+          </button>
+        ) : null}
+        {recent.map((note) => (
+          <button
+            key={note}
+            type="button"
+            className="recent-notes__chip"
+            title={note}
+            onClick={() => updateDraft(trip, { purpose_note: note })}
+          >
+            {note}
+          </button>
+        ))}
+      </div>
+    );
+  }
+
+  /** "Home → Northgate": saved-place names where known. */
+  function routeText(trip: Trip): string {
+    const draft = drafts[trip.id] ?? draftFromTrip(trip);
+    const start = labelFor(trip, 'start', savedPlaces.places, draft.start_address);
+    const end = labelFor(trip, 'end', savedPlaces.places, draft.end_address);
+    return `${start.name ?? 'No start'} → ${end.name ?? 'No destination'}`;
+  }
+
+  function renderOutingBox(trip: Trip, outing: Outing<Trip>) {
+    const boxId = `${domId(trip.id)}-outing`;
+    const busy = saving !== null;
+    return (
+      <section className="outing-box" aria-labelledby={`${boxId}-title`}>
+        <p className="outing-box__title" id={`${boxId}-title`}>
+          {`Looks like one outing: ${outing.ids.length} drives, ${formatMiles(outing.totalMiles)} mi`}
+        </p>
+        <p className="outing-box__meta">
+          {`Left ${formatTime(outing.firstStart)}, back ${formatTime(outing.lastEnd)}. The category and note apply to each drive you tick.`}
+        </p>
+        <ul className="outing-box__list">
+          {outing.trips.map((item) => {
+            const isCurrent = item.id === trip.id;
+            const draft = drafts[item.id] ?? draftFromTrip(item);
+            return (
+              <li key={item.id}>
+                <label className="outing-box__row">
+                  <input
+                    type="checkbox"
+                    checked={isCurrent || unticked[item.id] === undefined}
+                    disabled={isCurrent || busy}
+                    onChange={(event) =>
+                      setUnticked((existing) =>
+                        event.target.checked ? withoutKey(existing, item.id) : { ...existing, [item.id]: true },
+                      )
+                    }
+                  />
+                  <span className="outing-box__text">
+                    {`${formatTime(item.started_at)} · ${routeText(item)} · ${formatMiles(changedMiles(item, draft) ?? item.distance_miles)} mi`}
+                  </span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    );
+  }
+
+  function renderBatchReceipt(batch: { ids: string[]; category: TripCategory }) {
+    const first = batch.ids[0];
+    const isUndoing = saving?.id === first;
+    const cardError = cardErrors[first];
+    const miles = trips
+      .filter((item) => batch.ids.includes(item.id))
+      .reduce((sum, item) => sum + item.distance_miles, 0);
+    return (
+      <div className="review-receipt review-receipt--inline" key="batch-receipt">
+        <p className="review-receipt__text">
+          <span className="review-receipt__stamp">Reviewed</span>
+          <span className="review-receipt__line">
+            <strong>{CATEGORY_LABELS[batch.category]}</strong>
+            {` · ${describeDrives(batch.ids.length)} · ${formatMiles(miles)} mi`}
+          </span>
+        </p>
+        <button
+          type="button"
+          className="review-receipt__undo"
+          id={`${domId(first)}-undo`}
+          disabled={isUndoing}
+          aria-label={`Undo review, ${describeDrives(batch.ids.length)}`}
+          onClick={() => void handleUndoBatch()}
+        >
+          {isUndoing ? 'Undoing…' : 'Undo'}
+        </button>
+        {cardError !== undefined ? (
+          <p className="card-alert review-receipt__alert" role="alert">
+            {cardError}
+          </p>
+        ) : null}
+      </div>
     );
   }
 
@@ -1381,6 +1681,9 @@ export default function ReviewQueue({
       [needsCategory ? hintId : null, cardError !== undefined ? errorId : null]
         .filter(Boolean)
         .join(' ') || undefined;
+    const outing = outings.get(trip.id) ?? null;
+    const ticked = tickedIds(trip);
+    const multi = ticked.length >= 2;
     const lastReceipt =
       lastSettledId !== null && settled[lastSettledId] !== undefined
         ? (trips.find((item) => item.id === lastSettledId) ?? null)
@@ -1396,7 +1699,7 @@ export default function ReviewQueue({
           {renderCardTop(trip, 'h2', null)}
           {renderMiles(trip, draft)}
           {renderRoute(trip, draft, true)}
-          {renderPurpose(trip, draft)}
+          {renderPurpose(trip, draft, true)}
           {renderDelete(trip)}
         </article>
 
@@ -1422,6 +1725,7 @@ export default function ReviewQueue({
               onDismiss={() => setTempoDismissed((existing) => ({ ...existing, [trip.id]: true }))}
             />
           ) : null}
+          {outing !== null ? renderOutingBox(trip, outing) : null}
           {cardError !== undefined ? (
             <p className="card-alert review-dock__alert" id={errorId} role="alert">
               {cardError}
@@ -1437,7 +1741,7 @@ export default function ReviewQueue({
               aria-keyshortcuts="Enter"
               onClick={() => {
                 if (!needsCategory) {
-                  void handleConfirm(trip);
+                  confirmCurrent(trip);
                 }
               }}
             >
@@ -1445,7 +1749,9 @@ export default function ReviewQueue({
                 ? 'Saving…'
                 : cardError !== undefined
                   ? 'Try confirming again'
-                  : 'Confirm & next'}
+                  : multi
+                    ? `Confirm ${ticked.length} drives${needsCategory ? '' : ` · ${CATEGORY_LABELS[draft.category]}`}`
+                    : 'Confirm & next'}
             </button>
             <button
               type="button"
@@ -1457,6 +1763,11 @@ export default function ReviewQueue({
               Skip
             </button>
           </div>
+          {multi ? (
+            <p className="review-dock__outing-note">
+              {`Each drive keeps its own times and miles. Undo puts all ${ticked.length} back.`}
+            </p>
+          ) : null}
           <p className="review-dock__keys" aria-hidden="true">
             <span>
               <kbd>B</kbd> <kbd>C</kbd> <kbd>P</kbd> category
@@ -1468,7 +1779,11 @@ export default function ReviewQueue({
               <kbd>S</kbd> skip
             </span>
           </p>
-          {lastReceipt !== null ? renderReceipt(lastReceipt, true) : null}
+          {lastBatch !== null
+            ? renderBatchReceipt(lastBatch)
+            : lastReceipt !== null
+              ? renderReceipt(lastReceipt, true)
+              : null}
         </div>
       </div>
     );
@@ -1647,8 +1962,12 @@ export default function ReviewQueue({
 
   /** Desktop rail: the current drive and the ones waiting behind it. */
   function renderUpNext(currentTrip: Trip) {
-    const start = pending.indexOf(currentTrip);
-    const upcoming = pending.slice(start, start + UP_NEXT_COUNT);
+    const rows = railRows(pending, outings);
+    const start = Math.max(
+      0,
+      rows.findIndex((row) => row.trips.some((trip) => trip.id === currentTrip.id)),
+    );
+    const upcoming = rows.slice(start, start + UP_NEXT_COUNT);
     if (upcoming.length < 2) {
       return null;
     }
@@ -1663,19 +1982,55 @@ export default function ReviewQueue({
           </span>
         </div>
         <ol className="review-rail__list">
-          {upcoming.map((trip) => {
-            const isCurrent = trip.id === currentTrip.id;
+          {upcoming.map((row) => {
+            const { outing } = row;
+            const trip = outing !== null ? outing.trips[0] : row.trips[0];
+            const isCurrent = row.trips.some((item) => item.id === currentTrip.id);
             const draft = drafts[trip.id] ?? draftFromTrip(trip);
-            const startName = labelFor(trip, 'start', savedPlaces.places, draft.start_address);
-            const endName = labelFor(trip, 'end', savedPlaces.places, draft.end_address);
-            const route = `${startName.name ?? 'No start'} → ${endName.name ?? 'No destination'}`;
+            if (outing !== null) {
+              const stops = outing.trips.map((item) => {
+                const itemDraft = drafts[item.id] ?? draftFromTrip(item);
+                return {
+                  start: labelFor(item, 'start', savedPlaces.places, itemDraft.start_address).name ?? 'No start',
+                  end: labelFor(item, 'end', savedPlaces.places, itemDraft.end_address).name ?? 'No destination',
+                };
+              });
+              const chain = [stops[0].start, ...stops.map((stop) => stop.end)].join(' → ');
+              const title = `${formatDay(trip.started_at)} · outing of ${outing.ids.length}`;
+              return (
+                <li key={row.key}>
+                  <button
+                    type="button"
+                    className={`review-rail__item review-rail__item--outing${isCurrent ? ' review-rail__item--current' : ''}`}
+                    aria-current={isCurrent ? 'true' : undefined}
+                    aria-label={`${title}, ${chain}, ${formatMiles(outing.totalMiles)} miles`}
+                    disabled={saving !== null}
+                    onClick={() => {
+                      if (!isCurrent) {
+                        moveTo(trip);
+                      }
+                    }}
+                  >
+                    <span className="review-rail__dot" aria-hidden="true" />
+                    <span className="review-rail__text">
+                      <span className="review-rail__when">{title}</span>
+                      <span className="review-rail__route review-rail__route--chain" title={chain}>
+                        {chain}
+                      </span>
+                    </span>
+                    <span className="figure review-rail__miles">{formatMiles(outing.totalMiles)}</span>
+                  </button>
+                </li>
+              );
+            }
+            const route = routeText(trip);
             const streetRoute = `${draft.start_address.trim() || 'No start'} → ${draft.end_address.trim() || 'No destination'}`;
             const tempoComment =
               tempoDismissed[trip.id] === undefined
                 ? (tempoMatches[trip.id]?.record.comment?.trim() ?? '')
                 : '';
             return (
-              <li key={trip.id}>
+              <li key={row.key}>
                 <button
                   type="button"
                   aria-label={
