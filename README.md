@@ -242,7 +242,7 @@ For the Phase 2 weekly backup (not built yet), set the destination folder ID in 
 
 ## Installing the Android app
 
-Install **Mileage Tracker** from Google Play, then complete the in-app Diagnostics setup described in step 3 below.
+Install **Mileage Tracker** from Google Play, then follow the in-app setup, which shows one missing step at a time (the steps are listed in step 3 below).
 
 ### Developer note: sideloading a debug build (`adb install`)
 
@@ -257,7 +257,7 @@ cd android
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-3. Open **Mileage Tracker** on the phone and complete the in-app Diagnostics setup:
+3. Open **Mileage Tracker** on the phone and follow the in-app setup, one step at a time:
    - Grant fine + background location ("Allow all the time"), Bluetooth, Activity Recognition, and Notification permissions.
    - Disable battery optimization ("Unrestricted") and disable unused app hibernation.
    - Pair and label your car Bluetooth device(s) via Companion Device Manager.
