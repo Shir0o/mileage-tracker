@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.2](https://github.com/Shir0o/mileage-tracker/compare/v0.16.1...v0.16.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* **tempo:** record unexpected sync failures in last_error (closes [#88](https://github.com/Shir0o/mileage-tracker/issues/88)) ([#92](https://github.com/Shir0o/mileage-tracker/issues/92)) ([a50f3e0](https://github.com/Shir0o/mileage-tracker/commit/a50f3e075dd1c44bb88924d593b13222b3716934))
+
 ## [0.16.1](https://github.com/Shir0o/mileage-tracker/compare/v0.16.0...v0.16.1) (2026-12-20)
 
 
