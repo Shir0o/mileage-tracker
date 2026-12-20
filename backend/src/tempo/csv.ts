@@ -155,7 +155,12 @@ export function parseTempoCsv(text: string, timeZone: string): ParsedTempoCsv {
       continue;
     }
     const startedAt = wallTimeToUtcIso(row[columns.started] ?? '', timeZone);
-    const endedAt = wallTimeToUtcIso(row[columns.ended] ?? '', timeZone);
+    let endedAt = wallTimeToUtcIso(row[columns.ended] ?? '', timeZone);
+    if (startedAt !== null && endedAt !== null && endedAt < startedAt) {
+      // A record can cross the repeated fall-back hour (e.g. 01:50 PDT to
+      // 01:10 PST), where the default earlier-instant end looks reversed.
+      endedAt = wallTimeToUtcIso(row[columns.ended] ?? '', timeZone, 'later');
+    }
     if (startedAt === null || endedAt === null || endedAt < startedAt) {
       skipped += 1;
       continue;
