@@ -1201,11 +1201,38 @@
   font-size: 0.8125rem;
 }
 
+.review .tempo-status__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
 .review .tempo-status__sync {
   min-height: 40px;
-  margin-top: 6px;
   padding: 0 14px;
   font-size: 0.875rem;
+}
+
+.review .tempo-status__remove {
+  min-height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--danger);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.review .tempo-status__remove:hover {
+  background: var(--danger-soft);
+}
+
+.review .tempo-status__remove:disabled {
+  opacity: 0.6;
+  cursor: progress;
 }
 
 @media (min-width: 1024px) {

@@ -15,6 +15,7 @@
  *   GET   /api/tempo/status       Tempo (Google Drive) sync state (Cloudflare Access)
  *   POST  /api/tempo/sync         Sync the Tempo log from Google Drive now (Cloudflare Access, owner)
  *   GET   /api/tempo/records      Tempo records overlapping ?from&to (Cloudflare Access)
+ *   DELETE /api/tempo/records     Remove the owner's stored Tempo records (Cloudflare Access, owner)
  *   GET|POST /authorize           MCP consent page (Cloudflare Access)
  *   POST  /mcp                    Read-only MCP server (OAuth bearer token)
  *   /token, /register, /.well-known/oauth-*   Served by the OAuth provider
@@ -37,7 +38,12 @@ import { apiError, methodNotAllowed } from './lib/http';
 import { handleExportCsv, handleExportSummary } from './routes/exportImport';
 import { handleIngestTrip } from './routes/ingest';
 import { handleCreatePlace, handleDeletePlace, handleListPlaces, handlePatchPlace } from './routes/places';
-import { handleListTempoRecords, handleTempoStatus, handleTempoSync } from './routes/tempo';
+import {
+  handleDeleteTempoRecords,
+  handleListTempoRecords,
+  handleTempoStatus,
+  handleTempoSync,
+} from './routes/tempo';
 import {
   handleBatchPatchTrips,
   handleCreateTrip,
@@ -237,12 +243,19 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
       }
       return handleTempoSync(env, auth.tenantId);
     }
+    if (pathname === '/api/tempo/records') {
+      if (request.method === 'DELETE') {
+        return handleDeleteTempoRecords(env, auth.tenantId);
+      }
+      if (request.method !== 'GET') {
+        return methodNotAllowed(['GET', 'DELETE']);
+      }
+      return handleListTempoRecords(request, env, auth.tenantId);
+    }
     if (request.method !== 'GET') {
       return methodNotAllowed(['GET']);
     }
-    return pathname === '/api/tempo/status'
-      ? handleTempoStatus(env, auth.tenantId)
-      : handleListTempoRecords(request, env, auth.tenantId);
+    return handleTempoStatus(env, auth.tenantId);
   }
 
   if (pathname.startsWith('/api/')) {

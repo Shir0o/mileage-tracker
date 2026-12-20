@@ -76,12 +76,22 @@ export function TempoBox({ match, note, onUse, onDismiss }: TempoBoxProps) {
 interface TempoStatusCardProps {
   status: TempoStatus;
   syncing: boolean;
+  removing: boolean;
   error: string | null;
   onSync: () => void;
+  onRemove: () => void;
 }
 
 /** Sync health for the Tempo log, at the foot of the desktop Up next rail. */
-export function TempoStatusCard({ status, syncing, error, onSync }: TempoStatusCardProps) {
+export function TempoStatusCard({
+  status,
+  syncing,
+  removing,
+  error,
+  onSync,
+  onRemove,
+}: TempoStatusCardProps) {
+  const busy = syncing || removing;
   return (
     <div className="tempo-status">
       <p className="tempo-status__title">Tempo log</p>
@@ -96,14 +106,32 @@ export function TempoStatusCard({ status, syncing, error, onSync }: TempoStatusC
           {error}
         </p>
       ) : null}
-      <button
-        type="button"
-        className="btn btn--quiet tempo-status__sync"
-        disabled={syncing}
-        onClick={onSync}
-      >
-        {syncing ? 'Syncing…' : 'Sync now'}
-      </button>
+      <div className="tempo-status__actions">
+        <button
+          type="button"
+          className="btn btn--quiet tempo-status__sync"
+          disabled={busy}
+          onClick={onSync}
+        >
+          {syncing ? 'Syncing…' : 'Sync now'}
+        </button>
+        <button
+          type="button"
+          className="tempo-status__remove"
+          disabled={busy}
+          onClick={() => {
+            if (
+              window.confirm(
+                'Remove all stored Tempo records? The next Tempo sync will download the log again until you delete the GDRIVE_* secrets.',
+              )
+            ) {
+              onRemove();
+            }
+          }}
+        >
+          {removing ? 'Removing…' : 'Remove Tempo data'}
+        </button>
+      </div>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   SessionExpiredError,
+  deleteTempoRecords,
   fetchTempoStatus,
   listTempoRecords,
   syncTempo,
@@ -51,6 +52,9 @@ export interface TempoState {
   syncing: boolean;
   syncError: string | null;
   sync: () => Promise<void>;
+  removing: boolean;
+  removeError: string | null;
+  remove: () => Promise<void>;
 }
 
 /**
@@ -62,6 +66,8 @@ export function useTempo(trips: readonly TripSpan[], enabled: boolean): TempoSta
   const [records, setRecords] = useState<TempoRecord[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const [refetchKey, setRefetchKey] = useState(0);
 
   const windows = tempoWindows(trips);
@@ -118,5 +124,26 @@ export function useTempo(trips: readonly TripSpan[], enabled: boolean): TempoSta
     }
   }, []);
 
-  return { status, records, syncing, syncError, sync };
+  const remove = useCallback(async () => {
+    setRemoving(true);
+    setRemoveError(null);
+    try {
+      const next = await deleteTempoRecords();
+      if (next) {
+        setStatus(next);
+      }
+      setRecords([]);
+      setRefetchKey((key) => key + 1);
+    } catch (err) {
+      setRemoveError(
+        err instanceof SessionExpiredError
+          ? err.message
+          : 'Could not remove Tempo data. Please try again.',
+      );
+    } finally {
+      setRemoving(false);
+    }
+  }, []);
+
+  return { status, records, syncing, syncError, sync, removing, removeError, remove };
 }

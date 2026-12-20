@@ -4,6 +4,7 @@
  *   GET  /api/tempo/status              Sync state for the caller's tenant
  *   POST /api/tempo/sync                Sync from Google Drive now (owner only)
  *   GET  /api/tempo/records?from=&to=   Records overlapping a range (≤ 62 days)
+ *   DELETE /api/tempo/records           Remove the owner's stored records (owner only)
  */
 
 import { z } from 'zod';
@@ -12,8 +13,14 @@ import { normalizeInstant } from '../lib/query';
 import { formatZodIssues } from '../lib/schemas';
 import { CsvFormatError } from '../tempo/csv';
 import { DriveError } from '../tempo/googleDrive';
-import { isTempoConfigured, readTempoStatus, syncTempo, TempoNotConfiguredError } from '../tempo/sync';
-import type { Env } from '../types';
+import {
+  clearTempoRecords,
+  isTempoConfigured,
+  readTempoStatus,
+  syncTempo,
+  TempoNotConfiguredError,
+} from '../tempo/sync';
+import { OWNER_TENANT_ID, type Env } from '../types';
 
 export const MAX_TEMPO_RANGE_DAYS = 62;
 export const MAX_TEMPO_RECORDS = 2_000;
@@ -54,6 +61,13 @@ export async function handleTempoSync(env: Env, tenantId: string): Promise<Respo
     }
     throw error;
   }
+}
+
+export async function handleDeleteTempoRecords(env: Env, tenantId: string): Promise<Response> {
+  if (tenantId !== OWNER_TENANT_ID) {
+    return apiError(409, 'tempo_not_configured', 'Tempo sync is not set up for this account');
+  }
+  return json(await clearTempoRecords(env));
 }
 
 export async function handleListTempoRecords(request: Request, env: Env, tenantId: string): Promise<Response> {
