@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/Shir0o/mileage-tracker/compare/v0.16.3...v0.17.0) (2026-12-20)
+
+
+### Features
+
+* **pwa:** match saved place names in past-drive suggestions (closes [#85](https://github.com/Shir0o/mileage-tracker/issues/85)) ([#96](https://github.com/Shir0o/mileage-tracker/issues/96)) ([93d03a8](https://github.com/Shir0o/mileage-tracker/commit/93d03a8867706ac806d7787a211b0a5ff3508ad3))
+
 ## [0.16.3](https://github.com/Shir0o/mileage-tracker/compare/v0.16.2...v0.16.3) (2026-12-20)
 
 
