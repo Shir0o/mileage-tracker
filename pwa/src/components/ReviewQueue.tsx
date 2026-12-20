@@ -1815,88 +1815,94 @@ export default function ReviewQueue({
         key={trip.id}
         aria-labelledby={`${tripDomId}-when ${tripDomId}-meta`}
       >
-        {renderCardTop(
-          trip,
-          'h3',
-          <span className={`badge badge--${trip.review_status}`}>
-            {isReviewed ? 'Reviewed' : 'Unreviewed'}
-          </span>,
-        )}
-        {renderMiles(trip, draft)}
-        {renderRoute(trip, draft)}
+        {/* Two columns on a wide screen: the drive on the left, the decision on
+            the right, as in the Unreviewed queue. Phones read them as one column. */}
+        <div className="drive-card__side">
+          {renderCardTop(
+            trip,
+            'h3',
+            <span className={`badge badge--${trip.review_status}`}>
+              {isReviewed ? 'Reviewed' : 'Unreviewed'}
+            </span>,
+          )}
+          {renderMiles(trip, draft)}
+          {renderRoute(trip, draft)}
+        </div>
 
-        <p className="label drive-card__label" id={labelId}>
-          Category
-        </p>
-        {renderCategoryHint(trip, draft)}
-        {renderTiles(trip, draft, labelId, true)}
-
-        {needsCategory ? (
-          <p className="chip-hint" id={hintId}>
-            {isReviewed
-              ? 'No category yet. Choose one, then save changes.'
-              : 'No category yet. Choose one to confirm this drive.'}
+        <div className="drive-card__decide">
+          <p className="label drive-card__label" id={labelId}>
+            Category
           </p>
-        ) : null}
+          {renderCategoryHint(trip, draft)}
+          {renderTiles(trip, draft, labelId, true)}
 
-        {renderPurpose(trip, draft)}
+          {needsCategory ? (
+            <p className="chip-hint" id={hintId}>
+              {isReviewed
+                ? 'No category yet. Choose one, then save changes.'
+                : 'No category yet. Choose one to confirm this drive.'}
+            </p>
+          ) : null}
 
-        {cardError !== undefined ? (
-          <p className="card-alert" id={errorId} role="alert">
-            {cardError}
-          </p>
-        ) : null}
+          {renderPurpose(trip, draft)}
 
-        {isReviewed ? (
-          <div className="drive-card__actions">
-            {/* A reviewed record has nothing left to confirm. Only a real edit
-                earns a commit, so the reversible action is the action at rest. */}
-            {canSaveChanges ? (
+          {cardError !== undefined ? (
+            <p className="card-alert" id={errorId} role="alert">
+              {cardError}
+            </p>
+          ) : null}
+
+          {isReviewed ? (
+            <div className="drive-card__actions">
+              {/* A reviewed record has nothing left to confirm. Only a real edit
+                  earns a commit, so the reversible action is the action at rest. */}
+              {canSaveChanges ? (
+                <button
+                  type="button"
+                  className="btn btn--primary btn--block"
+                  disabled={isSaving}
+                  aria-label={`Save changes, ${label}`}
+                  aria-describedby={cardError !== undefined ? errorId : undefined}
+                  onClick={() => void handleConfirm(trip)}
+                >
+                  {isConfirming ? 'Saving…' : 'Save changes'}
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                className="btn btn--quiet btn--block"
+                disabled={isSaving}
+                aria-label={`Mark unreviewed, ${label}`}
+                onClick={() => void handleMarkUnreviewed(trip)}
+              >
+                {isUnreviewing ? 'Marking…' : 'Mark unreviewed'}
+              </button>
+            </div>
+          ) : (
+            <div className="drive-card__actions">
               <button
                 type="button"
                 className="btn btn--primary btn--block"
                 disabled={isSaving}
-                aria-label={`Save changes, ${label}`}
-                aria-describedby={cardError !== undefined ? errorId : undefined}
-                onClick={() => void handleConfirm(trip)}
+                aria-disabled={needsCategory ? 'true' : undefined}
+                aria-describedby={describedBy}
+                aria-label={`Confirm this drive, ${label}`}
+                onClick={() => {
+                  if (!needsCategory) {
+                    void handleConfirm(trip);
+                  }
+                }}
               >
-                {isConfirming ? 'Saving…' : 'Save changes'}
+                {isConfirming
+                  ? 'Saving…'
+                  : cardError !== undefined
+                    ? 'Try confirming again'
+                    : 'Confirm this drive'}
               </button>
-            ) : null}
-
-            <button
-              type="button"
-              className="btn btn--quiet btn--block"
-              disabled={isSaving}
-              aria-label={`Mark unreviewed, ${label}`}
-              onClick={() => void handleMarkUnreviewed(trip)}
-            >
-              {isUnreviewing ? 'Marking…' : 'Mark unreviewed'}
-            </button>
-          </div>
-        ) : (
-          <div className="drive-card__actions">
-            <button
-              type="button"
-              className="btn btn--primary btn--block"
-              disabled={isSaving}
-              aria-disabled={needsCategory ? 'true' : undefined}
-              aria-describedby={describedBy}
-              aria-label={`Confirm this drive, ${label}`}
-              onClick={() => {
-                if (!needsCategory) {
-                  void handleConfirm(trip);
-                }
-              }}
-            >
-              {isConfirming
-                ? 'Saving…'
-                : cardError !== undefined
-                  ? 'Try confirming again'
-                  : 'Confirm this drive'}
-            </button>
-          </div>
-        )}
+            </div>
+          )}
+        </div>
 
         {renderDelete(trip)}
       </article>
