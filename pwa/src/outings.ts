@@ -2,6 +2,14 @@
  * Outing grouping: several drives that are really one trip out (home → client
  * → supplier → home). Pure functions over the loaded drives, so the rules are
  * testable without React.
+ *
+ * A drive continues the previous drive's outing when it starts on the same
+ * local day, within MAX_OUTING_GAP_MS of the previous end, and within
+ * MAX_OUTING_JUMP_METERS of where the previous drive ended (when both known).
+ * Arriving home ends an outing: if the previous drive ended inside a home
+ * anchor, the next drive starts a new one. A drive that leaves home and returns
+ * with no stop therefore stays alone. Home is a saved place named "Home", or is
+ * inferred from where the days start and end (see homeAnchors).
  */
 
 /** The longest wait between one drive's end and the next drive's start inside one outing. */
@@ -63,8 +71,94 @@ function isNumber(value: number | null | undefined): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+/** A circle that counts as home. */
+export interface HomeAnchor {
+  lat: number;
+  lng: number;
+  radius_m: number;
+}
+
+/** Default radius when home is inferred, not saved. */
+export const INFERRED_HOME_RADIUS_METERS = 150;
+
+interface HomePoint {
+  lat: number;
+  lng: number;
+  day: string;
+}
+
+/**
+ * Where "home" is. Saved places whose name is "Home" (trimmed, case-insensitive) win; when there are
+ * none, infer one from the drives: cluster the start point of each local day's first drive and the end
+ * point of each day's last drive (points within INFERRED_HOME_RADIUS_METERS of each other join a
+ * cluster), and take the biggest cluster if it has at least 2 points and covers at least 2 distinct days.
+ * Use the cluster's mean as centre and INFERRED_HOME_RADIUS_METERS as radius. Otherwise return [].
+ */
+export function homeAnchors(
+  places: readonly { name: string; lat: number; lng: number; radius_m: number }[],
+  trips: readonly OutingTrip[],
+): HomeAnchor[] {
+  const saved = places
+    .filter((place) => place.name.trim().toLowerCase() === 'home')
+    .map((place) => ({ lat: place.lat, lng: place.lng, radius_m: place.radius_m }));
+  if (saved.length > 0) {
+    return saved;
+  }
+
+  const byDay = new Map<string, OutingTrip[]>();
+  for (const trip of trips) {
+    const key = dayKey(trip.started_at);
+    const list = byDay.get(key);
+    if (list) {
+      list.push(trip);
+    } else {
+      byDay.set(key, [trip]);
+    }
+  }
+  const points: HomePoint[] = [];
+  for (const [day, list] of byDay) {
+    list.sort((a, b) => toMillis(a.started_at) - toMillis(b.started_at));
+    const first = list[0];
+    const last = list[list.length - 1];
+    if (isNumber(first.start_lat) && isNumber(first.start_lng)) {
+      points.push({ lat: first.start_lat, lng: first.start_lng, day });
+    }
+    if (isNumber(last.end_lat) && isNumber(last.end_lng)) {
+      points.push({ lat: last.end_lat, lng: last.end_lng, day });
+    }
+  }
+
+  const clusters: { lat: number; lng: number; members: HomePoint[] }[] = [];
+  for (const point of points) {
+    const cluster = clusters.find(
+      (c) => distanceMeters(c.lat, c.lng, point.lat, point.lng) <= INFERRED_HOME_RADIUS_METERS,
+    );
+    if (cluster) {
+      cluster.members.push(point);
+      cluster.lat = cluster.members.reduce((sum, m) => sum + m.lat, 0) / cluster.members.length;
+      cluster.lng = cluster.members.reduce((sum, m) => sum + m.lng, 0) / cluster.members.length;
+    } else {
+      clusters.push({ lat: point.lat, lng: point.lng, members: [point] });
+    }
+  }
+  let best: (typeof clusters)[number] | undefined;
+  for (const cluster of clusters) {
+    if (best === undefined || cluster.members.length > best.members.length) {
+      best = cluster;
+    }
+  }
+  if (best === undefined || best.members.length < 2 || new Set(best.members.map((m) => m.day)).size < 2) {
+    return [];
+  }
+  return [{ lat: best.lat, lng: best.lng, radius_m: INFERRED_HOME_RADIUS_METERS }];
+}
+
 /** Whether `next` continues the outing that `previous` was the latest drive of. */
-export function continuesOuting(previous: OutingTrip, next: OutingTrip): boolean {
+export function continuesOuting(
+  previous: OutingTrip,
+  next: OutingTrip,
+  homes: readonly HomeAnchor[] = [],
+): boolean {
   if (dayKey(previous.started_at) !== dayKey(next.started_at)) {
     return false;
   }
@@ -73,6 +167,13 @@ export function continuesOuting(previous: OutingTrip, next: OutingTrip): boolean
     return false;
   }
   const { end_lat, end_lng } = previous;
+  if (
+    isNumber(end_lat) &&
+    isNumber(end_lng) &&
+    homes.some((home) => distanceMeters(end_lat, end_lng, home.lat, home.lng) <= home.radius_m)
+  ) {
+    return false;
+  }
   const { start_lat, start_lng } = next;
   if (isNumber(end_lat) && isNumber(end_lng) && isNumber(start_lat) && isNumber(start_lng)) {
     return distanceMeters(end_lat, end_lng, start_lat, start_lng) <= MAX_OUTING_JUMP_METERS;
@@ -84,7 +185,10 @@ export function continuesOuting(previous: OutingTrip, next: OutingTrip): boolean
  * Groups drives into outings and returns a lookup from drive id to its outing.
  * Drives that are alone are not outings and are absent from the map.
  */
-export function groupOutings<T extends OutingTrip>(trips: readonly T[]): Map<string, Outing<T>> {
+export function groupOutings<T extends OutingTrip>(
+  trips: readonly T[],
+  homes: readonly HomeAnchor[] = [],
+): Map<string, Outing<T>> {
   const sorted = [...trips].sort((a, b) =>
     a.started_at === b.started_at ? a.id.localeCompare(b.id) : toMillis(a.started_at) - toMillis(b.started_at),
   );
@@ -109,7 +213,7 @@ export function groupOutings<T extends OutingTrip>(trips: readonly T[]): Map<str
 
   for (const trip of sorted) {
     const last = run[run.length - 1];
-    if (last !== undefined && !continuesOuting(last, trip)) {
+    if (last !== undefined && !continuesOuting(last, trip, homes)) {
       flush();
     }
     run.push(trip);

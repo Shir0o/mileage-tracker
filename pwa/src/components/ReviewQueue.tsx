@@ -8,14 +8,15 @@ import {
   restoreTrips,
   updateTrip,
   type ListTripsParams,
+  type Place,
   type PlaceCategory,
   type Trip,
   type TripCategory,
   type TripReviewState,
   type UpdateTripPayload,
 } from '../api';
-import { groupOutings, type Outing } from '../outings';
-import { labelFor, type TripStop } from '../places';
+import { MAX_OUTING_JUMP_METERS, groupOutings, homeAnchors, type HomeAnchor, type Outing } from '../outings';
+import { haversineMeters, labelFor, shortAddress, type TripStop } from '../places';
 import { usePlaces } from '../placesContext';
 import { matchTempoRecord, type TempoMatch } from '../tempoMatch';
 import BulkReview from './BulkReview';
@@ -79,6 +80,9 @@ const UP_NEXT_COUNT = 6;
 
 /** Height of the muted street-address line under a saved place's name, in px. */
 const SUB_LINE_PX = 18;
+
+/** Drives shorter than this are GPS blips: shown muted in an outing and left unticked. */
+const GPS_BLIP_MILES = 0.1;
 
 /** Most recent purpose notes offered as one-tap chips (not counting "Same as last drive"). */
 const RECENT_NOTE_COUNT = 3;
@@ -318,6 +322,85 @@ function railRows(pending: Trip[], outings: Map<string, Outing<Trip>>): RailRow[
   return rows;
 }
 
+/** A drive under 0.1 mi: almost always the phone settling, not a trip. */
+function isGpsBlip(trip: Trip): boolean {
+  return trip.distance_miles < GPS_BLIP_MILES;
+}
+
+/** Outing drives start ticked, except GPS blips. */
+function tickedByDefault(trip: Trip): boolean {
+  return !isGpsBlip(trip);
+}
+
+/** Whether one end of a drive lies inside a home anchor. */
+function isHomeStop(trip: Trip, stop: TripStop, homes: readonly HomeAnchor[]): boolean {
+  const lat = stop === 'start' ? trip.start_lat : trip.end_lat;
+  const lng = stop === 'start' ? trip.start_lng : trip.end_lng;
+  if (typeof lat !== 'number' || typeof lng !== 'number') {
+    return false;
+  }
+  return homes.some((home) => haversineMeters(lat, lng, home.lat, home.lng) <= home.radius_m);
+}
+
+/** A stop as a short name and a muted second line. */
+interface StopText {
+  /** The saved place's name, else the street line of the address. */
+  name: string;
+  /** The street line under a place name, else the town; null when there is nothing to add. */
+  detail: string | null;
+}
+
+function stopText(
+  trip: Trip,
+  stop: TripStop,
+  places: readonly Place[],
+  addressOverride?: string,
+): StopText | null {
+  const label = labelFor(trip, stop, places, addressOverride);
+  if (label.place !== null) {
+    return { name: label.place.name, detail: shortAddress(label.address)?.name ?? null };
+  }
+  return shortAddress(label.name);
+}
+
+/** A stop on the outing timeline. */
+interface TimelineStop {
+  kind: 'stop';
+  key: string;
+  text: StopText | null;
+  fallback: string;
+  /** The ink home circle, an accent ring for a start away from home, or a numbered accent circle. */
+  marker: 'home' | 'start' | number;
+  /** "left 4:35 PM" for a start; the arrival time for a destination. */
+  time: { left: boolean; value: string } | null;
+}
+
+/** A drive on the outing timeline, between two stops. */
+interface TimelineDrive {
+  kind: 'drive';
+  item: Trip;
+  fromName: string;
+  toName: string;
+}
+
+/**
+ * Whether `next` starts somewhere other than where `previous` ended: farther
+ * than an outing allows when both points are known, else a different name.
+ */
+function startsAway(previous: Trip, previousName: string, next: Trip, nextName: string): boolean {
+  const { end_lat, end_lng } = previous;
+  const { start_lat, start_lng } = next;
+  if (
+    typeof end_lat === 'number' &&
+    typeof end_lng === 'number' &&
+    typeof start_lat === 'number' &&
+    typeof start_lng === 'number'
+  ) {
+    return haversineMeters(end_lat, end_lng, start_lat, start_lng) > MAX_OUTING_JUMP_METERS;
+  }
+  return previousName !== nextName;
+}
+
 interface ProgressStripProps {
   trips: Trip[];
   settled: Record<string, Trip>;
@@ -474,8 +557,11 @@ export default function ReviewQueue({
     previous: TripReviewState[];
     category: TripCategory;
   } | null>(null);
-  /** Outing drives the owner unticked; everything else in an outing is ticked by default. */
-  const [unticked, setUnticked] = useState<Record<string, true>>({});
+  /**
+   * Outing drives the owner ticked or unticked by hand. The rest follow
+   * `tickedByDefault`: ticked, unless the drive is a GPS blip.
+   */
+  const [tickChoices, setTickChoices] = useState<Record<string, boolean>>({});
   /** Purpose notes confirmed this visit, most recent first. */
   const [sessionNotes, setSessionNotes] = useState<string[]>([]);
   /** The note on the previously confirmed drive, when it had one. */
@@ -516,7 +602,7 @@ export default function ReviewQueue({
         setSettled({});
         setLastSettledId(null);
         setLastBatch(null);
-        setUnticked({});
+        setTickChoices({});
         setCardErrors({});
         setDrafts((current) => seedDrafts(current, response.trips));
       })
@@ -572,9 +658,17 @@ export default function ReviewQueue({
   const current = isQueue
     ? (pending.find((trip) => trip.id === currentId) ?? pending[0] ?? null)
     : null;
+  // Home is inferred from every loaded drive, so it holds steady as drives are confirmed.
+  const homes = useMemo(() => homeAnchors(savedPlaces.places, trips), [savedPlaces.places, trips]);
   const outings = useMemo(
-    () => (isQueue ? groupOutings(trips.filter((trip) => settled[trip.id] === undefined)) : new Map<string, Outing<Trip>>()),
-    [isQueue, trips, settled],
+    () =>
+      isQueue
+        ? groupOutings(
+            trips.filter((trip) => settled[trip.id] === undefined),
+            homes,
+          )
+        : new Map<string, Outing<Trip>>(),
+    [isQueue, trips, settled, homes],
   );
   const tempo = useTempo(trips, active && filter === 'unreviewed');
   const [tempoDismissed, setTempoDismissed] = useState<Record<string, true>>({});
@@ -790,13 +884,34 @@ export default function ReviewQueue({
     }
   }
 
-  /** Ids ticked in the outing box for `trip`; just the drive itself when it is alone or all others are unticked. */
+  /** Whether `item` is ticked in the outing shown for the current drive `trip`. */
+  function isTicked(item: Trip, trip: Trip): boolean {
+    return item.id === trip.id || (tickChoices[item.id] ?? tickedByDefault(item));
+  }
+
+  /** Ids ticked in the outing for `trip`; just the drive itself when it is alone or all others are unticked. */
   function tickedIds(trip: Trip): string[] {
     const outing = outings.get(trip.id);
     if (outing === undefined || filter !== 'unreviewed') {
       return [trip.id];
     }
-    return outing.ids.filter((id) => id === trip.id || unticked[id] === undefined);
+    return outing.trips.filter((item) => isTicked(item, trip)).map((item) => item.id);
+  }
+
+  /** Brings a collapsed outing back: the defaults, or every drive when the defaults leave only one. */
+  function regroupOuting(trip: Trip, outing: Outing<Trip>) {
+    const byDefault = outing.trips.filter((item) => item.id === trip.id || tickedByDefault(item)).length;
+    setTickChoices((existing) => {
+      const next = { ...existing };
+      for (const item of outing.trips) {
+        if (byDefault >= 2) {
+          delete next[item.id];
+        } else {
+          next[item.id] = true;
+        }
+      }
+      return next;
+    });
   }
 
   function confirmCurrent(trip: Trip) {
@@ -847,7 +962,7 @@ export default function ReviewQueue({
       handleBulkChanged(response.updated);
       setLastBatch({ ids, previous: response.previous, category: draft.category });
       setLastSettledId(null);
-      setUnticked({});
+      setTickChoices({});
       rememberNote(note);
       setAnnouncement(`${describeDrives(response.updated.length)} reviewed as one outing.`);
       moveTo(nextTrip);
@@ -1468,6 +1583,13 @@ export default function ReviewQueue({
     );
   }
 
+  /** A stop's short name for one-line routes: the place name, else the street line. */
+  function stopName(trip: Trip, stop: TripStop): string {
+    const draft = drafts[trip.id] ?? draftFromTrip(trip);
+    const text = stopText(trip, stop, savedPlaces.places, stop === 'start' ? draft.start_address : draft.end_address);
+    return text?.name ?? (stop === 'start' ? 'No start' : 'No destination');
+  }
+
   /** "Home → Northgate": saved-place names where known. */
   function routeText(trip: Trip): string {
     const draft = drafts[trip.id] ?? draftFromTrip(trip);
@@ -1476,43 +1598,194 @@ export default function ReviewQueue({
     return `${start.name ?? 'No start'} → ${end.name ?? 'No destination'}`;
   }
 
-  function renderOutingBox(trip: Trip, outing: Outing<Trip>) {
-    const boxId = `${domId(trip.id)}-outing`;
-    const busy = saving !== null;
+  /** The miles a drive will be confirmed with: the typed distance, else the recorded one. */
+  function milesOf(item: Trip): number {
+    return changedMiles(item, drafts[item.id] ?? draftFromTrip(item)) ?? item.distance_miles;
+  }
+
+  /** The outing takes over the drive card: its span, the ticked total, and a timeline of stops. */
+  function renderOutingBody(trip: Trip, outing: Outing<Trip>, ticked: readonly string[]) {
+    const tripDomId = domId(trip.id);
+    const tickedSet = new Set(ticked);
+    const total = outing.trips
+      .filter((item) => tickedSet.has(item.id))
+      .reduce((sum, item) => sum + milesOf(item), 0);
+    const first = outing.trips[0];
+    const last = outing.trips[outing.trips.length - 1];
+    const roundTrip = isHomeStop(first, 'start', homes) && isHomeStop(last, 'end', homes);
     return (
-      <section className="outing-box" aria-labelledby={`${boxId}-title`}>
-        <p className="outing-box__title" id={`${boxId}-title`}>
-          {`Looks like one outing: ${outing.ids.length} drives, ${formatMiles(outing.totalMiles)} mi`}
+      <>
+        <div className="drive-card__top">
+          <h2 className="drive-card__when" id={`${tripDomId}-when`} tabIndex={-1}>
+            <time dateTime={outing.firstStart}>
+              {`${formatDay(outing.firstStart)} · ${formatTime(outing.firstStart)} – ${formatTime(outing.lastEnd)}`}
+            </time>
+          </h2>
+          <p className="outing-pill" id={`${tripDomId}-meta`}>
+            {`Outing · ${ticked.length} drives`}
+          </p>
+        </div>
+        <p className="drive-card__miles">
+          <span className="figure drive-card__figure">{formatMiles(total)}</span>
+          <span className="drive-card__unit"> mi</span>
         </p>
-        <p className="outing-box__meta">
-          {`Left ${formatTime(outing.firstStart)}, back ${formatTime(outing.lastEnd)}. The category and note apply to each drive you tick.`}
+        <p className="outing-lede">
+          {roundTrip
+            ? "You left home and came back, so these drives are grouped. Untick any that don't belong."
+            : "These drives ran back to back, so they're grouped. Untick any that don't belong."}
         </p>
-        <ul className="outing-box__list">
-          {outing.trips.map((item) => {
-            const isCurrent = item.id === trip.id;
-            const draft = drafts[item.id] ?? draftFromTrip(item);
-            return (
-              <li key={item.id}>
-                <label className="outing-box__row">
-                  <input
-                    type="checkbox"
-                    checked={isCurrent || unticked[item.id] === undefined}
-                    disabled={isCurrent || busy}
-                    onChange={(event) =>
-                      setUnticked((existing) =>
-                        event.target.checked ? withoutKey(existing, item.id) : { ...existing, [item.id]: true },
-                      )
-                    }
-                  />
-                  <span className="outing-box__text">
-                    {`${formatTime(item.started_at)} · ${routeText(item)} · ${formatMiles(changedMiles(item, draft) ?? item.distance_miles)} mi`}
-                  </span>
-                </label>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+        {renderStops(trip, outing)}
+      </>
+    );
+  }
+
+  /** One stop on the outing timeline: a marker, the short name over a muted line, and a time. */
+  function renderStop(stop: TimelineStop, lead: 'on' | 'off' | null) {
+    const { marker, text, fallback, time } = stop;
+    return (
+      <li className={`stops__stop${lead === null ? '' : ` stops__stop--lead-${lead}`}`} key={stop.key}>
+        <span
+          className={`stops__marker stops__marker--${marker === 'home' ? 'home' : marker === 'start' ? 'start' : 'numbered'}`}
+          aria-hidden="true"
+        >
+          {marker === 'home' ? (
+            <svg {...ICON_PROPS} width={16} height={16} focusable="false">
+              <path d="M4 11.5 12 5l8 6.5" />
+              <path d="M6.5 10v9h11v-9" />
+            </svg>
+          ) : typeof marker === 'number' ? (
+            marker
+          ) : null}
+        </span>
+        <span className="stops__place">
+          <span className="stops__name">
+            {typeof marker === 'number' ? <span className="visually-hidden">{`Stop ${marker}: `}</span> : null}
+            {text?.name ?? fallback}
+          </span>
+          {text?.detail ? <span className="stops__detail">{text.detail}</span> : null}
+        </span>
+        {time !== null ? (
+          <span className="stops__time">
+            {time.left ? 'left ' : <span className="visually-hidden">arrived </span>}
+            {time.value}
+          </span>
+        ) : null}
+      </li>
+    );
+  }
+
+  /** One drive on the outing timeline: a connector beside a real checkbox row. */
+  function renderStopDrive(drive: TimelineDrive, trip: Trip) {
+    const { item, fromName, toName } = drive;
+    const isCurrent = item.id === trip.id;
+    const on = isTicked(item, trip);
+    const blip = isGpsBlip(item);
+    const time = formatTime(item.started_at);
+    const miles = formatMiles(milesOf(item));
+    return (
+      <li className={`stops__drive${on ? ' stops__drive--on' : ''}`} key={item.id}>
+        <span className="stops__line" aria-hidden="true" />
+        <label
+          className={`stops__row${on ? ' stops__row--ticked' : ''}${isCurrent ? ' stops__row--current' : ''}${blip ? ' stops__row--blip' : ''}`}
+        >
+          <input
+            type="checkbox"
+            checked={on}
+            disabled={isCurrent || saving !== null}
+            onChange={(event) => {
+              const checked = event.target.checked;
+              setTickChoices((existing) => ({ ...existing, [item.id]: checked }));
+            }}
+          />
+          <span className="stops__row-text">
+            {blip ? `${time} · ${miles} mi GPS blip` : `${time} drive${isCurrent ? ' · this one' : ''}`}
+            <span className="visually-hidden">{`, ${fromName} to ${toName}${blip ? '' : `, ${miles} mi`}`}</span>
+          </span>
+          {blip ? null : (
+            <span className="figure stops__miles" aria-hidden="true">
+              {miles}
+              <span className="stops__unit"> mi</span>
+            </span>
+          )}
+        </label>
+      </li>
+    );
+  }
+
+  /**
+   * The outing as an ordered timeline: where it left from, then each drive as a
+   * tick row followed by where it ended. A GPS blip gets a muted row and no stop;
+   * a drive that starts away from the last stop shows its start as a stop of its own.
+   */
+  function renderStops(trip: Trip, outing: Outing<Trip>) {
+    const entries: (TimelineStop | TimelineDrive)[] = [];
+    let stopNumber = 0;
+    /** The drive whose end is the last stop shown, so a drive that starts there doesn't repeat it. */
+    let lastEnd: { trip: Trip; name: string } | null = null;
+    for (const item of outing.trips) {
+      const draft = drafts[item.id] ?? draftFromTrip(item);
+      const from = stopText(item, 'start', savedPlaces.places, draft.start_address);
+      const to = stopText(item, 'end', savedPlaces.places, draft.end_address);
+      const fromName = from?.name ?? 'Unknown start';
+      const toName = to?.name ?? 'Unknown destination';
+
+      if (lastEnd === null || startsAway(lastEnd.trip, lastEnd.name, item, fromName)) {
+        entries.push({
+          kind: 'stop',
+          key: `${item.id}-start`,
+          text: from,
+          fallback: 'Unknown start',
+          marker: isHomeStop(item, 'start', homes) ? 'home' : 'start',
+          time: { left: true, value: formatTime(item.started_at) },
+        });
+        lastEnd = { trip: item, name: fromName };
+      }
+      entries.push({ kind: 'drive', item, fromName, toName });
+      if (!isGpsBlip(item)) {
+        const home = isHomeStop(item, 'end', homes);
+        if (!home) {
+          stopNumber += 1;
+        }
+        entries.push({
+          kind: 'stop',
+          key: `${item.id}-end`,
+          text: to,
+          fallback: 'Unknown destination',
+          marker: home ? 'home' : stopNumber,
+          time: item.ended_at === null ? null : { left: false, value: formatTime(item.ended_at) },
+        });
+        lastEnd = { trip: item, name: toName };
+      }
+    }
+    return (
+      <ol className="stops" aria-label="Stops and drives">
+        {entries.map((entry, index) => {
+          if (entry.kind === 'drive') {
+            return renderStopDrive(entry, trip);
+          }
+          // A stop followed by a drive carries that drive's connector down from its marker.
+          const next = entries[index + 1];
+          const lead = next?.kind === 'drive' ? (isTicked(next.item, trip) ? 'on' : 'off') : null;
+          return renderStop(entry, lead);
+        })}
+      </ol>
+    );
+  }
+
+  /** A drive whose outing is unticked down to itself: a quiet way back to the grouped view. */
+  function renderOutingReturn(trip: Trip, outing: Outing<Trip>) {
+    return (
+      <p className="outing-return">
+        <span>{`Part of an outing of ${outing.ids.length} drives.`}</span>
+        <button
+          type="button"
+          className="outing-return__action"
+          disabled={saving !== null}
+          onClick={() => regroupOuting(trip, outing)}
+        >
+          Review together
+        </button>
+      </p>
     );
   }
 
@@ -1696,9 +1969,16 @@ export default function ReviewQueue({
           key={trip.id}
           aria-labelledby={`${tripDomId}-when ${tripDomId}-meta`}
         >
-          {renderCardTop(trip, 'h2', null)}
-          {renderMiles(trip, draft)}
-          {renderRoute(trip, draft, true)}
+          {outing !== null && multi ? (
+            renderOutingBody(trip, outing, ticked)
+          ) : (
+            <>
+              {renderCardTop(trip, 'h2', null)}
+              {renderMiles(trip, draft)}
+              {renderRoute(trip, draft, true)}
+              {outing !== null ? renderOutingReturn(trip, outing) : null}
+            </>
+          )}
           {renderPurpose(trip, draft, true)}
           {renderDelete(trip)}
         </article>
@@ -1706,7 +1986,7 @@ export default function ReviewQueue({
         <div className="review-dock">
           <div className="review-dock__head">
             <p className="label" id={labelId}>
-              This drive was…
+              {multi ? 'These drives were…' : 'This drive was…'}
             </p>
             {renderGlossary()}
           </div>
@@ -1714,7 +1994,7 @@ export default function ReviewQueue({
           {renderTiles(trip, draft, labelId, false, true)}
           {needsCategory ? (
             <p className="chip-hint review-dock__hint" id={hintId}>
-              No category yet. Choose one to confirm this drive.
+              {`No category yet. Choose one to confirm ${multi ? 'these drives' : 'this drive'}.`}
             </p>
           ) : null}
           {tempoMatches[trip.id] !== undefined && tempoDismissed[trip.id] === undefined ? (
@@ -1725,7 +2005,6 @@ export default function ReviewQueue({
               onDismiss={() => setTempoDismissed((existing) => ({ ...existing, [trip.id]: true }))}
             />
           ) : null}
-          {outing !== null ? renderOutingBox(trip, outing) : null}
           {cardError !== undefined ? (
             <p className="card-alert review-dock__alert" id={errorId} role="alert">
               {cardError}
@@ -1765,7 +2044,7 @@ export default function ReviewQueue({
           </div>
           {multi ? (
             <p className="review-dock__outing-note">
-              {`Each drive keeps its own times and miles. Undo puts all ${ticked.length} back.`}
+              Each ticked drive gets this category and note, and keeps its own times and miles.
             </p>
           ) : null}
           <p className="review-dock__keys" aria-hidden="true">
@@ -1988,14 +2267,15 @@ export default function ReviewQueue({
             const isCurrent = row.trips.some((item) => item.id === currentTrip.id);
             const draft = drafts[trip.id] ?? draftFromTrip(trip);
             if (outing !== null) {
-              const stops = outing.trips.map((item) => {
-                const itemDraft = drafts[item.id] ?? draftFromTrip(item);
-                return {
-                  start: labelFor(item, 'start', savedPlaces.places, itemDraft.start_address).name ?? 'No start',
-                  end: labelFor(item, 'end', savedPlaces.places, itemDraft.end_address).name ?? 'No destination',
-                };
-              });
-              const chain = [stops[0].start, ...stops.map((stop) => stop.end)].join(' → ');
+              // Short stop names (place, else street line); a GPS blip adds no stop.
+              const names = [stopName(outing.trips[0], 'start')];
+              for (const item of outing.trips) {
+                const name = isGpsBlip(item) ? null : stopName(item, 'end');
+                if (name !== null && name !== names[names.length - 1]) {
+                  names.push(name);
+                }
+              }
+              const chain = names.join(' → ');
               const title = `${formatDay(trip.started_at)} · outing of ${outing.ids.length}`;
               return (
                 <li key={row.key}>
