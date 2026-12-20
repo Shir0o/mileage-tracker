@@ -2,7 +2,8 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AddTripForm from '../src/components/AddTripForm';
-import { SessionExpiredError, createTrip, type Trip } from '../src/api';
+import { SessionExpiredError, createTrip, type Place, type Trip } from '../src/api';
+import { PlacesContext } from '../src/placesContext';
 
 vi.mock('../src/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/api')>();
@@ -14,18 +15,40 @@ beforeEach(() => {
 });
 
 function setup(
-  props: { defaultVehicle?: string; knownVehicles?: string[]; pastTrips?: Trip[] } = {},
+  props: {
+    defaultVehicle?: string;
+    knownVehicles?: string[];
+    pastTrips?: Trip[];
+    places?: Place[];
+  } = {},
 ) {
   const onCreated = vi.fn();
   const onSessionExpired = vi.fn();
-  render(
+  const form = (
     <AddTripForm
       defaultVehicle={props.defaultVehicle ?? 'Blue Subaru'}
       knownVehicles={props.knownVehicles}
       pastTrips={props.pastTrips}
       onCreated={onCreated}
       onSessionExpired={onSessionExpired}
-    />,
+    />
+  );
+  render(
+    props.places === undefined ? (
+      form
+    ) : (
+      <PlacesContext.Provider
+        value={{
+          places: props.places,
+          canEdit: false,
+          create: () => Promise.reject(new Error('unavailable')),
+          update: () => Promise.reject(new Error('unavailable')),
+          remove: () => Promise.reject(new Error('unavailable')),
+        }}
+      >
+        {form}
+      </PlacesContext.Provider>
+    ),
   );
   return { onCreated, onSessionExpired };
 }
@@ -145,6 +168,40 @@ describe('AddTripForm', () => {
     await user.type(screen.getByLabelText('Prefill from a past drive'), 'clint');
     expect(screen.getByRole('button', { name: /Client office/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Grocery store/ })).not.toBeInTheDocument();
+  });
+
+  it('finds a past drive by its saved place name', async () => {
+    const user = userEvent.setup();
+    const pastTrip = {
+      id: 'old-trip',
+      vehicle_name: 'Test Sedan',
+      started_at: '2026-12-15T09:30:00',
+      ended_at: '2026-12-15T10:15:00',
+      start_lat: 47.6,
+      start_lng: -122.3,
+      start_address: '1420 Alder Ave',
+      end_lat: 47.7,
+      end_lng: -122.4,
+      end_address: '9 Elm St',
+      distance_miles: 12.4,
+      category: 'business',
+      purpose_note: 'Quarterly review',
+    } as Trip;
+    const clinic: Place = {
+      id: 'p-clinic',
+      name: 'Northgate Clinic',
+      lat: 47.6,
+      lng: -122.3,
+      radius_m: 150,
+      address: null,
+      suggested_category: null,
+      created_at: '2026-12-01T00:00:00Z',
+      updated_at: '2026-12-01T00:00:00Z',
+    };
+    setup({ pastTrips: [pastTrip], places: [clinic] });
+
+    await user.type(screen.getByLabelText('Prefill from a past drive'), 'Northgate');
+    expect(screen.getByRole('button', { name: /Northgate Clinic/ })).toBeInTheDocument();
   });
 
   it('reports an expired session', async () => {
