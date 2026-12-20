@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Place } from '../src/api';
-import { haversineMeters, labelFor, placeFor } from '../src/places';
+import { haversineMeters, labelFor, placeFor, shortAddress } from '../src/places';
 
 function makePlace(overrides: Partial<Place> = {}): Place {
   return {
@@ -94,5 +94,27 @@ describe('labelFor', () => {
     expect(labelFor(trip, 'start', [home], '  ')).toMatchObject({ name: 'Home', address: null });
     expect(labelFor(trip, 'start', [home], 'Home')).toMatchObject({ name: 'Home', address: null });
     expect(labelFor(trip, 'end', [home], 'Edited')).toMatchObject({ name: 'Edited' });
+  });
+});
+
+describe('shortAddress', () => {
+  it('keeps the street line as the name and the town as the detail', () => {
+    expect(shortAddress('815 N Bristol St, Santa Ana, CA 92703, USA')).toEqual({
+      name: '815 N Bristol St',
+      detail: 'Santa Ana',
+    });
+  });
+
+  it('drops a state, ZIP or country that follows the street line', () => {
+    expect(shortAddress('1 Main St, CA 92703, USA')).toEqual({ name: '1 Main St', detail: null });
+    expect(shortAddress('1 Main St, 92703')).toEqual({ name: '1 Main St', detail: null });
+    expect(shortAddress('1 Main St, United States')).toEqual({ name: '1 Main St', detail: null });
+  });
+
+  it('handles a one-part address, stray commas and blanks', () => {
+    expect(shortAddress('Home St')).toEqual({ name: 'Home St', detail: null });
+    expect(shortAddress(' , 12 Pine Rd ,, Tacoma ,')).toEqual({ name: '12 Pine Rd', detail: 'Tacoma' });
+    expect(shortAddress('   ')).toBeNull();
+    expect(shortAddress(null)).toBeNull();
   });
 });

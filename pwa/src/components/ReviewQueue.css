@@ -1366,30 +1366,27 @@
 
 /* ---- Outings -------------------------------------------------------------- */
 
-/* Several drives that are really one trip out; the category and note apply to each ticked one. */
-.review .outing-box {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 14px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-control);
+/* An outing takes over the drive card: a pill beside the span, a lede, and a stop timeline. */
+.review .outing-pill {
+  flex: none;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
   background: var(--accent-soft);
-}
-
-.review .outing-box__title {
-  margin: 0;
-  font-size: 0.9375rem;
+  color: var(--accent);
+  font-size: 0.75rem;
   font-weight: 600;
+  letter-spacing: 0.01em;
 }
 
-.review .outing-box__meta {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.8125rem;
+.review .outing-lede {
+  margin: -4px 0 0;
+  color: var(--ink-2);
+  font-size: 0.875rem;
 }
 
-.review .outing-box__list {
+/* The timeline: a 28px marker column (circles for stops, a 2px connector beside each drive). */
+.review .stops {
   display: flex;
   flex-direction: column;
   margin: 0;
@@ -1397,25 +1394,182 @@
   list-style: none;
 }
 
-.review .outing-box__row {
+.review .stops__stop,
+.review .stops__drive {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  column-gap: 12px;
+}
+
+.review .stops__stop {
+  position: relative;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: start;
+  min-height: 28px;
+}
+
+/* A stop followed by a drive carries that drive's connector from under its marker. */
+.review .stops__stop--lead-on::after,
+.review .stops__stop--lead-off::after {
+  position: absolute;
+  top: 28px;
+  bottom: 0;
+  left: 13px;
+  width: 2px;
+  background: var(--progress-track);
+  content: '';
+}
+
+.review .stops__stop--lead-on::after {
+  background: var(--accent);
+}
+
+.review .stops__marker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--surface);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.review .stops__marker--home {
+  background: var(--ink);
+}
+
+.review .stops__marker--numbered {
+  background: var(--accent);
+}
+
+.review .stops__marker--start {
+  border: 2px solid var(--accent);
+  background: var(--surface);
+}
+
+.review .stops__place {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-top: 3px;
+}
+
+.review .stops__name {
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.review .stops__detail {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.review .stops__time {
+  padding-top: 4px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.review .stops__line {
+  justify-self: center;
+  width: 2px;
+  background: var(--progress-track);
+}
+
+.review .stops__drive--on .stops__line {
+  background: var(--accent);
+}
+
+.review .stops__row {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 44px;
+  min-height: 48px;
+  margin: 6px 0;
+  padding: 0 14px 0 12px;
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 500;
   cursor: pointer;
 }
 
-.review .outing-box__row input {
+.review .stops__row--ticked {
+  background: var(--field-wash);
+}
+
+.review .stops__row--current {
+  background: var(--accent-soft);
+  cursor: default;
+}
+
+.review .stops__row--blip {
+  color: var(--muted);
+}
+
+.review .stops__row input {
   flex: none;
   width: 20px;
   height: 20px;
+  margin: 0;
   accent-color: var(--accent);
 }
 
-.review .outing-box__text {
+.review .stops__row-text {
+  flex: 1 1 auto;
   min-width: 0;
-  font-size: 0.875rem;
-  overflow-wrap: anywhere;
+}
+
+.review .stops__miles {
+  flex: none;
+  font-size: 1rem;
+  letter-spacing: -0.02em;
+}
+
+.review .stops__unit {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+/* A drive unticked down to itself keeps a way back to its outing. */
+.review .outing-return {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  margin: -4px 0 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.review .outing-return__action {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.review .outing-return__action:hover {
+  text-decoration: underline;
+}
+
+@media (min-width: 1024px) {
+  .review .outing-return__action {
+    min-height: 32px;
+  }
 }
 
 .review .review-dock__outing-note {

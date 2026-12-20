@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ReviewQueue from '../src/components/ReviewQueue';
 import PlacesProvider from '../src/PlacesProvider';
+import { formatDay, formatTime } from '../src/components/reviewFormat';
 import {
   batchUpdateTrips,
   listPlaces,
@@ -125,6 +126,11 @@ function previousOf(trip: Trip) {
   };
 }
 
+/** The big figure on the drive card (the rail repeats totals). */
+function cardFigure() {
+  return document.querySelector('.drive-card .drive-card__figure')?.textContent;
+}
+
 function renderQueue() {
   return render(
     <PlacesProvider>
@@ -153,20 +159,43 @@ beforeEach(() => {
   ]);
 });
 
-describe('Review outing box', () => {
-  it('shows the outing the current drive belongs to', async () => {
+/** Waits for the outing timeline with saved-place names in it (places load after the drives). */
+async function findOutingList() {
+  await screen.findByRole('checkbox', { name: /Northgate to Harbor Supply/ });
+  return screen.getByRole('list', { name: 'Stops and drives' });
+}
+
+describe('Review outing card', () => {
+  it('takes over the drive card with the span, the total and a stop timeline', async () => {
     renderQueue();
-    await screen.findByDisplayValue('Harbor Rd');
+    const list = await findOutingList();
 
-    const box = screen.getByRole('region', { name: /Looks like one outing/ });
-    expect(within(box).getByText('Looks like one outing: 3 drives, 12.7 mi')).toBeInTheDocument();
-    expect(box).toHaveTextContent(/Left .*, back .*\. The category and note apply to each drive you tick\./);
+    expect(screen.getByRole('heading', { level: 2, name: `${formatDay(A.started_at)} · ${formatTime(A.started_at)} – ${formatTime(C.ended_at!)}` })).toBeInTheDocument();
+    expect(screen.getByText('Outing · 3 drives')).toBeInTheDocument();
+    expect(cardFigure()).toBe('12.7');
+    expect(
+      screen.getByText("You left home and came back, so these drives are grouped. Untick any that don't belong."),
+    ).toBeInTheDocument();
+    // The route block (and its address fields) gives way to the timeline.
+    expect(screen.queryByLabelText('Start address')).not.toBeInTheDocument();
 
-    const boxes = within(box).getAllByRole('checkbox');
+    // Home, drive, Northgate, drive, Harbor Supply, drive, Home.
+    const items = within(list).getAllByRole('listitem');
+    expect(items).toHaveLength(7);
+    expect(items[0]).toHaveTextContent(`Home`);
+    expect(items[0]).toHaveTextContent(`left ${formatTime(A.started_at)}`);
+    expect(items[2]).toHaveTextContent('Stop 1: Northgate');
+    expect(items[2]).toHaveTextContent('Northgate Ave');
+    expect(items[2]).toHaveTextContent(formatTime(A.ended_at!));
+    expect(items[4]).toHaveTextContent('Stop 2: Harbor Supply');
+    expect(items[6]).toHaveTextContent('Home');
+    expect(items[6]).toHaveTextContent(formatTime(C.ended_at!));
+
+    const boxes = within(list).getAllByRole('checkbox');
     expect(boxes).toHaveLength(3);
-    expect(within(box).getByRole('checkbox', { name: /Home → Northgate · 5\.0 mi/ })).toBeChecked();
-    expect(within(box).getByRole('checkbox', { name: /Northgate → Harbor Supply · 3\.5 mi/ })).toBeChecked();
-    const current = within(box).getByRole('checkbox', { name: /Harbor Supply → Home · 4\.2 mi/ });
+    expect(within(items[1]!).getByRole('checkbox', { name: `${formatTime(A.started_at)} drive, Home to Northgate, 5.0 mi` })).toBeChecked();
+    expect(within(items[3]!).getByRole('checkbox', { name: /Northgate to Harbor Supply, 3\.5 mi/ })).toBeChecked();
+    const current = within(items[5]!).getByRole('checkbox', { name: /drive · this one, Harbor Supply to Home, 4\.2 mi/ });
     expect(current).toBeChecked();
     expect(current).toBeDisabled();
   });
@@ -175,8 +204,31 @@ describe('Review outing box', () => {
     vi.mocked(listTrips).mockResolvedValue({ trips: [D], next_cursor: null });
     renderQueue();
     await screen.findByDisplayValue('Elsewhere Lane');
-    expect(screen.queryByRole('region', { name: /Looks like one outing/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Stops and drives' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Part of an outing/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Confirm & next' })).toBeInTheDocument();
+  });
+
+  it('uses short street names and a neutral line when no home is known', async () => {
+    vi.mocked(listPlaces).mockResolvedValue([]);
+    const first = { ...A, start_address: '815 N Bristol St, Santa Ana, CA 92703, USA', end_address: '12 Pine Rd, Tustin, CA 92780, USA' };
+    const second = { ...B, start_address: '12 Pine Rd, Tustin, CA 92780, USA', end_address: '900 Harbor Blvd, Costa Mesa, CA 92627, USA' };
+    vi.mocked(listTrips).mockResolvedValue({ trips: [second, first], next_cursor: null });
+    renderQueue();
+
+    const list = await screen.findByRole('list', { name: 'Stops and drives' });
+    expect(
+      screen.getByText("These drives ran back to back, so they're grouped. Untick any that don't belong."),
+    ).toBeInTheDocument();
+    const items = within(list).getAllByRole('listitem');
+    expect(items).toHaveLength(5);
+    expect(within(items[0]!).getByText('815 N Bristol St')).toBeInTheDocument();
+    expect(within(items[0]!).getByText('Santa Ana')).toBeInTheDocument();
+    expect(items[2]).toHaveTextContent('Stop 1: 12 Pine Rd');
+    expect(within(items[2]!).getByText('Tustin')).toBeInTheDocument();
+
+    const rail = screen.getByRole('complementary', { name: 'Up next' });
+    expect(rail).toHaveTextContent('815 N Bristol St → 12 Pine Rd → 900 Harbor Blvd');
   });
 
   it('confirms every ticked drive in one request and advances past them', async () => {
@@ -186,11 +238,14 @@ describe('Review outing box', () => {
       previous: [A, B, C].map(previousOf),
     });
     renderQueue();
-    await screen.findByDisplayValue('Harbor Rd');
+    await findOutingList();
 
+    expect(screen.getByText('These drives were…')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Business' }));
     await user.type(screen.getByLabelText('Purpose note'), 'Supplier run');
-    expect(screen.getByText('Each drive keeps its own times and miles. Undo puts all 3 back.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Each ticked drive gets this category and note, and keeps its own times and miles.'),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Confirm 3 drives · Business' }));
 
     expect(batchUpdateTrips).toHaveBeenCalledTimes(1);
@@ -201,7 +256,7 @@ describe('Review outing box', () => {
     });
     expect(updateTrip).not.toHaveBeenCalled();
     expect(await screen.findByDisplayValue('Elsewhere Lane')).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: /Looks like one outing/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Stops and drives' })).not.toBeInTheDocument();
     expect(screen.getByText(/3 drives · 12\.7 mi/)).toBeInTheDocument();
   });
 
@@ -214,15 +269,22 @@ describe('Review outing box', () => {
       previous: [A, B, C].map(previousOf),
     });
     renderQueue();
-    await screen.findByDisplayValue('Harbor Rd');
+    await findOutingList();
 
-    await user.click(screen.getByRole('button', { name: 'Business' }));
-    // The address fields are collapsed once a drive's route is known.
+    // Unticked down to itself, the drive is a normal card with its address and distance fields.
+    await user.click(screen.getByRole('checkbox', { name: /Northgate to Harbor Supply/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Home to Northgate/ }));
     await user.click(screen.getByRole('button', { name: /edit addresses/ }));
     const distance = screen.getByLabelText('Distance (mi)');
     await user.clear(distance);
     await user.type(distance, '6.5');
 
+    // Back to the outing: the edited miles count toward the total.
+    await user.click(screen.getByRole('button', { name: 'Review together' }));
+    expect(screen.getByRole('checkbox', { name: /this one, Harbor Supply to Home, 6\.5 mi/ })).toBeInTheDocument();
+    expect(cardFigure()).toBe('15.0');
+
+    await user.click(screen.getByRole('button', { name: 'Business' }));
     await user.click(screen.getByRole('button', { name: 'Confirm 3 drives · Business' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/Couldn't save this drive/);
     expect(batchUpdateTrips).not.toHaveBeenCalled();
@@ -244,7 +306,7 @@ describe('Review outing box', () => {
       previous: [A, B, C].map(previousOf),
     });
     renderQueue();
-    await screen.findByDisplayValue('Harbor Rd');
+    await findOutingList();
 
     await user.keyboard('b{Enter}');
     await waitFor(() => expect(batchUpdateTrips).toHaveBeenCalledTimes(1));
@@ -257,29 +319,86 @@ describe('Review outing box', () => {
   it('stays blocked until a category is chosen', async () => {
     const user = userEvent.setup();
     renderQueue();
-    await screen.findByDisplayValue('Harbor Rd');
+    await findOutingList();
 
+    expect(screen.getByText('No category yet. Choose one to confirm these drives.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^Confirm 3 drives/ }));
     expect(batchUpdateTrips).not.toHaveBeenCalled();
   });
 
-  it('counts only the ticked drives, and falls back to a single confirm when none are left', async () => {
+  it('counts only the ticked drives, and falls back to the single drive card when none are left', async () => {
     const user = userEvent.setup();
     vi.mocked(updateTrip).mockResolvedValue({ ...C, category: 'business', review_status: 'reviewed' });
     renderQueue();
-    await screen.findByDisplayValue('Harbor Rd');
+    await findOutingList();
     await user.click(screen.getByRole('button', { name: 'Business' }));
 
-    await user.click(screen.getByRole('checkbox', { name: /Northgate → Harbor Supply/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Northgate to Harbor Supply/ }));
     expect(screen.getByRole('button', { name: 'Confirm 2 drives · Business' })).toBeInTheDocument();
-    expect(screen.getByText(/Undo puts all 2 back/)).toBeInTheDocument();
+    expect(screen.getByText('Outing · 2 drives')).toBeInTheDocument();
+    expect(cardFigure()).toBe('9.2');
+    // The unticked drive stays in the timeline so it can be ticked again.
+    expect(screen.getByRole('checkbox', { name: /Northgate to Harbor Supply/ })).not.toBeChecked();
 
-    await user.click(screen.getByRole('checkbox', { name: /Home → Northgate/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Home to Northgate/ }));
+    expect(screen.queryByRole('list', { name: 'Stops and drives' })).not.toBeInTheDocument();
+    expect(screen.getByText('This drive was…')).toBeInTheDocument();
+    expect(screen.getByText('Part of an outing of 3 drives.')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Harbor Rd')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Confirm & next' }));
 
     expect(batchUpdateTrips).not.toHaveBeenCalled();
     expect(updateTrip).toHaveBeenCalledTimes(1);
     expect(updateTrip).toHaveBeenCalledWith('trip-c', expect.objectContaining({ category: 'business' }));
+  });
+
+  it('starts a GPS blip unticked, muted and without a stop of its own', async () => {
+    const user = userEvent.setup();
+    const blip = makeTrip('trip-blip', HARBOR, HARBOR, {
+      started_at: '2026-01-15T16:15:00.000Z',
+      ended_at: '2026-01-15T16:16:00.000Z',
+      start_address: 'Harbor Rd',
+      end_address: 'Harbor Rd',
+      distance_miles: 0.04,
+    });
+    vi.mocked(listTrips).mockResolvedValue({ trips: [C, blip, B, A, D], next_cursor: null });
+    renderQueue();
+    const list = await findOutingList();
+
+    // Home, A, Northgate, B, Harbor Supply, blip, C, Home.
+    expect(within(list).getAllByRole('listitem')).toHaveLength(8);
+    const blipBox = screen.getByRole('checkbox', { name: `${formatTime(blip.started_at)} · 0.0 mi GPS blip, Harbor Supply to Harbor Supply` });
+    expect(blipBox).not.toBeChecked();
+    expect(screen.getByText('Outing · 3 drives')).toBeInTheDocument();
+    expect(cardFigure()).toBe('12.7');
+
+    await user.click(screen.getByRole('button', { name: 'Business' }));
+    expect(screen.getByRole('button', { name: 'Confirm 3 drives · Business' })).toBeInTheDocument();
+    await user.click(blipBox);
+    expect(blipBox).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Confirm 4 drives · Business' })).toBeInTheDocument();
+  });
+
+  it('ends an outing when a drive arrives home', async () => {
+    const after = makeTrip('trip-after', HOME, NORTHGATE, {
+      started_at: '2026-01-15T17:20:00.000Z',
+      ended_at: '2026-01-15T17:40:00.000Z',
+      start_address: 'Home St',
+      end_address: 'Northgate Ave',
+      distance_miles: 5,
+    });
+    vi.mocked(listTrips).mockResolvedValue({ trips: [after, C, B, A, D], next_cursor: null });
+    renderQueue();
+
+    // Once the saved Home loads, the drive that leaves home again stands alone.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm & next' })).toBeInTheDocument());
+    expect(screen.queryByRole('list', { name: 'Stops and drives' })).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue('Northgate Ave')).toBeInTheDocument();
+    const rail = screen.getByRole('complementary', { name: 'Up next' });
+    const items = within(within(rail).getByRole('list')).getAllByRole('listitem');
+    expect(items).toHaveLength(3);
+    expect(items[1]).toHaveTextContent(/outing of 3/);
+    expect(items[1]).toHaveTextContent('Home → Northgate → Harbor Supply → Home');
   });
 
   it('undo puts every drive of the outing back', async () => {
@@ -290,7 +409,7 @@ describe('Review outing box', () => {
     });
     vi.mocked(restoreTrips).mockResolvedValue([A, B, C]);
     renderQueue();
-    await screen.findByDisplayValue('Harbor Rd');
+    await findOutingList();
     await user.click(screen.getByRole('button', { name: 'Business' }));
     await user.click(screen.getByRole('button', { name: 'Confirm 3 drives · Business' }));
     await screen.findByDisplayValue('Elsewhere Lane');
@@ -300,8 +419,10 @@ describe('Review outing box', () => {
     expect(restoreTrips).toHaveBeenCalledTimes(1);
     expect(restoreTrips).toHaveBeenCalledWith([A, B, C].map(previousOf));
     // The outing is back, starting with its first drive.
-    expect(await screen.findByDisplayValue('Home St')).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: /Looks like one outing/ })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('checkbox', { name: /this one, Home to Northgate/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Stops and drives' })).toBeInTheDocument();
   });
 });
 
@@ -315,11 +436,11 @@ describe('Review recent notes', () => {
       review_status: 'reviewed',
     });
     renderQueue();
-    await screen.findByDisplayValue('Harbor Rd');
+    await findOutingList();
     expect(screen.queryByRole('group', { name: 'Recent purpose notes' })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('checkbox', { name: /Northgate → Harbor Supply/ }));
-    await user.click(screen.getByRole('checkbox', { name: /Home → Northgate/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Northgate to Harbor Supply/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Home to Northgate/ }));
     await user.click(screen.getByRole('button', { name: 'Business' }));
     await user.type(screen.getByLabelText('Purpose note'), 'Supplier run');
     await user.click(screen.getByRole('button', { name: 'Confirm & next' }));
@@ -357,14 +478,13 @@ describe('Review Up next rail with outings', () => {
 
     await user.click(within(items[1]!).getByRole('button'));
     // The outing's first drive (Home → Northgate) is on screen.
-    expect(await screen.findByDisplayValue('Home St')).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: /Looks like one outing/ })).toBeInTheDocument();
+    expect(await screen.findByRole('checkbox', { name: /this one, Home to Northgate/ })).toBeInTheDocument();
   });
 
   it('shows the rail when the only row left is one collapsed outing', async () => {
     vi.mocked(listTrips).mockResolvedValue({ trips: [C, B, A], next_cursor: null });
     renderQueue();
-    await screen.findByDisplayValue('Harbor Rd');
+    await findOutingList();
 
     const rail = screen.getByRole('complementary', { name: 'Up next' });
     const items = within(within(rail).getByRole('list')).getAllByRole('listitem');

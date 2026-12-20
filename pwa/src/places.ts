@@ -77,3 +77,33 @@ export function labelFor(
     place,
   };
 }
+
+/** "CA 92703", "WA", "92703", "92703-1234": a state and/or ZIP part of an address. */
+const STATE_OR_ZIP = /^(?:[A-Z]{2}(?:\s+\d{5}(?:-\d{4})?)?|\d{5}(?:-\d{4})?)$/;
+const COUNTRIES = new Set(['usa', 'us', 'u.s.', 'u.s.a.', 'united states', 'united states of america']);
+
+export interface ShortAddress {
+  /** The street line: everything up to the first comma. */
+  name: string;
+  /** The town, when the address names one; null otherwise. */
+  detail: string | null;
+}
+
+/**
+ * Splits a geocoded address into a short name and a town:
+ * "815 N Bristol St, Santa Ana, CA 92703, USA" → "815 N Bristol St" and "Santa Ana".
+ * The state, ZIP and country are dropped. Returns null for a blank address.
+ */
+export function shortAddress(address: string | null | undefined): ShortAddress | null {
+  const parts = (address ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part !== '');
+  if (parts.length === 0) {
+    return null;
+  }
+  const [name, second] = parts;
+  const detail =
+    second === undefined || STATE_OR_ZIP.test(second) || COUNTRIES.has(second.toLowerCase()) ? null : second;
+  return { name, detail };
+}
