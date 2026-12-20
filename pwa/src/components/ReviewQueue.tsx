@@ -1968,7 +1968,7 @@ export default function ReviewQueue({
       rows.findIndex((row) => row.trips.some((trip) => trip.id === currentTrip.id)),
     );
     const upcoming = rows.slice(start, start + UP_NEXT_COUNT);
-    if (upcoming.length < 2) {
+    if (upcoming.length === 0) {
       return null;
     }
     return (

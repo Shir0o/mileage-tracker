@@ -361,6 +361,18 @@ describe('Review Up next rail with outings', () => {
     expect(screen.getByRole('region', { name: /Looks like one outing/ })).toBeInTheDocument();
   });
 
+  it('shows the rail when the only row left is one collapsed outing', async () => {
+    vi.mocked(listTrips).mockResolvedValue({ trips: [C, B, A], next_cursor: null });
+    renderQueue();
+    await screen.findByDisplayValue('Harbor Rd');
+
+    const rail = screen.getByRole('complementary', { name: 'Up next' });
+    const items = within(within(rail).getByRole('list')).getAllByRole('listitem');
+    expect(items).toHaveLength(1);
+    expect(items[0]).toHaveTextContent(/outing of 3/);
+    expect(within(items[0]!).getByRole('button')).toHaveAttribute('aria-current', 'true');
+  });
+
   it('keeps single rows as before when nothing is an outing', async () => {
     vi.mocked(listTrips).mockResolvedValue({ trips: [D, { ...D, id: 'trip-d2', started_at: '2026-01-10T15:00:00.000Z', ended_at: '2026-01-10T15:30:00.000Z' }], next_cursor: null });
     renderQueue();
