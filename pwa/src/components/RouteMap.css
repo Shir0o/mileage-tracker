@@ -34,6 +34,25 @@
   pointer-events: none;
 }
 
+.route-map__error {
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.route-map__reload {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .route-map__zoom {
   position: absolute;
   top: 8px;

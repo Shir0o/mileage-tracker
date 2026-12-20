@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { attemptChunkReload, clearChunkReload } from '../chunkRecovery';
 import { decodePolyline } from '../polyline';
 import './RouteMap.css';
 
@@ -70,7 +71,9 @@ export default function RouteMap(props: RouteMapProps) {
           import('maplibre-gl/dist/maplibre-gl.css'),
         ]);
         const gl = maplibre;
-        if (cancelled || !boxRef.current || coords.length === 0) return;
+        if (cancelled) return;
+        clearChunkReload();
+        if (!boxRef.current || coords.length === 0) return;
         const reduced =
           typeof window.matchMedia === 'function' &&
           window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -157,7 +160,9 @@ export default function RouteMap(props: RouteMapProps) {
           setStatus('ready');
         });
       } catch {
-        if (!cancelled) setStatus('error');
+        if (cancelled) return;
+        if (attemptChunkReload()) return;
+        setStatus('error');
       }
     })();
     return () => {
@@ -186,7 +191,16 @@ export default function RouteMap(props: RouteMapProps) {
           data-testid="route-map-canvas"
         />
         {status === 'error' ? (
-          <p className="route-map__msg">Map unavailable</p>
+          <div className="route-map__msg route-map__error" role="alert">
+            <span>Map unavailable</span>
+            <button
+              type="button"
+              className="route-map__reload"
+              onClick={() => window.location.reload()}
+            >
+              Reload map
+            </button>
+          </div>
         ) : status === 'loading' ? (
           <p className="route-map__msg route-map__msg--loading">Loading map…</p>
         ) : (
