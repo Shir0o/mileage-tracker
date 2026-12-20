@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.1](https://github.com/Shir0o/mileage-tracker/compare/v0.18.0...v0.18.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **ui:** collapse empty suggestion column on desktop add-trip card ([#100](https://github.com/Shir0o/mileage-tracker/issues/100)) ([cfa01c9](https://github.com/Shir0o/mileage-tracker/commit/cfa01c9e598c2062f3a99999f6eda86d217ac4df))
+
 ## [0.18.0](https://github.com/Shir0o/mileage-tracker/compare/v0.17.0...v0.18.0) (2026-12-20)
 
 
