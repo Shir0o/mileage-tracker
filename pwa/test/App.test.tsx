@@ -166,7 +166,8 @@ describe('App', () => {
     await user.click(scope.getByRole('button', { name: 'Business' }));
     await user.click(scope.getByRole('button', { name: 'Add to review queue' }));
 
-    expect(await within(review).findByText('14.3')).toBeInTheDocument();
+    const card = await within(review).findByRole('article');
+    expect(within(card).getByText('14.3')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Review/ })).toHaveAttribute('aria-current', 'page');
     // One call from the queue, one from the Add trip tab's vehicle list; none after saving.
     expect(listTrips).toHaveBeenCalledTimes(2);
