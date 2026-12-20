@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/Shir0o/mileage-tracker/compare/v0.18.2...v0.19.0) (2026-12-20)
+
+
+### Features
+
+* **review:** stop-timeline outing card and home-aware grouping ([#107](https://github.com/Shir0o/mileage-tracker/issues/107)) ([e4c4574](https://github.com/Shir0o/mileage-tracker/commit/e4c4574d08d09000670b149fcac697c26f5c2f3c))
+
 ## [0.18.2](https://github.com/Shir0o/mileage-tracker/compare/v0.18.1...v0.18.2) (2026-12-20)
 
 
