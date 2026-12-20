@@ -293,10 +293,62 @@ describe('POST /api/tempo/sync', () => {
     expect(googleCalls).toEqual([]);
   });
 
-  it('refuses an invalid TEMPO_TIME_ZONE', async () => {
+  it('refuses an invalid TEMPO_TIME_ZONE and records the failure', async () => {
+    await api('/api/tempo/sync', { method: 'POST' });
+    const before = (await (await api('/api/tempo/status')).json()) as Record<string, unknown>;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
     const badZone = { ...env, TEMPO_TIME_ZONE: 'Not/AZone' } as Env;
     const error = await expectApiError(await handleTempoSync(badZone, 'owner'), 409, 'tempo_not_configured');
     expect(error.message).toMatch(/TEMPO_TIME_ZONE/);
+
+    const status = (await (await api('/api/tempo/status')).json()) as Record<string, unknown>;
+    expect(status).toMatchObject({
+      configured: true,
+      synced_at: before.synced_at,
+      record_count: 3,
+      last_error: 'TEMPO_TIME_ZONE "Not/AZone" is not a valid IANA time zone',
+    });
+    expect(status.last_attempt_at).not.toBe(before.synced_at);
+    const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM tempo_records').first<{ n: number }>();
+    expect(count?.n).toBe(3);
+  });
+
+  it('records a token-free last_error when the D1 batch fails', async () => {
+    await api('/api/tempo/sync', { method: 'POST' });
+    const before = (await (await api('/api/tempo/status')).json()) as Record<string, unknown>;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    drive.csv = `${HEADER}\nCommute,2026-12-05 08:00:00,2026-12-05 08:30:00,New row,,,,\n`;
+    const failingDb = new Proxy(env.DB, {
+      get(target, property, receiver) {
+        if (property === 'batch') {
+          return async () => {
+            throw new Error('D1 failed with test-refresh-token and Bearer access-99');
+          };
+        }
+        const value = Reflect.get(target, property, receiver) as unknown;
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+    const failingEnv = { ...env, DB: failingDb } as Env;
+    await expect(handleTempoSync(failingEnv, 'owner')).rejects.toThrow('D1 failed');
+
+    const status = (await (await api('/api/tempo/status')).json()) as Record<string, unknown>;
+    expect(status).toMatchObject({
+      configured: true,
+      synced_at: before.synced_at,
+      record_count: 3,
+    });
+    expect(status.last_error).toContain('D1 failed');
+    expect(status.last_error).not.toContain('test-refresh-token');
+    expect(status.last_error).not.toContain('access-99');
+    expect(status.last_attempt_at).not.toBe(before.synced_at);
+
+    const rows = await env.DB.prepare(
+      'SELECT comment FROM tempo_records ORDER BY started_at',
+    ).all<{ comment: string | null }>();
+    expect(rows.results.map((row) => row.comment)).toEqual(['Client visit, Acme', null, 'Home\nvia store']);
   });
 });
 
