@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +51,7 @@ internal fun SetupFlowScreen(
     val copy = SetupPlan.copy(current.id)
     val next = SetupPlan.next(steps, current)
     val doneSteps = steps.filter { it.done }
+    val uriHandler = LocalUriHandler.current
 
     Column(
         modifier = Modifier
@@ -89,6 +91,20 @@ internal fun SetupFlowScreen(
             lineHeight = 22.sp,
             color = Mt.Ink2,
         )
+
+        WhiteCard(radius = 20.dp, contentPadding = PaddingValues(16.dp)) {
+            Text(
+                PrivacyPolicy.NOTICE_AT_COLLECTION,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = Mt.Ink2,
+            )
+            GhostButton(
+                text = "Read the privacy policy",
+                onClick = { runCatching { uriHandler.openUri(PrivacyPolicy.URL) } },
+                color = Mt.Accent,
+            )
+        }
 
         WhiteCard(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 12.dp)) {
             Box(
