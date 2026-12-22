@@ -621,7 +621,7 @@ h1 {
 
 .tab-bar__inner {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   max-width: 720px;
   margin: 0 auto;
   padding: 8px 12px 10px;
