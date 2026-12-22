@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.1](https://github.com/Shir0o/mileage-tracker/compare/v0.20.0...v0.20.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **privacy:** show Notice at Collection during Android setup ([#111](https://github.com/Shir0o/mileage-tracker/issues/111)) ([444243e](https://github.com/Shir0o/mileage-tracker/commit/444243e0961796366d37198dcd8fcf5ee4e966d4))
+
 ## [0.20.0](https://github.com/Shir0o/mileage-tracker/compare/v0.19.0...v0.20.0) (2026-12-20)
 
 
