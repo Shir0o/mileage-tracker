@@ -134,6 +134,16 @@ describe('PATCH /api/places/:id', () => {
     });
   });
 
+  it('moves a place when lat and lng come together', async () => {
+    const place = await create(HOME);
+    const response = await api(`/api/places/${place.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ lat: 47.61, lng: -122.34 }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ id: place.id, lat: 47.61, lng: -122.34, name: 'Home' });
+  });
+
   it('validates and 404s', async () => {
     const place = await create(HOME);
     const patch = (id: string, body: unknown, email?: string) =>

@@ -188,6 +188,8 @@ describe('MCP tools', () => {
     expect(list.tools.map((tool) => tool.name)).toEqual([
       'list_trips',
       'list_places',
+      'create_place',
+      'update_place',
       'summarize_mileage',
       'create_trip',
       'update_trip',
@@ -281,6 +283,73 @@ describe('MCP tools', () => {
     })).result as { structuredContent: { deleted: boolean } };
     expect(deleted.structuredContent.deleted).toBe(true);
     expect(await getTripRow(trip.id as string)).toBeNull();
+  });
+
+  it('creates and updates places, pinning one from a trip', async () => {
+    await env.DB.exec('DELETE FROM places');
+    await seedTrip({ id: 'home-run', end_lat: 33.77, end_lng: -117.87, end_address: '2024 N Broadway' });
+    const token = await connect();
+    const call = async (name: string, args: Record<string, unknown>) =>
+      (await rpc(token, 'tools/call', { name, arguments: args })).result as {
+        isError?: boolean;
+        content: { text: string }[];
+        structuredContent: Record<string, unknown>;
+      };
+
+    const home = await call('create_place', {
+      name: 'Home',
+      from_trip_id: 'home-run',
+      from_stop: 'end',
+      address: '2002 N Broadway',
+    });
+    expect(home.isError).toBeUndefined();
+    expect(home.structuredContent).toMatchObject({
+      name: 'Home',
+      lat: 33.77,
+      lng: -117.87,
+      radius_m: 150,
+      address: '2002 N Broadway',
+    });
+
+    const office = await call('create_place', {
+      name: 'Office',
+      lat: 33.8,
+      lng: -117.9,
+      radius_m: 200,
+      suggested_category: 'business',
+    });
+    expect(office.structuredContent).toMatchObject({ name: 'Office', radius_m: 200, address: null });
+
+    const moved = await call('update_place', {
+      id: office.structuredContent.id,
+      lat: 33.81,
+      lng: -117.91,
+      address: '1 Office Way',
+      suggested_category: null,
+    });
+    expect(moved.structuredContent).toMatchObject({
+      name: 'Office',
+      lat: 33.81,
+      lng: -117.91,
+      address: '1 Office Way',
+      suggested_category: null,
+    });
+
+    const both = await call('create_place', { name: 'X', lat: 1, lng: 2, from_trip_id: 'home-run', from_stop: 'end' });
+    expect(both.isError).toBe(true);
+    const half = await call('create_place', { name: 'X', lat: 1 });
+    expect(half.isError).toBe(true);
+    const noPin = await call('create_place', { name: 'X' });
+    expect(noPin.isError).toBe(true);
+    const missingTrip = await call('create_place', { name: 'X', from_trip_id: 'nope', from_stop: 'start' });
+    expect(missingTrip.content[0]?.text).toContain('No trip with id nope');
+    const emptyUpdate = await call('update_place', { id: office.structuredContent.id });
+    expect(emptyUpdate.isError).toBe(true);
+    const missingPlace = await call('update_place', { id: 'missing', name: 'Y' });
+    expect(missingPlace.content[0]?.text).toContain('No place with id missing');
+
+    const listed = await call('list_places', {});
+    expect(listed.structuredContent.count).toBe(2);
   });
 
   it('acknowledges notifications with 202', async () => {

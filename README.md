@@ -165,7 +165,7 @@ The Worker independently verifies `Cf-Access-Jwt-Assertion` (RS256 signature aga
 
 | Method | Path | Auth | Behavior |
 | --- | --- | --- | --- |
-| `PUT` | `/api/ingest/trips/:id` | `Authorization: Bearer <INGEST_TOKEN>` | Zod-validated insert using `INSERT OR IGNORE`. Always returns `200 { id, inserted }`; retries and reviewed trips are never overwritten. Coordinates are required for `gps_measured` trips and optional otherwise; `purpose_note` is kept only for `imported` trips. |
+| `PUT` | `/api/ingest/trips/:id` | `Authorization: Bearer <INGEST_TOKEN>` | Zod-validated insert using `INSERT OR IGNORE`. Always returns `200 { id, inserted }`; retries and reviewed trips are never overwritten. Coordinates are required for `gps_measured` trips and optional otherwise; `purpose_note` is kept only for `imported` trips. A start or end inside a saved place that has an address is stored with the place's address instead of the phone's (not for `imported` trips). |
 | `GET` | `/api/trips` | Cloudflare Access JWT | Newest-first, cursor-paginated list. Filters: `review_status`, `vehicle_name`, `category`, `from`, `to`, `limit` (1–200, default 50), `cursor`. Returns `{ trips, next_cursor }`. |
 | `POST` | `/api/trips` | Cloudflare Access JWT | Add a missed drive by hand (`vehicle_name`, `started_at`, `ended_at`, `distance_miles`, optional addresses, `category`, `purpose_note`). Stored as `manual`, unreviewed. Returns `201 { trip }`. |
 | `PATCH` | `/api/trips/:id` | Cloudflare Access JWT | Manual review update of `category`, `purpose_note`, `start_address`, `end_address`, `distance_miles`, `review_status`. Marking `reviewed` stamps `reviewed_at`; returning to `unreviewed` clears it. Correcting `distance_miles` marks the distance `manual`. |
@@ -183,9 +183,11 @@ Errors are JSON: `{ "error": { "code": "...", "message": "...", "details"?: ... 
 
 ## Claude MCP connector (read-write)
 
-The Worker serves a read-write remote MCP server at `/mcp` with five tools:
+The Worker serves a read-write remote MCP server at `/mcp` with these tools:
 
 - **`list_trips`** — drives newest first, filtered by `review_status`, `category`, `vehicle_name`, `from`, `to`, `limit`.
+- **`list_places`** — the owner's saved places with pin, radius, address and category hint.
+- **`create_place`** / **`update_place`** — save, rename, move, resize or re-address a place. The pin comes from `lat`/`lng` or from where a trip started or ended (`from_trip_id` + `from_stop`).
 - **`summarize_mileage`** — trips and miles split by category (business, commuting, personal, unassigned), grouped by `total`, `year`, `month` or `vehicle`, for a `year` or `from`/`to` range; `reviewed_only` matches the tax export.
 - **`create_trip`** — add a missed drive as a manual, unreviewed trip.
 - **`update_trip`** — classify, annotate, change the distance/addresses, or mark a trip reviewed.

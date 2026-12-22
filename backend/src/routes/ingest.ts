@@ -4,12 +4,15 @@
  * `PUT /api/ingest/trips/:id` is deliberately non-destructive: the insert uses
  * `INSERT OR IGNORE` so a cellular timeout retry can never overwrite a row that
  * already exists (and, in particular, never clobbers human-reviewed tax edits).
+ * A phone-captured stop inside a saved place that has an address is stored
+ * with that address instead of the phone's guess; existing rows never change.
  */
 
 import { z } from 'zod';
 import { apiError, json, readJsonBody } from '../lib/http';
 import { categorySchema, distanceSourceSchema, formatZodIssues, isoDateTimeSchema, triggerSourceSchema } from '../lib/schemas';
-import type { Env } from '../types';
+import { addressesFromPlaces } from '../lib/placeMatch';
+import { OWNER_TENANT_ID, type Env } from '../types';
 
 const MAX_ID_LENGTH = 128;
 
@@ -87,6 +90,11 @@ export async function handleIngestTrip(request: Request, env: Env, rawId: string
   const startedAt = new Date(trip.started_at).toISOString();
   const endedAt = new Date(trip.ended_at).toISOString();
   const capturedAt = new Date(trip.captured_at).toISOString();
+  // A one-off import keeps the addresses the owner typed in the old app.
+  const addresses =
+    trip.trigger_source === 'imported'
+      ? { start_address: trip.start_address ?? null, end_address: trip.end_address ?? null }
+      : await addressesFromPlaces(env, OWNER_TENANT_ID, trip);
 
   const result = await env.DB.prepare(INSERT_TRIP_SQL)
     .bind(
@@ -98,8 +106,8 @@ export async function handleIngestTrip(request: Request, env: Env, rawId: string
       trip.start_lng ?? null,
       trip.end_lat ?? null,
       trip.end_lng ?? null,
-      trip.start_address ?? null,
-      trip.end_address ?? null,
+      addresses.start_address,
+      addresses.end_address,
       trip.distance_miles,
       trip.encoded_polyline ?? null,
       trip.category ?? 'unassigned',
