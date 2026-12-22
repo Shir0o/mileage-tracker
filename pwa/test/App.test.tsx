@@ -90,7 +90,7 @@ describe('App', () => {
     expect(await screen.findByRole('button', { name: 'Review, 2 to review' })).toBeInTheDocument();
   });
 
-  it('offers Review, Ledger and Add trip tabs and shows the add screen on demand', async () => {
+  it('offers Review, Ledger, Addresses and Add trip tabs and shows the add screen on demand', async () => {
     const user = userEvent.setup();
     vi.mocked(listTrips).mockResolvedValue({ trips: [], next_cursor: null });
 
@@ -100,6 +100,7 @@ describe('App', () => {
     expect(within(nav).getAllByRole('button').map((button) => button.textContent)).toEqual([
       'Review',
       'Ledger',
+      'Addresses',
       'Add trip',
     ]);
     expect(screen.getByRole('button', { name: 'Review' })).toHaveAttribute('aria-current', 'page');
