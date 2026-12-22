@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.21.0](https://github.com/Shir0o/mileage-tracker/compare/v0.20.1...v0.21.0) (2026-12-22)
+
+
+### Features
+
+* **mcp:** create and update saved places; new trips take a place's address ([#115](https://github.com/Shir0o/mileage-tracker/issues/115)) ([b5ad539](https://github.com/Shir0o/mileage-tracker/commit/b5ad539d87d15f9b479c789c6c7e74c8dba8a828))
+* **pwa:** check drive addresses against a Google Timeline export ([#113](https://github.com/Shir0o/mileage-tracker/issues/113)) ([6063ce9](https://github.com/Shir0o/mileage-tracker/commit/6063ce9b8947e2b53bc2f96022d63e8fa1d55a8f))
+
 ## [0.20.1](https://github.com/Shir0o/mileage-tracker/compare/v0.20.0...v0.20.1) (2026-12-22)
 
 
