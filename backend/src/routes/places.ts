@@ -1,11 +1,13 @@
 /**
  * Saved places (Cloudflare Access, tenant-scoped). A place is a named
- * location; the PWA labels any trip stop within `radius_m` of it. Labels only:
- * trips and the CSV export keep their street addresses.
+ * location; the PWA labels any trip stop within `radius_m` of it. The name is
+ * a label only. When a place has an address, a new phone-captured trip whose
+ * stop falls inside it is stored with that address (see `routes/ingest.ts`);
+ * trips already in the log keep theirs.
  *
  *   GET    /api/places       List the caller's places (≤ 500, by name)
  *   POST   /api/places       Create a place
- *   PATCH  /api/places/:id   Rename / change radius, category hint or address
+ *   PATCH  /api/places/:id   Rename / move / change radius, category hint or address
  *   DELETE /api/places/:id   Remove a place
  */
 
@@ -19,14 +21,16 @@ const MAX_ID_LENGTH = 128;
 
 const nameSchema = z.string().trim().min(1).max(80);
 const radiusSchema = z.number().int().min(50).max(1000);
+const latSchema = z.number().finite().min(-90).max(90);
+const lngSchema = z.number().finite().min(-180).max(180);
 const addressSchema = z.string().trim().max(500).nullish();
 const suggestedCategorySchema = z.enum(['business', 'commuting', 'personal']).nullish();
 
 const createPlaceSchema = z
   .object({
     name: nameSchema,
-    lat: z.number().finite().min(-90).max(90),
-    lng: z.number().finite().min(-180).max(180),
+    lat: latSchema,
+    lng: lngSchema,
     radius_m: radiusSchema.optional(),
     address: addressSchema,
     suggested_category: suggestedCategorySchema,
@@ -36,6 +40,8 @@ const createPlaceSchema = z
 const patchPlaceSchema = z
   .object({
     name: nameSchema.optional(),
+    lat: latSchema.optional(),
+    lng: lngSchema.optional(),
     radius_m: radiusSchema.optional(),
     address: addressSchema,
     suggested_category: suggestedCategorySchema,
@@ -43,6 +49,10 @@ const patchPlaceSchema = z
   .strict()
   .refine((fields) => Object.values(fields).some((value) => value !== undefined), {
     message: 'Provide at least one field to update',
+  })
+  .refine((fields) => (fields.lat === undefined) === (fields.lng === undefined), {
+    message: 'Move a place with lat and lng together',
+    path: ['lng'],
   });
 
 export interface PlaceRow {
@@ -134,6 +144,10 @@ export async function handlePatchPlace(
   if (patch.name !== undefined) {
     assignments.push('name = ?');
     values.push(patch.name);
+  }
+  if (patch.lat !== undefined && patch.lng !== undefined) {
+    assignments.push('lat = ?', 'lng = ?');
+    values.push(patch.lat, patch.lng);
   }
   if (patch.radius_m !== undefined) {
     assignments.push('radius_m = ?');

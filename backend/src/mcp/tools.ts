@@ -7,7 +7,7 @@
 import { z } from 'zod';
 import { normalizeInstant } from '../lib/query';
 import { categorySchema, formatZodIssues, reviewStatusSchema } from '../lib/schemas';
-import { MAX_PLACES, type PlaceRow } from '../routes/places';
+import { handleCreatePlace, handlePatchPlace, MAX_PLACES, type PlaceRow } from '../routes/places';
 import { handleCreateTrip, handleDeleteTrip, handlePatchTrip } from '../routes/trips';
 import { OWNER_TENANT_ID, type Env, type TripRow } from '../types';
 
@@ -52,6 +52,15 @@ const DELETE_ANNOTATIONS = {
 const CATEGORY_VALUES = ['unassigned', 'business', 'commuting', 'personal'] as const;
 const REVIEW_STATUS_VALUES = ['unreviewed', 'reviewed'] as const;
 
+const PLACE_CATEGORY_VALUES = ['business', 'commuting', 'personal'] as const;
+const STOP_VALUES = ['start', 'end'] as const;
+const PIN_DESCRIPTION =
+  'Set the pin with lat and lng, or with from_trip_id and from_stop to use where that drive ' +
+  'started or ended. Not both.';
+const PLACE_ADDRESS_DESCRIPTION =
+  'Street address to store on new drives that start or end inside this place, in place of the ' +
+  "phone's address guess. Drives already in the log keep their addresses.";
+
 const DATE_DESCRIPTION =
   'ISO 8601 date (YYYY-MM-DD, whole UTC day) or timestamp. Filters on the trip start time.';
 
@@ -86,6 +95,56 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
       'within a place radius are shown under that name in the app.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: READ_ONLY_ANNOTATIONS,
+  },
+  {
+    name: 'create_place',
+    title: 'Create saved place',
+    description:
+      'Save a named place (e.g. "Home", "Office") with a pin and a match radius. Trips that start ' +
+      'or end within the radius show under that name, and when the place has an address, new ' +
+      'drives that start or end there are stored with that address. ' +
+      PIN_DESCRIPTION,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', minLength: 1, maxLength: 80 },
+        lat: { type: 'number', minimum: -90, maximum: 90 },
+        lng: { type: 'number', minimum: -180, maximum: 180 },
+        from_trip_id: { type: 'string', description: 'A trip whose start or end point becomes the pin.' },
+        from_stop: { type: 'string', enum: [...STOP_VALUES], description: 'Which end of from_trip_id.' },
+        radius_m: { type: 'integer', minimum: 50, maximum: 1000, default: 150 },
+        address: { type: 'string', maxLength: 500, description: PLACE_ADDRESS_DESCRIPTION },
+        suggested_category: { type: 'string', enum: [...PLACE_CATEGORY_VALUES] },
+      },
+      required: ['name'],
+      additionalProperties: false,
+    },
+    annotations: WRITE_ANNOTATIONS,
+  },
+  {
+    name: 'update_place',
+    title: 'Update saved place',
+    description:
+      'Rename, move, resize or re-address a saved place. Only the fields provided change; set ' +
+      'address or suggested_category to null to clear it. ' +
+      PIN_DESCRIPTION,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        name: { type: 'string', minLength: 1, maxLength: 80 },
+        lat: { type: 'number', minimum: -90, maximum: 90 },
+        lng: { type: 'number', minimum: -180, maximum: 180 },
+        from_trip_id: { type: 'string', description: 'A trip whose start or end point becomes the pin.' },
+        from_stop: { type: 'string', enum: [...STOP_VALUES], description: 'Which end of from_trip_id.' },
+        radius_m: { type: 'integer', minimum: 50, maximum: 1000 },
+        address: { type: ['string', 'null'], maxLength: 500, description: PLACE_ADDRESS_DESCRIPTION },
+        suggested_category: { type: ['string', 'null'], enum: [...PLACE_CATEGORY_VALUES, null] },
+      },
+      required: ['id'],
+      additionalProperties: false,
+    },
+    annotations: UPDATE_ANNOTATIONS,
   },
   {
     name: 'summarize_mileage',
@@ -217,6 +276,48 @@ const updateTripArgs = z
 
 const deleteTripArgs = z.object({ id: z.string().trim().min(1).max(128) }).strict();
 
+const pinArgs = {
+  lat: z.number().finite().min(-90).max(90).optional(),
+  lng: z.number().finite().min(-180).max(180).optional(),
+  from_trip_id: z.string().trim().min(1).max(128).optional(),
+  from_stop: z.enum(STOP_VALUES).optional(),
+};
+
+type PinArgs = { lat?: number; lng?: number; from_trip_id?: string; from_stop?: 'start' | 'end' };
+
+/** Checks that a pin is given at most one way, and completely. */
+function pinIssue(args: PinArgs): string | null {
+  const byCoordinates = args.lat !== undefined || args.lng !== undefined;
+  const byTrip = args.from_trip_id !== undefined || args.from_stop !== undefined;
+  if (byCoordinates && byTrip) return 'Give lat and lng, or from_trip_id and from_stop, not both';
+  if (byCoordinates && (args.lat === undefined || args.lng === undefined)) return 'Give lat and lng together';
+  if (byTrip && (args.from_trip_id === undefined || args.from_stop === undefined)) {
+    return 'Give from_trip_id and from_stop together';
+  }
+  return null;
+}
+
+const createPlaceArgs = z
+  .object({
+    name: z.string().trim().min(1).max(80),
+    ...pinArgs,
+    radius_m: z.number().int().min(50).max(1000).optional(),
+    address: z.string().trim().max(500).nullish(),
+    suggested_category: z.enum(PLACE_CATEGORY_VALUES).nullish(),
+  })
+  .strict();
+
+const updatePlaceArgs = z
+  .object({
+    id: z.string().trim().min(1).max(128),
+    name: z.string().trim().min(1).max(80).optional(),
+    ...pinArgs,
+    radius_m: z.number().int().min(50).max(1000).optional(),
+    address: z.string().trim().max(500).nullish(),
+    suggested_category: z.enum(PLACE_CATEGORY_VALUES).nullish(),
+  })
+  .strict();
+
 type Bindable = string | number;
 
 export async function callTool(env: Env, name: string, rawArgs: unknown): Promise<ToolResult> {
@@ -237,6 +338,9 @@ export async function callTool(env: Env, name: string, rawArgs: unknown): Promis
       .all<Partial<PlaceRow>>();
     const places = result.results ?? [];
     return toolOk({ places, count: places.length });
+  }
+  if (name === 'create_place' || name === 'update_place') {
+    return placeWrite(env, name, args);
   }
   if (name === 'summarize_mileage') {
     const parsed = summarizeArgs.safeParse(args);
@@ -290,6 +394,67 @@ export async function callTool(env: Env, name: string, rawArgs: unknown): Promis
     return fromRoute(await handleDeleteTrip(env, parsed.data.id, OWNER_TENANT_ID));
   }
   return toolError(`Unknown tool: ${name}`);
+}
+
+/**
+ * Creates or updates a place through the same handlers the PWA uses, after
+ * turning a from_trip_id pin into that drive's start or end coordinates.
+ */
+async function placeWrite(env: Env, name: 'create_place' | 'update_place', args: unknown): Promise<ToolResult> {
+  const parsed = name === 'create_place' ? createPlaceArgs.safeParse(args) : updatePlaceArgs.safeParse(args);
+  if (!parsed.success) {
+    return toolError(`Invalid arguments: ${JSON.stringify(formatZodIssues(parsed.error))}`);
+  }
+  const { from_trip_id: tripId, from_stop: stop, ...fields } = parsed.data as PinArgs &
+    Record<string, unknown> & { id?: string };
+  const issue = pinIssue(parsed.data);
+  if (issue !== null) return toolError(issue);
+
+  if (tripId !== undefined && stop !== undefined) {
+    const trip = await env.DB.prepare(
+      'SELECT start_lat, start_lng, end_lat, end_lng FROM trips WHERE id = ? AND owner_id = ?',
+    )
+      .bind(tripId, OWNER_TENANT_ID)
+      .first<Pick<TripRow, 'start_lat' | 'start_lng' | 'end_lat' | 'end_lng'>>();
+    if (trip === null) return toolError(`No trip with id ${tripId}`);
+    const lat = stop === 'start' ? trip.start_lat : trip.end_lat;
+    const lng = stop === 'start' ? trip.start_lng : trip.end_lng;
+    if (lat === null || lng === null) {
+      return toolError(`Trip ${tripId} has no ${stop} coordinates; give lat and lng instead`);
+    }
+    fields.lat = lat;
+    fields.lng = lng;
+  }
+
+  if (name === 'create_place') {
+    if (fields.lat === undefined) return toolError('Give lat and lng, or from_trip_id and from_stop');
+    return fromRoute(
+      await handleCreatePlace(
+        new Request('https://internal/api/places', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(fields),
+        }),
+        env,
+        OWNER_TENANT_ID,
+      ),
+    );
+  }
+
+  const { id, ...patch } = fields;
+  if (Object.keys(patch).length === 0) return toolError('Provide at least one field to update');
+  return fromRoute(
+    await handlePatchPlace(
+      new Request('https://internal/api/places', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      }),
+      env,
+      id as string,
+      OWNER_TENANT_ID,
+    ),
+  );
 }
 
 async function fromRoute(response: Response): Promise<ToolResult> {

@@ -168,6 +168,51 @@ describe('PUT /api/ingest/trips/:id persistence', () => {
     });
   });
 
+  it('stores a saved place address for a stop inside the place', async () => {
+    await env.DB.exec('DELETE FROM places');
+    const now = '2026-03-01T00:00:00.000Z';
+    await env.DB.prepare(
+      `INSERT INTO places (id, owner_id, name, lat, lng, radius_m, address, created_at, updated_at)
+       VALUES ('home', 'owner', 'Home', 47.6063, -122.3322, 150, '1420 Alder Ave', ?, ?),
+              ('far', 'owner', 'Far', 47.7, -122.4, 150, 'Somewhere else', ?, ?),
+              ('unaddressed', 'owner', 'Pine', 47.6205, -122.3493, 150, NULL, ?, ?),
+              ('other', 'someone-else', 'Theirs', 47.6062, -122.3321, 150, 'Not yours', ?, ?)`,
+    )
+      .bind(now, now, now, now, now, now, now, now)
+      .run();
+
+    await putIngestTrip(TRIP_ID, buildIngestPayload());
+
+    expect(await getTripRow(TRIP_ID)).toMatchObject({
+      start_address: '1420 Alder Ave',
+      end_address: '2 Pine St, Seattle, WA',
+    });
+    await env.DB.exec('DELETE FROM places');
+  });
+
+  it('keeps imported addresses and existing rows when places change', async () => {
+    await env.DB.exec('DELETE FROM places');
+    await putIngestTrip(TRIP_ID, buildIngestPayload());
+    const now = '2026-03-01T00:00:00.000Z';
+    await env.DB.prepare(
+      `INSERT INTO places (id, owner_id, name, lat, lng, radius_m, address, created_at, updated_at)
+       VALUES ('home', 'owner', 'Home', 47.6062, -122.3321, 150, '1420 Alder Ave', ?, ?)`,
+    )
+      .bind(now, now)
+      .run();
+
+    await putIngestTrip(TRIP_ID, buildIngestPayload());
+    expect((await getTripRow(TRIP_ID))?.start_address).toBe('1 Main St, Seattle, WA');
+
+    const importedId = '22222222-2222-4222-8222-222222222222';
+    await putIngestTrip(
+      importedId,
+      buildIngestPayload({ distance_source: 'imported', trigger_source: 'imported', start_address: 'Typed' }),
+    );
+    expect((await getTripRow(importedId))?.start_address).toBe('Typed');
+    await env.DB.exec('DELETE FROM places');
+  });
+
   it('ignores review fields supplied by the phone', async () => {
     await putIngestTrip(
       TRIP_ID,
