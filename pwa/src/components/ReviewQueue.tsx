@@ -1546,18 +1546,41 @@ export default function ReviewQueue({
     );
   }
 
-  /** One-tap chips for notes used lately; the row is absent when there is nothing to offer. */
+  /**
+   * One-tap chips for notes used lately, led by the saved place the drive ends
+   * at; the row is absent when there is nothing to offer.
+   */
   function renderRecentNotes(trip: Trip) {
+    const draft = drafts[trip.id] ?? draftFromTrip(trip);
+    const endPlace = labelFor(trip, 'end', savedPlaces.places, draft.end_address).place;
+    // Home is where most drives end and never what one was for.
+    const placeNote =
+      endPlace === null || endPlace.name === lastConfirmedNote || endPlace.name.trim().toLowerCase() === 'home'
+        ? null
+        : endPlace.name;
     const loadedReviewed = trips
       .filter((item) => item.review_status === 'reviewed' && !sessionNotes.includes((item.purpose_note ?? '').trim()))
       .sort((a, b) => (b.reviewed_at ?? '').localeCompare(a.reviewed_at ?? ''))
       .map((item) => item.purpose_note);
-    const recent = distinctNotes([...sessionNotes, ...loadedReviewed], lastConfirmedNote);
-    if (lastConfirmedNote === null && recent.length === 0) {
+    const recent = distinctNotes([...sessionNotes, ...loadedReviewed], lastConfirmedNote).filter(
+      (note) => note !== placeNote,
+    );
+    if (lastConfirmedNote === null && placeNote === null && recent.length === 0) {
       return null;
     }
     return (
       <div className="recent-notes" role="group" aria-label="Recent purpose notes">
+        {placeNote !== null ? (
+          <button
+            type="button"
+            className="recent-notes__chip"
+            title={placeNote}
+            onClick={() => updateDraft(trip, { purpose_note: placeNote })}
+          >
+            {placeNote}
+            <span className="visually-hidden"> (the place this drive ends at)</span>
+          </button>
+        ) : null}
         {lastConfirmedNote !== null ? (
           <button
             type="button"

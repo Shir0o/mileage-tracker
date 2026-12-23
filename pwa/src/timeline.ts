@@ -30,6 +30,11 @@ export interface TimelineVisit {
   name: string | null;
   /** Street address (Takeout files only). */
   address: string | null;
+  /**
+   * What Timeline thinks the place is to you, as the export spells it
+   * ("HOME", "INFERRED_WORK", "TYPE_HOME", "Unknown"…), when it says.
+   */
+  semantic_type?: string | null;
 }
 
 export interface ParsedTimeline {
@@ -105,6 +110,7 @@ function visit(
   placeId: unknown,
   name: unknown = null,
   address: unknown = null,
+  semanticType: unknown = null,
 ): TimelineVisit | null {
   const started = instant(startRaw);
   const ended = instant(endRaw);
@@ -119,6 +125,7 @@ function visit(
     place_id: str(placeId),
     name: str(name),
     address: str(address),
+    semantic_type: str(semanticType),
   };
 }
 
@@ -142,7 +149,15 @@ function fromDevice(segments: unknown[]): TimelineVisit[] {
       continue;
     }
     const location = isObject(candidate.placeLocation) ? candidate.placeLocation.latLng : candidate.placeLocation;
-    const parsed = visit(segment.startTime, segment.endTime, parseLatLng(location), candidate.placeId);
+    const parsed = visit(
+      segment.startTime,
+      segment.endTime,
+      parseLatLng(location),
+      candidate.placeId,
+      null,
+      null,
+      candidate.semanticType,
+    );
     if (parsed !== null) {
       visits.push(parsed);
     }
@@ -166,6 +181,9 @@ function fromIos(segments: unknown[]): TimelineVisit[] {
       segment.endTime,
       parseLatLng(candidate.placeLocation),
       candidate.placeID ?? candidate.placeId,
+      null,
+      null,
+      candidate.semanticType,
     );
     if (parsed !== null) {
       visits.push(parsed);
@@ -193,6 +211,7 @@ function fromTakeout(objects: unknown[]): TimelineVisit[] {
       location.placeId,
       location.name,
       location.address,
+      location.semanticType,
     );
     if (parsed !== null) {
       visits.push(parsed);
@@ -230,6 +249,17 @@ export function parseTimelineText(text: string): ParsedTimeline {
     throw new TimelineFormatError("This file isn't valid JSON. Pick the Timeline file you exported.");
   }
   return parseTimeline(json);
+}
+
+/**
+ * "Home" or "Work" when Timeline has marked the place as yours, whichever
+ * export spelling it uses; null for anything else.
+ */
+export function semanticLabel(type: string | null | undefined): 'Home' | 'Work' | null {
+  const normalized = (type ?? '').trim().toUpperCase().replace(/^TYPE_/, '').replace(/^INFERRED_/, '');
+  if (normalized === 'HOME') return 'Home';
+  if (normalized === 'WORK') return 'Work';
+  return null;
 }
 
 /**
