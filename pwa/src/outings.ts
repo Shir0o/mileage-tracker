@@ -95,12 +95,21 @@ interface HomePoint {
  * Use the cluster's mean as centre and INFERRED_HOME_RADIUS_METERS as radius. Otherwise return [].
  */
 export function homeAnchors(
-  places: readonly { name: string; lat: number; lng: number; radius_m: number }[],
+  places: readonly {
+    name: string;
+    lat: number;
+    lng: number;
+    radius_m: number;
+    extra_pins?: readonly { lat: number; lng: number; radius_m: number }[];
+  }[],
   trips: readonly OutingTrip[],
 ): HomeAnchor[] {
   const saved = places
     .filter((place) => place.name.trim().toLowerCase() === 'home')
-    .map((place) => ({ lat: place.lat, lng: place.lng, radius_m: place.radius_m }));
+    .flatMap((place) => [
+      { lat: place.lat, lng: place.lng, radius_m: place.radius_m },
+      ...(place.extra_pins ?? []).map((pin) => ({ lat: pin.lat, lng: pin.lng, radius_m: pin.radius_m })),
+    ]);
   if (saved.length > 0) {
     return saved;
   }

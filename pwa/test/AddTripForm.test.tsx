@@ -44,6 +44,8 @@ function setup(
           create: () => Promise.reject(new Error('unavailable')),
           update: () => Promise.reject(new Error('unavailable')),
           remove: () => Promise.reject(new Error('unavailable')),
+          addPin: () => Promise.reject(new Error('unavailable')),
+          removePin: () => Promise.reject(new Error('unavailable')),
           suggestions: [],
           dismiss: () => Promise.reject(new Error('unavailable')),
           refreshSuggestions: () => {},

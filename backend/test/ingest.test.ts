@@ -190,6 +190,30 @@ describe('PUT /api/ingest/trips/:id persistence', () => {
     await env.DB.exec('DELETE FROM places');
   });
 
+  it('stores the place address for a stop inside one of its extra spots', async () => {
+    await env.DB.exec('DELETE FROM place_pins');
+    await env.DB.exec('DELETE FROM places');
+    const now = '2026-03-01T00:00:00.000Z';
+    await env.DB.prepare(
+      `INSERT INTO places (id, owner_id, name, lat, lng, radius_m, address, created_at, updated_at)
+       VALUES ('campus', 'owner', 'Campus', 47.7, -122.4, 150, '9 Campus Way, Seattle, WA', ?, ?)`,
+    )
+      .bind(now, now)
+      .run();
+    await env.DB.prepare(
+      `INSERT INTO place_pins (id, owner_id, place_id, lat, lng, radius_m, created_at)
+       VALUES ('lot', 'owner', 'campus', 47.6205, -122.3493, 150, ?)`,
+    )
+      .bind(now)
+      .run();
+
+    await putIngestTrip(TRIP_ID, buildIngestPayload());
+
+    expect((await getTripRow(TRIP_ID))?.end_address).toBe('9 Campus Way, Seattle, WA');
+    await env.DB.exec('DELETE FROM place_pins');
+    await env.DB.exec('DELETE FROM places');
+  });
+
   it('keeps imported addresses and existing rows when places change', async () => {
     await env.DB.exec('DELETE FROM places');
     await putIngestTrip(TRIP_ID, buildIngestPayload());

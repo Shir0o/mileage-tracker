@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { SessionExpiredError, type Place, type Trip } from '../api';
+import { ApiError, SessionExpiredError, type Place, type Trip } from '../api';
 import { usePlaces } from '../placesContext';
 import { spotMapsUrl, suggestionForStop } from '../placeSpots';
 import './PlaceSuggestions.css';
@@ -17,9 +17,11 @@ interface SavePlacePromptProps {
  * On the drive card: when the drive ends at a spot you've stopped at often
  * and haven't saved, asks to save it, with the name and exact address typed
  * in. Not now hides it for this drive; Never here stops asking about the spot.
+ * When the spot has the same address as a saved place, it asks to add the
+ * spot to that place instead, so one place can hold two parking lots.
  */
 export default function SavePlacePrompt({ trip, endAddress, onSessionExpired }: SavePlacePromptProps) {
-  const { places, suggestions, canEdit, create, remove, dismiss } = usePlaces();
+  const { places, suggestions, canEdit, create, remove, addPin, removePin, dismiss } = usePlaces();
   const suggestion = suggestionForStop(trip, 'end', suggestions, places, endAddress);
   const [hidden, setHidden] = useState(false);
   const [name, setName] = useState('');
@@ -27,9 +29,40 @@ export default function SavePlacePrompt({ trip, endAddress, onSessionExpired }: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<{ place: Place; drives: number; undone: boolean } | null>(null);
+  const [joined, setJoined] = useState<{ place: Place; pinId: string | null; undone: boolean } | null>(null);
 
   if (!canEdit) {
     return null;
+  }
+
+  if (joined !== null) {
+    return (
+      <div className="spot-prompt spot-prompt--done" role="status">
+        <p className="spot-prompt__done">
+          {joined.undone
+            ? `Took this spot off ${joined.place.name} again.`
+            : `Added this spot to ${joined.place.name}. Drives here now show ${joined.place.name}.`}
+        </p>
+        {!joined.undone && joined.pinId !== null ? (
+          <button
+            type="button"
+            className="btn btn--quiet spot-prompt__undo"
+            disabled={busy}
+            onClick={() => {
+              if (joined.pinId === null) return;
+              setBusy(true);
+              removePin(joined.place.id, joined.pinId)
+                .then(() => setJoined({ ...joined, undone: true }))
+                .catch(() => setError("Couldn't take the spot off. Try again."))
+                .finally(() => setBusy(false));
+            }}
+          >
+            Undo
+          </button>
+        ) : null}
+        {error !== null ? <p className="card-alert">{error}</p> : null}
+      </div>
+    );
   }
 
   if (saved !== null) {
@@ -72,8 +105,28 @@ export default function SavePlacePrompt({ trip, endAddress, onSessionExpired }: 
   function fail(caught: unknown, message: string) {
     if (caught instanceof SessionExpiredError) {
       onSessionExpired?.();
+    } else if (caught instanceof ApiError && caught.code === 'duplicate_address' && caught.detail !== null) {
+      setError(caught.detail);
     } else {
       setError(message);
+    }
+  }
+
+  const joinTo = suggestion.place_id ? (places.find((place) => place.id === suggestion.place_id) ?? null) : null;
+
+  async function join() {
+    if (suggestion === null || joinTo === null) return;
+    setBusy(true);
+    setError(null);
+    const before = new Set((joinTo.extra_pins ?? []).map((pin) => pin.id));
+    try {
+      const updated = await addPin(joinTo.id, { lat: suggestion.lat, lng: suggestion.lng });
+      const pin = (updated.extra_pins ?? []).find((item) => !before.has(item.id));
+      setJoined({ place: updated, pinId: pin?.id ?? null, undone: false });
+    } catch (caught) {
+      fail(caught, `Couldn't add the spot to ${joinTo.name}. Try again.`);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -107,6 +160,40 @@ export default function SavePlacePrompt({ trip, endAddress, onSessionExpired }: 
     } finally {
       setBusy(false);
     }
+  }
+
+  if (joinTo !== null) {
+    return (
+      <section className="spot-prompt" aria-labelledby={`${idBase}-title`}>
+        <p className="spot-prompt__title" id={`${idBase}-title`}>
+          This spot has the same address as {joinTo.name}. Add to {joinTo.name}?
+        </p>
+        {error !== null ? (
+          <p className="card-alert" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className="spot-prompt__actions">
+          <button
+            type="button"
+            className="btn btn--primary spot-prompt__save"
+            disabled={busy}
+            onClick={() => void join()}
+          >
+            {busy ? 'Adding…' : `Add to ${joinTo.name}`}
+          </button>
+          <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setHidden(true)}>
+            Not now
+          </button>
+          <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => void never()}>
+            Never here
+          </button>
+          <a className="spot-prompt__maps" href={spotMapsUrl(suggestion)} target="_blank" rel="noopener noreferrer">
+            Open in Maps
+          </a>
+        </div>
+      </section>
+    );
   }
 
   return (

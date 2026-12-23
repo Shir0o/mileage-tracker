@@ -7,7 +7,7 @@
 import { z } from 'zod';
 import { normalizeInstant } from '../lib/query';
 import { categorySchema, formatZodIssues, reviewStatusSchema } from '../lib/schemas';
-import { handleCreatePlace, handlePatchPlace, MAX_PLACES, type PlaceRow } from '../routes/places';
+import { handleCreatePlace, handlePatchPlace, MAX_PLACES, withPins, type PlaceRow } from '../routes/places';
 import { handleCreateTrip, handleDeleteTrip, handlePatchTrip } from '../routes/trips';
 import { OWNER_TENANT_ID, type Env, type TripRow } from '../types';
 
@@ -91,8 +91,9 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     title: 'List saved places',
     description:
       'List the places the owner has named (e.g. "Home", "Northgate Clinic"), with coordinates, ' +
-      'match radius in metres and an optional suggested category. Trips whose start or end is ' +
-      'within a place radius are shown under that name in the app.',
+      'match radius in metres and an optional suggested category. A place can hold more spots ' +
+      '(e.g. a second parking lot), listed in extra_pins. Trips whose start or end is within the ' +
+      'radius of any of its spots are shown under that name in the app.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: READ_ONLY_ANNOTATIONS,
   },
@@ -331,12 +332,14 @@ export async function callTool(env: Env, name: string, rawArgs: unknown): Promis
   }
   if (name === 'list_places') {
     const result = await env.DB.prepare(
-      `SELECT id, name, lat, lng, radius_m, address, suggested_category
+      `SELECT id, name, lat, lng, radius_m, address, suggested_category, created_at, updated_at
          FROM places WHERE owner_id = ? ORDER BY name COLLATE NOCASE ASC, id ASC LIMIT ?`,
     )
       .bind(OWNER_TENANT_ID, MAX_PLACES)
-      .all<Partial<PlaceRow>>();
-    const places = result.results ?? [];
+      .all<PlaceRow>();
+    const places = (await withPins(env, OWNER_TENANT_ID, result.results ?? [])).map(
+      ({ created_at: _created, updated_at: _updated, ...place }) => place,
+    );
     return toolOk({ places, count: places.length });
   }
   if (name === 'create_place' || name === 'update_place') {

@@ -314,7 +314,18 @@ export async function deleteTrip(id: string): Promise<void> {
 /** A category a saved place can suggest for drives that end there. */
 export type PlaceCategory = 'business' | 'commuting' | 'personal';
 
-/** A place the owner named; trip stops within `radius_m` of it show its name. */
+/** One more spot of a place, such as a second parking lot. */
+export interface PlacePin {
+  id: string;
+  lat: number;
+  lng: number;
+  radius_m: number;
+}
+
+/**
+ * A place the owner named; trip stops within `radius_m` of its pin, or of any
+ * of its `extra_pins`, show its name.
+ */
 export interface Place {
   id: string;
   name: string;
@@ -325,6 +336,16 @@ export interface Place {
   suggested_category: PlaceCategory | null;
   created_at: string;
   updated_at: string;
+  /** Older servers leave this out. */
+  extra_pins?: PlacePin[];
+}
+
+/** Every spot of a place: its own pin first, then its extra pins. */
+export function placeSpots(place: Place): { lat: number; lng: number; radius_m: number }[] {
+  return [
+    { lat: place.lat, lng: place.lng, radius_m: place.radius_m },
+    ...(place.extra_pins ?? []).map(({ lat, lng, radius_m }) => ({ lat, lng, radius_m })),
+  ];
 }
 
 export interface CreatePlacePayload {
@@ -373,6 +394,9 @@ export interface PlaceSuggestion {
   address: string | null;
   /** Other spellings the drives used, most used first. */
   other_addresses: string[];
+  /** The saved place with the same address, to add this spot to; older servers leave it out. */
+  place_id?: string | null;
+  place_name?: string | null;
 }
 
 export async function listPlaceSuggestions(): Promise<PlaceSuggestion[]> {
@@ -390,6 +414,23 @@ export async function dismissPlaceSuggestion(lat: number, lng: number): Promise<
 
 export async function deletePlace(id: string): Promise<void> {
   await requestJson<unknown>(`/api/places/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+/** Adds a spot to a place; returns the place with its spots. */
+export async function addPlacePin(
+  id: string,
+  pin: { lat: number; lng: number; radius_m?: number },
+): Promise<Place> {
+  return requestJson<Place>(`/api/places/${encodeURIComponent(id)}/pins`, {
+    method: 'POST',
+    body: JSON.stringify(pin),
+  });
+}
+
+export async function deletePlacePin(id: string, pinId: string): Promise<void> {
+  await requestJson<unknown>(`/api/places/${encodeURIComponent(id)}/pins/${encodeURIComponent(pinId)}`, {
+    method: 'DELETE',
+  });
 }
 
 export function getExportCsvUrl(year: number): string {

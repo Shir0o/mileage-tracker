@@ -1,4 +1,4 @@
-import type { Place, Trip } from './api';
+import { placeSpots, type Place, type Trip } from './api';
 
 const EARTH_RADIUS_M = 6_371_000;
 
@@ -16,7 +16,7 @@ export function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: 
   return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
-/** The nearest saved place whose radius covers the point, or null. */
+/** The saved place nearest the point among those with a spot whose radius covers it, or null. */
 export function placeFor(
   lat: number | null | undefined,
   lng: number | null | undefined,
@@ -28,10 +28,12 @@ export function placeFor(
   let best: Place | null = null;
   let bestDistance = Number.POSITIVE_INFINITY;
   for (const place of places) {
-    const distance = haversineMeters(lat, lng, place.lat, place.lng);
-    if (distance <= place.radius_m && distance < bestDistance) {
-      best = place;
-      bestDistance = distance;
+    for (const spot of placeSpots(place)) {
+      const distance = haversineMeters(lat, lng, spot.lat, spot.lng);
+      if (distance <= spot.radius_m && distance < bestDistance) {
+        best = place;
+        bestDistance = distance;
+      }
     }
   }
   return best;

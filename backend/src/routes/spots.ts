@@ -8,7 +8,7 @@
 
 import { z } from 'zod';
 import { apiError, json, readJsonBody } from '../lib/http';
-import type { PlacePoint } from '../lib/placeMatch';
+import { loadPins, spotsOf, type PlacePoint } from '../lib/placeMatch';
 import { formatZodIssues } from '../lib/schemas';
 import { suggestSpots, type DismissedSpot, type TripStops } from '../lib/spotSuggestions';
 import { OWNER_TENANT_ID, type Env } from '../types';
@@ -26,7 +26,7 @@ const dismissSchema = z
   .strict();
 
 async function loadSuggestions(env: Env, tenantId: string) {
-  const [trips, places, dismissed] = await Promise.all([
+  const [trips, places, pins, dismissed] = await Promise.all([
     env.DB.prepare(
       `SELECT id, started_at, ended_at, start_lat, start_lng, end_lat, end_lng,
               start_address, end_address, review_status
@@ -34,16 +34,21 @@ async function loadSuggestions(env: Env, tenantId: string) {
     )
       .bind(tenantId, MAX_TRIPS)
       .all<TripStops>(),
-    env.DB.prepare('SELECT lat, lng, radius_m, address FROM places WHERE owner_id = ?')
+    env.DB.prepare('SELECT id, name, lat, lng, radius_m, address FROM places WHERE owner_id = ?')
       .bind(tenantId)
-      .all<PlacePoint>(),
+      .all<PlacePoint & { id: string; name: string }>(),
+    loadPins(env, tenantId),
     env.DB.prepare('SELECT lat, lng FROM dismissed_spots WHERE owner_id = ?')
       .bind(tenantId)
       .all<DismissedSpot>(),
   ]);
   return {
     trips: trips.results ?? [],
-    suggestions: suggestSpots(trips.results ?? [], places.results ?? [], dismissed.results ?? []),
+    suggestions: suggestSpots(
+      trips.results ?? [],
+      spotsOf(places.results ?? [], pins),
+      dismissed.results ?? [],
+    ),
   };
 }
 

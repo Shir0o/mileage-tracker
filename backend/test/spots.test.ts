@@ -2,6 +2,8 @@ import { env, SELF } from 'cloudflare:test';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { resetAccessJwksCache } from '../src/auth';
+import { addressWords, sameAddress } from '../src/lib/address';
+import { spotsOf } from '../src/lib/placeMatch';
 import { addressKey, suggestSpots, type TripStops } from '../src/lib/spotSuggestions';
 import {
   BASE_URL,
@@ -68,6 +70,32 @@ describe('suggestSpots', () => {
     const home = { ...HOME, radius_m: 150, address: null };
     expect(suggestSpots(trips, [home], [CLINIC_LOT])).toEqual([]);
     expect(suggestSpots(trips.slice(0, 2), [], [])).toEqual([]);
+  });
+
+  it('treats any spot of a saved place as covered', () => {
+    const trips = [trip('a', 1, CLINIC), trip('b', 2, CLINIC), trip('c', 3, CLINIC)];
+    const place = { id: 'p', name: 'Far', lat: 47.7, lng: -122.4, radius_m: 150, address: null };
+    const spots = spotsOf([place], [{ place_id: 'p', lat: CLINIC.lat, lng: CLINIC.lng, radius_m: 150 }]);
+    expect(suggestSpots(trips, spots, [HOME]).length).toBe(0);
+    expect(suggestSpots(trips, spotsOf([place], []), [HOME]).length).toBe(1);
+  });
+
+  it('names the saved place with the same address so the spot can join it', () => {
+    const trips = [trip('a', 1, CLINIC), trip('b', 2, CLINIC), trip('c', 3, CLINIC)];
+    const place = { id: 'p', name: 'Clinic', lat: 47.7, lng: -122.4, radius_m: 150, address: '2 Pine St Seattle, WA 98101' };
+    const [clinic] = suggestSpots(trips, spotsOf([place], []), [HOME]);
+    expect(clinic).toMatchObject({ place_id: 'p', place_name: 'Clinic' });
+    const [plain] = suggestSpots(trips, [], [HOME]);
+    expect(plain).toMatchObject({ place_id: null, place_name: null });
+  });
+
+  it('compares whole addresses loosely', () => {
+    expect(addressWords('1 Elm Street, Springfield, CO 80301, USA')).toEqual(['1', 'elm', 'st', 'springfield', 'co', '80301']);
+    expect(sameAddress('1 Elm St Springfield, CO 80301', '1 ELM STREET, Springfield, CO 80301, United States')).toBe(true);
+    expect(sameAddress('1 Elm St, Springfield', '1 Elm St, Springfield, CO 80301')).toBe(true);
+    expect(sameAddress('1 Elm St, Springfield', '10 Elm St, Springfield')).toBe(false);
+    expect(sameAddress('Elm Park', 'Elm Park Springfield')).toBe(false);
+    expect(sameAddress(null, '1 Elm St')).toBe(false);
   });
 
   it('compares addresses by street line and town', () => {

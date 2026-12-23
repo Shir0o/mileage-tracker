@@ -52,6 +52,17 @@ describe('placeFor', () => {
     expect(placeFor(home.lat, home.lng, [far, near])).toBe(near);
   });
 
+  it('matches any spot of a place that holds more than one', () => {
+    const campus = makePlace({
+      id: 'campus',
+      name: 'Campus',
+      extra_pins: [{ id: 'lot', lat: home.lat + 0.004, lng: home.lng, radius_m: 150 }],
+    });
+    expect(placeFor(home.lat + 0.004, home.lng, [campus])).toBe(campus);
+    expect(placeFor(home.lat, home.lng, [campus])).toBe(campus);
+    expect(placeFor(home.lat + 0.002, home.lng, [campus])).toBeNull();
+  });
+
   it('returns null without coordinates or places', () => {
     expect(placeFor(null, null, [home])).toBeNull();
     expect(placeFor(undefined, 1, [home])).toBeNull();
