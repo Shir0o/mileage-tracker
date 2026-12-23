@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
+  addPlacePin,
   createPlace,
   deletePlace,
+  deletePlacePin,
   dismissPlaceSuggestion,
   listPlaceSuggestions,
   listPlaces,
@@ -78,14 +80,48 @@ export default function PlacesProvider({ children }: { children: ReactNode }) {
     refreshSuggestions();
   }, [refreshSuggestions]);
 
+  const addPin = useCallback(
+    async (id: string, pin: { lat: number; lng: number; radius_m?: number }) => {
+      const place = await addPlacePin(id, pin);
+      setPlaces((current) => current.map((item) => (item.id === id ? place : item)));
+      refreshSuggestions();
+      return place;
+    },
+    [refreshSuggestions],
+  );
+
+  const removePin = useCallback(
+    async (id: string, pinId: string) => {
+      await deletePlacePin(id, pinId);
+      setPlaces((current) =>
+        current.map((item) =>
+          item.id === id ? { ...item, extra_pins: (item.extra_pins ?? []).filter((pin) => pin.id !== pinId) } : item,
+        ),
+      );
+      refreshSuggestions();
+    },
+    [refreshSuggestions],
+  );
+
   const dismiss = useCallback(async (suggestion: PlaceSuggestion) => {
     await dismissPlaceSuggestion(suggestion.lat, suggestion.lng);
     setSuggestions((current) => current.filter((item) => item.key !== suggestion.key));
   }, []);
 
   const value = useMemo<PlacesValue>(
-    () => ({ places, canEdit: true, create, update, remove, suggestions, dismiss, refreshSuggestions }),
-    [places, create, update, remove, suggestions, dismiss, refreshSuggestions],
+    () => ({
+      places,
+      canEdit: true,
+      create,
+      update,
+      remove,
+      addPin,
+      removePin,
+      suggestions,
+      dismiss,
+      refreshSuggestions,
+    }),
+    [places, create, update, remove, addPin, removePin, suggestions, dismiss, refreshSuggestions],
   );
   return <PlacesContext.Provider value={value}>{children}</PlacesContext.Provider>;
 }

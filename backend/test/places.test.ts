@@ -1,4 +1,4 @@
-import { SELF } from 'cloudflare:test';
+import { env, SELF } from 'cloudflare:test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { resetAccessJwksCache } from '../src/auth';
@@ -6,6 +6,8 @@ import {
   BASE_URL,
   createAccessKey,
   expectApiError,
+  getTripRow,
+  seedTrip,
   signAccessJwt,
   TEST_TEAM_DOMAIN,
   type TestAccessKey,
@@ -46,8 +48,12 @@ function post(body: unknown, email?: string): Promise<Response> {
   return api('/api/places', { method: 'POST', body: JSON.stringify(body) }, email);
 }
 
+let addressNumber = 1000;
+
+/** Places can't share an address, so each Home-like place gets its own house number. */
 async function create(body: Record<string, unknown>, email?: string): Promise<Record<string, unknown>> {
-  const response = await post(body, email);
+  const unique = body.address === HOME.address ? { ...body, address: `${addressNumber++} Alder Ave, Seattle, WA` } : body;
+  const response = await post(unique, email);
   expect(response.status).toBe(201);
   return (await response.json()) as Record<string, unknown>;
 }
@@ -69,7 +75,13 @@ describe('places auth', () => {
 describe('POST /api/places', () => {
   it('creates a place with defaults', async () => {
     const place = await create(HOME);
-    expect(place).toMatchObject({ ...HOME, radius_m: 150, suggested_category: null });
+    expect(place).toMatchObject({
+      ...HOME,
+      address: expect.stringMatching(/^\d+ Alder Ave, Seattle, WA$/),
+      radius_m: 150,
+      suggested_category: null,
+      extra_pins: [],
+    });
     expect(place.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(typeof place.created_at).toBe('string');
     expect(place.updated_at).toBe(place.created_at);
@@ -171,5 +183,67 @@ describe('DELETE /api/places/:id', () => {
     expect(response.status).toBe(204);
     expect(await response.text()).toBe('');
     await expectApiError(await del(), 404, 'place_not_found');
+  });
+});
+
+describe('one address, one place', () => {
+  it('refuses a second place with the same address, however it is written', async () => {
+    const campus = await create({ name: 'Campus', lat: 40, lng: -105, address: '77 North Example Blvd Springfield, CO 80301' });
+    const error = await expectApiError(
+      await post({ name: 'Campus 2', lat: 40.003, lng: -105, address: '77 N Example Boulevard, Springfield, CO 80301, USA' }),
+      409,
+      'duplicate_address',
+    );
+    expect(error.details).toEqual({ place_id: campus.id, place_name: 'Campus' });
+    await create({ name: 'Next door', lat: 40.004, lng: -105, address: '79 N Example Blvd, Springfield, CO 80301' });
+  });
+
+  it('refuses to change an address to another place address', async () => {
+    const first = await create({ name: 'First', lat: 41, lng: -105, address: '5 Sample Ln, Springfield, CO' });
+    const second = await create({ name: 'Second', lat: 41.01, lng: -105, address: '6 Sample Ln, Springfield, CO' });
+    const patch = (id: unknown, address: string) =>
+      api(`/api/places/${id as string}`, { method: 'PATCH', body: JSON.stringify({ address }) });
+    await expectApiError(await patch(second.id, '5 Sample Lane Springfield, CO'), 409, 'duplicate_address');
+    expect((await patch(first.id, '5 Sample Lane, Springfield, CO')).status).toBe(200);
+  });
+});
+
+describe('extra spots', () => {
+  it('adds, lists and removes a spot, and removing the place removes its spots but no trips', async () => {
+    const place = await create({ name: 'Lots', lat: 42, lng: -105, radius_m: 200, address: '8 Lot Rd, Springfield, CO' });
+    const pins = `/api/places/${place.id as string}/pins`;
+
+    const added = await api(pins, { method: 'POST', body: JSON.stringify({ lat: 42.004, lng: -105 }) });
+    expect(added.status).toBe(201);
+    const withPin = (await added.json()) as { extra_pins: { id: string; lat: number; radius_m: number }[] };
+    expect(withPin.extra_pins).toMatchObject([{ lat: 42.004, radius_m: 200 }]);
+
+    const listed = (await (await api('/api/places')).json()) as { places: { id: string; extra_pins: unknown[] }[] };
+    expect(listed.places.find((entry) => entry.id === place.id)?.extra_pins).toHaveLength(1);
+
+    await expectApiError(await api(pins, { method: 'POST', body: JSON.stringify({ lat: 99, lng: 0 }) }), 400, 'validation_error');
+    await expectApiError(await api(pins, { method: 'GET' }), 405, 'method_not_allowed');
+    await expectApiError(
+      await api(pins, { method: 'POST', body: JSON.stringify({ lat: 1, lng: 1 }) }, 'places-intruder@example.com'),
+      404,
+      'place_not_found',
+    );
+    const pinId = withPin.extra_pins[0]!.id;
+    await expectApiError(
+      await api(`${pins}/${pinId}`, { method: 'DELETE' }, 'places-intruder@example.com'),
+      404,
+      'pin_not_found',
+    );
+    expect((await api(`${pins}/${pinId}`, { method: 'DELETE' })).status).toBe(204);
+    await expectApiError(await api(`${pins}/${pinId}`, { method: 'DELETE' }), 404, 'pin_not_found');
+
+    await api(pins, { method: 'POST', body: JSON.stringify({ lat: 42.005, lng: -105 }) });
+    const trip = await seedTrip({ end_lat: 42.005, end_lng: -105, end_address: 'As driven' });
+    expect((await api(`/api/places/${place.id as string}`, { method: 'DELETE' })).status).toBe(204);
+    const left = await env.DB.prepare('SELECT COUNT(*) AS n FROM place_pins WHERE place_id = ?')
+      .bind(place.id as string)
+      .first<{ n: number }>();
+    expect(left?.n).toBe(0);
+    expect(await getTripRow(trip.id)).toMatchObject({ end_address: 'As driven', end_lat: 42.005 });
   });
 });

@@ -1,6 +1,7 @@
 /**
  * Server-side saved-place matching, mirroring `pwa/src/places.ts`: a point
- * belongs to the nearest saved place whose radius covers it.
+ * belongs to the nearest saved place with a spot whose radius covers it. A
+ * place's own lat/lng/radius_m is its first spot; `place_pins` holds the rest.
  */
 
 import type { Env } from '../types';
@@ -49,6 +50,49 @@ export function placeFor<T extends PlacePoint>(
   return best;
 }
 
+/** A place's extra spot, as stored in `place_pins`. */
+export interface PinRow {
+  id: string;
+  place_id: string;
+  lat: number;
+  lng: number;
+  radius_m: number;
+}
+
+/** One spot of a saved place, carrying the place it belongs to. */
+export type PlaceSpot<T> = PlacePoint & { place: T };
+
+/** Every spot of every place: each place's own pin, then its extra pins. */
+export function spotsOf<T extends PlacePoint & { id: string }>(
+  places: readonly T[],
+  pins: readonly Pick<PinRow, 'place_id' | 'lat' | 'lng' | 'radius_m'>[],
+): PlaceSpot<T>[] {
+  const byId = new Map(places.map((place) => [place.id, place]));
+  const spots: PlaceSpot<T>[] = places.map((place) => ({
+    lat: place.lat,
+    lng: place.lng,
+    radius_m: place.radius_m,
+    address: place.address,
+    place,
+  }));
+  for (const pin of pins) {
+    const place = byId.get(pin.place_id);
+    if (place === undefined) continue;
+    spots.push({ lat: pin.lat, lng: pin.lng, radius_m: pin.radius_m, address: place.address, place });
+  }
+  return spots;
+}
+
+/** The owner's extra pins. */
+export async function loadPins(env: Env, tenantId: string): Promise<PinRow[]> {
+  const result = await env.DB.prepare(
+    'SELECT id, place_id, lat, lng, radius_m FROM place_pins WHERE owner_id = ? ORDER BY created_at ASC, id ASC',
+  )
+    .bind(tenantId)
+    .all<PinRow>();
+  return result.results ?? [];
+}
+
 interface StopCoordinates {
   start_lat?: number | null;
   start_lng?: number | null;
@@ -61,8 +105,8 @@ interface StopCoordinates {
 /**
  * The start and end addresses a new trip should be stored with: a stop inside
  * a saved place that has an address takes that address; any other stop keeps
- * the address it came with. Only places with an address are read, and nothing
- * is read when the trip has no coordinates.
+ * the address it came with. Any spot of a place counts. Only places with an
+ * address are read, and nothing is read when the trip has no coordinates.
  */
 export async function addressesFromPlaces(
   env: Env,
@@ -75,13 +119,14 @@ export async function addressesFromPlaces(
   if (!hasStart && !hasEnd) return fallback;
 
   const result = await env.DB.prepare(
-    `SELECT lat, lng, radius_m, address FROM places
+    `SELECT id, lat, lng, radius_m, address FROM places
       WHERE owner_id = ? AND address IS NOT NULL AND trim(address) <> ''`,
   )
     .bind(tenantId)
-    .all<PlacePoint>();
-  const places = result.results ?? [];
-  if (places.length === 0) return fallback;
+    .all<PlacePoint & { id: string }>();
+  const saved = result.results ?? [];
+  if (saved.length === 0) return fallback;
+  const places = spotsOf(saved, await loadPins(env, tenantId));
 
   const start = placeFor(trip.start_lat, trip.start_lng, places);
   const end = placeFor(trip.end_lat, trip.end_lng, places);

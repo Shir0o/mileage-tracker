@@ -295,10 +295,45 @@
 
 .places__saved-list li {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 10px;
   padding: 9px 0;
   border-top: 1px solid var(--hairline);
+}
+
+.places__saved-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.places__saved-spots {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.places__remove {
+  flex: none;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 0.8125rem;
+}
+
+/* A suggested spot with a saved place's address: one line and one button. */
+.places__join {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  grid-column: 2 / -1;
+}
+
+.places__join-text {
+  flex: 1 1 220px;
+  margin: 0;
+  font-size: 0.875rem;
 }
 
 .places__saved-name {
@@ -340,5 +375,10 @@
 
   .places__meta a {
     margin-left: 0;
+  }
+
+  .places__join {
+    grid-column: 3 / -1;
+    padding-top: 18px;
   }
 }

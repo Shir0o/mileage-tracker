@@ -6,10 +6,23 @@
  * joins the spot whose drives use the same address. Spots with at least
  * `MIN_SPOT_DRIVES` distinct drives, that no saved place covers and that the
  * owner hasn't dismissed, are suggested, busiest first. Spots made only of
- * address-only stops are left out: a saved place needs a pin.
+ * address-only stops are left out: a saved place needs a pin. A spot whose
+ * address reads the same as a saved place's names that place, so the app can
+ * offer to add the spot to it instead of saving a second place.
  */
 
+import { sameAddress } from './address';
 import { haversineMeters, placeFor, type PlacePoint } from './placeMatch';
+
+/** The saved place a spot belongs to, when the caller knows it. */
+export interface SavedPlaceRef {
+  id: string;
+  name: string;
+  address: string | null;
+}
+
+/** A spot of a saved place: any spot covers the stops inside it. */
+export type SavedSpot = PlacePoint & { place?: SavedPlaceRef };
 
 /** Stops this close together are one spot. */
 export const SPOT_RADIUS_M = 100;
@@ -52,6 +65,9 @@ export interface SpotSuggestion {
   address: string | null;
   /** Other spellings of the address the drives used, most used first (up to 3). */
   other_addresses: string[];
+  /** The saved place with the same address, if any: add this spot to it. */
+  place_id: string | null;
+  place_name: string | null;
 }
 
 const WORDS: Record<string, string> = {
@@ -188,9 +204,13 @@ function addressesByUse(stops: readonly Stop[]): string[] {
 /** Suggested places, busiest first. */
 export function suggestSpots(
   trips: readonly TripStops[],
-  places: readonly PlacePoint[],
+  places: readonly SavedSpot[],
   dismissed: readonly DismissedSpot[],
 ): SpotSuggestion[] {
+  const saved = new Map<string, SavedPlaceRef>();
+  for (const spot of places) {
+    if (spot.place !== undefined && spot.place.address !== null) saved.set(spot.place.id, spot.place);
+  }
   const stops = stopsOf(trips);
   const clusters = cluster(stops);
 
@@ -228,6 +248,8 @@ export function suggestSpots(
       if (stop.at > last) last = stop.at;
     }
     const [address = null, ...others] = addressesByUse(item.stops);
+    const sameAs =
+      address === null ? undefined : [...saved.values()].find((place) => sameAddress(place.address, address));
     suggestions.push({
       key: `${item.lat.toFixed(4)},${item.lng.toFixed(4)}`,
       lat: Math.round(item.lat * 1e6) / 1e6,
@@ -238,6 +260,8 @@ export function suggestSpots(
       last_at: last,
       address,
       other_addresses: others.filter((text) => text !== address).slice(0, 3),
+      place_id: sameAs?.id ?? null,
+      place_name: sameAs?.name ?? null,
     });
   }
   return suggestions

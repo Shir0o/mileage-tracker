@@ -8,6 +8,10 @@ export interface PlacesValue {
   create: (payload: CreatePlacePayload) => Promise<Place>;
   update: (id: string, payload: UpdatePlacePayload) => Promise<Place>;
   remove: (id: string) => Promise<void>;
+  /** Adds a spot (e.g. a second parking lot) to a saved place. */
+  addPin: (id: string, pin: { lat: number; lng: number; radius_m?: number }) => Promise<Place>;
+  /** Removes one of a place's extra spots. */
+  removePin: (id: string, pinId: string) => Promise<void>;
   /** Spots many drives start or end at that no saved place covers, busiest first. */
   suggestions: readonly PlaceSuggestion[];
   /** Never suggest this spot again. */
@@ -24,6 +28,8 @@ export const PlacesContext = createContext<PlacesValue>({
   create: unavailable,
   update: unavailable,
   remove: unavailable,
+  addPin: unavailable,
+  removePin: unavailable,
   suggestions: [],
   dismiss: unavailable,
   refreshSuggestions: () => {},

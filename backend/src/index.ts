@@ -13,6 +13,8 @@
  *   GET   /api/export/summary     Per-year export ledger (Cloudflare Access)
  *   GET|POST /api/places          Saved place labels (Cloudflare Access)
  *   PATCH|DELETE /api/places/:id  Edit or remove a saved place (Cloudflare Access)
+ *   POST /api/places/:id/pins     Add a spot to a saved place (Cloudflare Access)
+ *   DELETE /api/places/:id/pins/:pinId  Remove a place's extra spot (Cloudflare Access)
  *   GET /api/places/suggestions   Places to save, from the owner's drives (Cloudflare Access)
  *   POST /api/places/suggestions/dismiss  Never suggest a spot again (Cloudflare Access)
  *   GET /api/ingest/review-summary  Counts for the phone's daily reminder (bearer token)
@@ -41,7 +43,14 @@ import { mcpHandler } from './mcp/server';
 import { apiError, methodNotAllowed } from './lib/http';
 import { handleExportCsv, handleExportSummary } from './routes/exportImport';
 import { handleIngestTrip, handleIngestTripRoute } from './routes/ingest';
-import { handleCreatePlace, handleDeletePlace, handleListPlaces, handlePatchPlace } from './routes/places';
+import {
+  handleCreatePin,
+  handleCreatePlace,
+  handleDeletePin,
+  handleDeletePlace,
+  handleListPlaces,
+  handlePatchPlace,
+} from './routes/places';
 import { handleDismissPlaceSuggestion, handleListPlaceSuggestions, handleReviewSummary } from './routes/spots';
 import {
   handleDeleteTempoRecords,
@@ -63,6 +72,8 @@ const INGEST_TRIP_PATH = /^\/api\/ingest\/trips\/([^/]+)(\/route)?$/;
 const TRIP_BATCH_PATH = '/api/trips/batch';
 const TRIP_PATH = /^\/api\/trips\/([^/]+)$/;
 const PLACE_PATH = /^\/api\/places\/([^/]+)$/;
+const PLACE_PINS_PATH = /^\/api\/places\/([^/]+)\/pins$/;
+const PLACE_PIN_PATH = /^\/api\/places\/([^/]+)\/pins\/([^/]+)$/;
 const TEMPO_PATHS = new Set(['/api/tempo/status', '/api/tempo/sync', '/api/tempo/records']);
 /** Paths the OAuth provider owns; never let them fall through to the SPA. */
 const OAUTH_PATHS = new Set(['/mcp', '/token', '/register']);
@@ -248,6 +259,42 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
       return methodNotAllowed(['POST']);
     }
     return handleDismissPlaceSuggestion(request, env, auth.tenantId);
+  }
+
+  const pinsMatch = PLACE_PINS_PATH.exec(pathname);
+  if (pinsMatch !== null) {
+    const auth = await authenticateAccess(request, env);
+    if (auth instanceof Response) {
+      return auth;
+    }
+    if (request.method !== 'POST') {
+      return methodNotAllowed(['POST']);
+    }
+    const id = decodePathSegment(pinsMatch[1]);
+    if (typeof id !== 'string') {
+      return id;
+    }
+    return handleCreatePin(request, env, id, auth.tenantId);
+  }
+
+  const pinMatch = PLACE_PIN_PATH.exec(pathname);
+  if (pinMatch !== null) {
+    const auth = await authenticateAccess(request, env);
+    if (auth instanceof Response) {
+      return auth;
+    }
+    if (request.method !== 'DELETE') {
+      return methodNotAllowed(['DELETE']);
+    }
+    const id = decodePathSegment(pinMatch[1]);
+    if (typeof id !== 'string') {
+      return id;
+    }
+    const pinId = decodePathSegment(pinMatch[2]);
+    if (typeof pinId !== 'string') {
+      return pinId;
+    }
+    return handleDeletePin(env, id, pinId, auth.tenantId);
   }
 
   const placeMatch = PLACE_PATH.exec(pathname);
