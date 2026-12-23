@@ -50,10 +50,12 @@ export default function ReviewedDrives({ year, active, onSessionExpired }: Revie
   const { places } = usePlaces();
   const [filter, setFilter] = useState<TripCategory | 'all'>('all');
   const [result, setResult] = useState<DrivesState>({ status: 'loading' });
+  const [reloadKey, setReloadKey] = useState(0);
   const [moreFailed, setMoreFailed] = useState<string | null>(null);
-  const key = `${year}:${filter}`;
+  const queryKey = `${year}:${filter}`;
+  const requestKey = `${queryKey}:${reloadKey}`;
   const state: DrivesState =
-    result.status !== 'loading' && result.key === key ? result : { status: 'loading' };
+    result.status !== 'loading' && result.key === requestKey ? result : { status: 'loading' };
 
   const params = {
     review_status: 'reviewed' as const,
@@ -68,7 +70,7 @@ export default function ReviewedDrives({ year, active, onSessionExpired }: Revie
       return;
     }
     let cancelled = false;
-    const requested = `${year}:${filter}`;
+    const requested = `${year}:${filter}:${reloadKey}`;
     listTrips({
       review_status: 'reviewed',
       from: `${year}-01-01`,
@@ -102,7 +104,15 @@ export default function ReviewedDrives({ year, active, onSessionExpired }: Revie
     };
     // onSessionExpired is a fresh arrow each render; the fetch depends on the query only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, year, filter]);
+  }, [active, year, filter, reloadKey]);
+
+  function retryLoad() {
+    if (state.status !== 'failed') {
+      return;
+    }
+    setMoreFailed(null);
+    setReloadKey((value) => value + 1);
+  }
 
   async function loadMore() {
     if (state.status !== 'ready' || state.nextCursor === null || state.loadingMore) {
@@ -124,7 +134,7 @@ export default function ReviewedDrives({ year, active, onSessionExpired }: Revie
         return;
       }
       setResult({ ...state, loadingMore: false });
-      setMoreFailed(key);
+      setMoreFailed(queryKey);
     }
   }
 
@@ -154,7 +164,12 @@ export default function ReviewedDrives({ year, active, onSessionExpired }: Revie
       ) : null}
 
       {state.status === 'failed' ? (
-        <p className="drives__note">{describeFailure('load')}</p>
+        <div className="state state--error" role="alert">
+          <p>{describeFailure('load')}</p>
+          <button type="button" className="btn btn--primary" onClick={retryLoad}>
+            Try again
+          </button>
+        </div>
       ) : null}
 
       {state.status === 'ready' && state.trips.length === 0 ? (
@@ -198,7 +213,7 @@ export default function ReviewedDrives({ year, active, onSessionExpired }: Revie
               </tbody>
             </table>
           </div>
-          {moreFailed === key ? (
+          {moreFailed === queryKey ? (
             <p className="drives__note" role="alert">
               {describeFailure('loadMore')}
             </p>
