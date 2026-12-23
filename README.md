@@ -134,6 +134,17 @@ cd pwa && npm run build
 cd ../backend && npm run deploy
 ```
 
+### 4. Deploy on merge (GitHub Actions)
+
+`.github/workflows/deploy.yml` deploys automatically after CI passes on a push to `main`. It checks out the commit CI tested, builds the PWA, applies new D1 migrations (printing a Time Travel bookmark first so the database can be restored with `npx wrangler d1 time-travel restore mileage-tracker --bookmark=<bookmark>`), then runs `wrangler deploy`. Run it by hand from **Actions → Deploy → Run workflow**.
+
+It needs two repository secrets under **Settings → Secrets and variables → Actions**:
+
+- `CLOUDFLARE_API_TOKEN`: a Cloudflare API token from the **Edit Cloudflare Workers** template, with **Account → D1 → Edit** added, scoped to your account.
+- `CLOUDFLARE_ACCOUNT_ID`: your Cloudflare account id.
+
+Without them the workflow skips with a notice instead of failing. Worker secrets set with `wrangler secret put` are kept across deploys.
+
 ---
 
 ## Cloudflare Access Policies (Protect vs. Bypass)
