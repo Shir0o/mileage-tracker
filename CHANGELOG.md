@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.2](https://github.com/Shir0o/mileage-tracker/compare/v0.22.1...v0.22.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **ui:** add retry action to ledger error states ([#132](https://github.com/Shir0o/mileage-tracker/issues/132)) ([e7a7714](https://github.com/Shir0o/mileage-tracker/commit/e7a77146af2419c0aadab5fcef0051d180b8dc8d))
+
 ## [0.22.1](https://github.com/Shir0o/mileage-tracker/compare/v0.22.0...v0.22.1) (2026-12-23)
 
 
