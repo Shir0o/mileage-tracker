@@ -5,6 +5,7 @@ interface SWCore {
   CACHE_NAME: string;
   classifyRequest(r: { url: string; method: string; mode?: string }, origin: string): string;
   isCacheableResponse(r: unknown): boolean;
+  isCacheableAsset(r: unknown): boolean;
   isOldCache(name: string): boolean;
 }
 const core = (globalThis as unknown as { SWCore: SWCore }).SWCore;
@@ -54,6 +55,13 @@ describe('service worker routing', () => {
     expect(core.isCacheableResponse(res({ url: origin + '/cdn-cgi/access/login' }))).toBe(false);
     expect(core.isCacheableResponse(res({ cc: 'no-store' }))).toBe(false);
     expect(core.isCacheableResponse(null)).toBe(false);
+  });
+
+  it('never stores the HTML fallback in place of a missing asset', () => {
+    const asset = (type: string) => ({ ...res(), headers: new Headers({ 'Content-Type': type }) });
+    expect(core.isCacheableAsset(asset('text/javascript'))).toBe(true);
+    expect(core.isCacheableAsset(asset('text/html; charset=utf-8'))).toBe(false);
+    expect(core.isCacheableAsset(res({ status: 404 }))).toBe(false);
   });
 
   it('deletes only older versions of its own caches', () => {

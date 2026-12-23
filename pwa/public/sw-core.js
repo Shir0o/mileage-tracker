@@ -55,6 +55,14 @@
     return true;
   }
 
+  // A missing /assets/ file is answered with the app's HTML page (single-page
+  // fallback). Storing that would keep serving a page where a script belongs.
+  function isCacheableAsset(response) {
+    if (!isCacheableResponse(response)) return false;
+    var type = response.headers && response.headers.get('Content-Type');
+    return !(type && /text\/html/i.test(type));
+  }
+
   function isOldCache(name) {
     return name.indexOf(CACHE_PREFIX) === 0 && name !== CACHE_NAME;
   }
@@ -66,6 +74,7 @@
     PRECACHE_URLS: PRECACHE_URLS,
     classifyRequest: classifyRequest,
     isCacheableResponse: isCacheableResponse,
+    isCacheableAsset: isCacheableAsset,
     isOldCache: isOldCache,
   };
 })(typeof self !== 'undefined' ? self : globalThis);

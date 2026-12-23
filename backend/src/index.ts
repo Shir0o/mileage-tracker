@@ -3,6 +3,7 @@
  *
  * Route map:
  *   PUT   /api/ingest/trips/:id   Android uploads (bearer token)
+ *   PUT   /api/ingest/trips/:id/route  Add a missing route to an uploaded trip (bearer token)
  *   GET   /api/trips              Review queue + history (Cloudflare Access)
  *   POST  /api/trips              Add a missed trip by hand (Cloudflare Access)
  *   PATCH /api/trips/batch        Bulk review of up to 200 trips, or Undo (Cloudflare Access)
@@ -41,7 +42,7 @@ import { MCP_SCOPES, handleAuthorize } from './mcp/authorize';
 import { mcpHandler } from './mcp/server';
 import { apiError, methodNotAllowed } from './lib/http';
 import { handleExportCsv, handleExportSummary } from './routes/exportImport';
-import { handleIngestTrip } from './routes/ingest';
+import { handleIngestTrip, handleIngestTripRoute } from './routes/ingest';
 import {
   handleCreatePin,
   handleCreatePlace,
@@ -67,7 +68,7 @@ import {
 import { runScheduledTempoSync } from './tempo/sync';
 import type { Env } from './types';
 
-const INGEST_TRIP_PATH = /^\/api\/ingest\/trips\/([^/]+)$/;
+const INGEST_TRIP_PATH = /^\/api\/ingest\/trips\/([^/]+)(\/route)?$/;
 const TRIP_BATCH_PATH = '/api/trips/batch';
 const TRIP_PATH = /^\/api\/trips\/([^/]+)$/;
 const PLACE_PATH = /^\/api\/places\/([^/]+)$/;
@@ -142,7 +143,9 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
     if (typeof id !== 'string') {
       return id;
     }
-    return handleIngestTrip(request, env, id);
+    return ingestMatch[2] === undefined
+      ? handleIngestTrip(request, env, id)
+      : handleIngestTripRoute(request, env, id);
   }
 
   if (pathname === '/api/ingest/review-summary') {

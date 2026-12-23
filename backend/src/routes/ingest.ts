@@ -6,6 +6,9 @@
  * already exists (and, in particular, never clobbers human-reviewed tax edits).
  * A phone-captured stop inside a saved place that has an address is stored
  * with that address instead of the phone's guess; existing rows never change.
+ *
+ * `PUT /api/ingest/trips/:id/route` adds the recorded route to a trip that was
+ * uploaded before the phone sent routes. It only fills an empty route.
  */
 
 import { z } from 'zod';
@@ -122,4 +125,48 @@ export async function handleIngestTrip(request: Request, env: Env, rawId: string
 
   const inserted = (result.meta.changes ?? 0) > 0;
   return json({ id, inserted }, { status: 200 });
+}
+
+const ingestRouteSchema = z
+  .object({
+    // Encoded polylines only use the characters "?" (63) to "~" (126).
+    encoded_polyline: z.string().min(1).max(200_000).regex(/^[?-~]+$/),
+  })
+  .strict();
+
+/**
+ * Fills in a missing route on an existing trip and touches nothing else: not
+ * miles, category or review state, and never a route that is already there. A
+ * deleted trip stays deleted, so the phone is told `no_trip` with a 200.
+ */
+export async function handleIngestTripRoute(request: Request, env: Env, rawId: string): Promise<Response> {
+  const id = rawId.trim();
+  if (id.length === 0 || id.length > MAX_ID_LENGTH) {
+    return apiError(400, 'invalid_id', 'Trip id must be between 1 and 128 characters');
+  }
+
+  const body = await readJsonBody(request);
+  if (!body.ok) {
+    return apiError(400, 'invalid_json', 'Request body must be valid JSON');
+  }
+
+  const parsed = ingestRouteSchema.safeParse(body.value);
+  if (!parsed.success) {
+    return apiError(400, 'validation_error', 'Route payload failed validation', {
+      issues: formatZodIssues(parsed.error),
+    });
+  }
+
+  const result = await env.DB.prepare(
+    'UPDATE trips SET encoded_polyline = ? WHERE id = ? AND owner_id = ? AND encoded_polyline IS NULL',
+  )
+    .bind(parsed.data.encoded_polyline, id, OWNER_TENANT_ID)
+    .run();
+  if ((result.meta.changes ?? 0) > 0) {
+    return json({ id, route: 'added' });
+  }
+  const existing = await env.DB.prepare('SELECT 1 FROM trips WHERE id = ? AND owner_id = ?')
+    .bind(id, OWNER_TENANT_ID)
+    .first();
+  return json({ id, route: existing === null ? 'no_trip' : 'exists' });
 }

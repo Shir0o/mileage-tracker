@@ -17,7 +17,9 @@
   background: var(--bg);
 }
 
-.route-map__canvas {
+/* Two classes, so MapLibre's own `.maplibregl-map { position: relative }`, which
+   loads later, cannot win and collapse the map to zero height. */
+.route-map__frame .route-map__canvas {
   position: absolute;
   inset: 0;
 }
@@ -77,6 +79,12 @@
 
 .route-map__zoom button + button {
   border-top: 1px solid var(--hairline);
+}
+
+.route-map__note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
 }
 
 .route-map__hide,

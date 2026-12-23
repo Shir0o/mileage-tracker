@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.22.0](https://github.com/Shir0o/mileage-tracker/compare/v0.21.0...v0.22.0) (2026-12-23)
+
+
+### Features
+
+* **pwa:** suggest saved places from a Google Timeline export ([#125](https://github.com/Shir0o/mileage-tracker/issues/125)) ([8aea5f8](https://github.com/Shir0o/mileage-tracker/commit/8aea5f82a94dfcdc3b4c92049d3dac791c7f9d7d))
+* suggest places from your own drives, and a daily review reminder ([#128](https://github.com/Shir0o/mileage-tracker/issues/128)) ([ff01efa](https://github.com/Shir0o/mileage-tracker/commit/ff01efa34c4f78d14e599a65b43d29fbcba37b5d))
+
 ## [0.21.0](https://github.com/Shir0o/mileage-tracker/compare/v0.20.1...v0.21.0) (2026-12-22)
 
 

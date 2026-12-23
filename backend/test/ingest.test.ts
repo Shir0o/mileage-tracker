@@ -346,3 +346,61 @@ describe('PUT /api/ingest/trips/:id persistence', () => {
     expect(response.headers.get('Allow')).toBe('PUT');
   });
 });
+
+describe('PUT /api/ingest/trips/:id/route', () => {
+  const ROUTE = '_p~iF~ps|U_ulLnnqC_mqNvxq`@';
+  const putRoute = (body: unknown, token: string = TEST_INGEST_TOKEN) =>
+    SELF.fetch(`${BASE_URL}/api/ingest/trips/${TRIP_ID}/route`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+    });
+
+  it('requires the ingest token and PUT', async () => {
+    await expectApiError(await putRoute({ encoded_polyline: ROUTE }, 'nope'), 401, 'unauthorized');
+    const get = await SELF.fetch(`${BASE_URL}/api/ingest/trips/${TRIP_ID}/route`);
+    expect(get.status).toBe(405);
+  });
+
+  it('fills a missing route and changes nothing else, even on a reviewed trip', async () => {
+    await putIngestTrip(TRIP_ID, buildIngestPayload());
+    await env.DB.prepare(
+      `UPDATE trips SET review_status = 'reviewed', category = 'business', distance_miles = 4.2,
+              purpose_note = 'kept', reviewed_at = '2026-03-02T00:00:00.000Z' WHERE id = ?`,
+    )
+      .bind(TRIP_ID)
+      .run();
+    const before = await getTripRow(TRIP_ID);
+
+    const response = await putRoute({ encoded_polyline: ROUTE });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ id: TRIP_ID, route: 'added' });
+    expect(await getTripRow(TRIP_ID)).toEqual({ ...before, encoded_polyline: ROUTE });
+  });
+
+  it('never replaces a route that is already there', async () => {
+    await putIngestTrip(TRIP_ID, buildIngestPayload({ encoded_polyline: ROUTE }));
+    const response = await putRoute({ encoded_polyline: '_p~iF~ps|U' });
+    expect(await response.json()).toEqual({ id: TRIP_ID, route: 'exists' });
+    expect(await getTripRow(TRIP_ID)).toMatchObject({ encoded_polyline: ROUTE });
+  });
+
+  it('does not bring back a deleted trip', async () => {
+    const response = await putRoute({ encoded_polyline: ROUTE });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ id: TRIP_ID, route: 'no_trip' });
+    expect(await getTripRow(TRIP_ID)).toBeNull();
+  });
+
+  it('rejects anything that is not an encoded polyline or carries other fields', async () => {
+    await putIngestTrip(TRIP_ID, buildIngestPayload());
+    await expectApiError(await putRoute({ encoded_polyline: '' }), 400, 'validation_error');
+    await expectApiError(await putRoute({ encoded_polyline: 'not a route' }), 400, 'validation_error');
+    await expectApiError(
+      await putRoute({ encoded_polyline: ROUTE, distance_miles: 1 }),
+      400,
+      'validation_error',
+    );
+    expect(await getTripRow(TRIP_ID)).toMatchObject({ encoded_polyline: null });
+  });
+});
