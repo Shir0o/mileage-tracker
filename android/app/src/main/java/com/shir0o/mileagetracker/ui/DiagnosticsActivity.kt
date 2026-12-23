@@ -599,6 +599,9 @@ private fun HomeScreen(
             }
         }
 
+        item { SectionLabel("Reminders", Modifier.padding(top = 8.dp)) }
+        item { ReviewReminderCard() }
+
         item { SectionLabel("Sync server", Modifier.padding(top = 8.dp)) }
         item {
             WhiteCard(contentPadding = PaddingValues(16.dp)) { syncServerForm() }

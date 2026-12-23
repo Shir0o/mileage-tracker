@@ -359,6 +359,35 @@ export async function updatePlace(id: string, payload: UpdatePlacePayload): Prom
   });
 }
 
+/** A spot many drives start or end at that no saved place covers yet. */
+export interface PlaceSuggestion {
+  key: string;
+  lat: number;
+  lng: number;
+  /** Stops within this many metres of the centre belong to the spot. */
+  radius_m: number;
+  drive_count: number;
+  unreviewed_count: number;
+  last_at: string;
+  /** The address those drives use most. */
+  address: string | null;
+  /** Other spellings the drives used, most used first. */
+  other_addresses: string[];
+}
+
+export async function listPlaceSuggestions(): Promise<PlaceSuggestion[]> {
+  const result = await requestJson<{ suggestions?: PlaceSuggestion[] }>('/api/places/suggestions');
+  return result?.suggestions ?? [];
+}
+
+/** Never suggest the spot at this point again. */
+export async function dismissPlaceSuggestion(lat: number, lng: number): Promise<void> {
+  await requestJson<unknown>('/api/places/suggestions/dismiss', {
+    method: 'POST',
+    body: JSON.stringify({ lat, lng }),
+  });
+}
+
 export async function deletePlace(id: string): Promise<void> {
   await requestJson<unknown>(`/api/places/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }

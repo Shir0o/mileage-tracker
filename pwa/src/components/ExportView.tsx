@@ -10,7 +10,9 @@ import {
 } from '../api';
 import ReviewedDrives from './ReviewedDrives';
 import { useMediaQuery } from '../useMediaQuery';
+import { usePlaces } from '../placesContext';
 import './ExportView.css';
+import './PlaceSuggestions.css';
 
 /** Matches the desktop breakpoint in styles.css. */
 const DESKTOP_QUERY = '(min-width: 1024px)';
@@ -81,9 +83,12 @@ interface ExportViewProps {
   active?: boolean;
   /** Sends the owner to the review queue when a year still has drives to review. */
   onReviewDrives?: () => void;
+  /** Opens the Places screen; the row is left out without it. */
+  onOpenPlaces?: () => void;
 }
 
-export default function ExportView({ active = true, onReviewDrives }: ExportViewProps) {
+export default function ExportView({ active = true, onReviewDrives, onOpenPlaces }: ExportViewProps) {
+  const savedPlaces = usePlaces();
   const [year, setYear] = useState<number>(CURRENT_YEAR);
   const [ledger, setLedger] = useState<LedgerState>({ status: 'loading' });
   const [downloading, setDownloading] = useState(false);
@@ -197,6 +202,31 @@ export default function ExportView({ active = true, onReviewDrives }: ExportView
           </div>
         )}
       </div>
+
+      {onOpenPlaces !== undefined && !sessionExpired ? (
+        <button type="button" className="places-row" onClick={onOpenPlaces}>
+          <span className="places-row__icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" />
+              <circle cx="12" cy="10" r="2.5" />
+            </svg>
+          </span>
+          <span className="places-row__text">
+            <span className="places-row__title">Places</span>
+            <span className="places-row__detail">
+              {savedPlaces.places.length} saved · {savedPlaces.suggestions.length} suggested from your drives
+            </span>
+          </span>
+          {savedPlaces.suggestions.length > 0 ? (
+            <span className="places-row__badge" aria-hidden="true">
+              {savedPlaces.suggestions.length}
+            </span>
+          ) : null}
+          <svg className="places-row__chevron" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M9 18l6-6-6-6" />
+          </svg>
+        </button>
+      ) : null}
 
       {sessionExpired ? (
         <div className="state state--session" role="alert">

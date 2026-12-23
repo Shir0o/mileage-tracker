@@ -3,11 +3,13 @@ import type { Trip } from './api';
 import ReviewQueue, { type AddedTrip } from './components/ReviewQueue';
 import ExportView from './components/ExportView';
 import AddTripScreen from './components/AddTripScreen';
-import TimelineAddresses from './components/TimelineAddresses';
+import PlacesScreen from './components/PlacesScreen';
 import PlacesProvider from './PlacesProvider';
 import { PRIVACY_POLICY_URL } from './privacy';
 
-type Tab = 'trips' | 'export' | 'add' | 'addresses';
+type Tab = 'trips' | 'export' | 'add';
+/** Places opens from Ledger and isn't a tab of its own. */
+type View = Tab | 'places';
 
 const ICON_PROPS = {
   width: 22,
@@ -43,16 +45,6 @@ const TABS: ReadonlyArray<{ id: Tab; label: string; icon: ReactNode }> = [
     ),
   },
   {
-    id: 'addresses',
-    label: 'Addresses',
-    icon: (
-      <svg {...ICON_PROPS}>
-        <path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" />
-        <circle cx="12" cy="10" r="2.5" />
-      </svg>
-    ),
-  },
-  {
     id: 'add',
     label: 'Add trip',
     icon: (
@@ -75,14 +67,12 @@ export default function App() {
 }
 
 function AppShell() {
-  const [tab, setTab] = useState<Tab>('trips');
+  const [tab, setTab] = useState<View>('trips');
   /**
    * The add screen mounts on first visit: its form reads the default vehicle
    * once, and by then the queue has usually reported the newest drive's.
    */
   const [addMounted, setAddMounted] = useState(false);
-  /** The address check mounts on first visit, then stays so a loaded file survives tab switches. */
-  const [addressesMounted, setAddressesMounted] = useState(false);
   /** The Unreviewed queue's own count ("5", or "200+" while older pages remain). */
   const [toReview, setToReview] = useState<string | null>(null);
   /** Vehicle of the last drive added by hand, to prefill the next one. */
@@ -95,9 +85,6 @@ function AppShell() {
   function selectTab(next: Tab) {
     if (next === 'add') {
       setAddMounted(true);
-    }
-    if (next === 'addresses') {
-      setAddressesMounted(true);
     }
     setTab(next);
   }
@@ -123,10 +110,14 @@ function AppShell() {
           />
         </div>
         <div className="app-view app-view--wide" hidden={tab !== 'export'}>
-          <ExportView active={tab === 'export'} onReviewDrives={() => setTab('trips')} />
+          <ExportView
+            active={tab === 'export'}
+            onReviewDrives={() => setTab('trips')}
+            onOpenPlaces={() => setTab('places')}
+          />
         </div>
-        <div className="app-view app-view--wide" hidden={tab !== 'addresses'}>
-          {addressesMounted ? <TimelineAddresses /> : null}
+        <div className="app-view app-view--wide" hidden={tab !== 'places'}>
+          {tab === 'places' ? <PlacesScreen onBack={() => setTab('export')} /> : null}
         </div>
         <div className="app-view app-view--wide" hidden={tab !== 'add'}>
           {addMounted ? (
@@ -161,7 +152,7 @@ function AppShell() {
               key={id}
               type="button"
               className="tab-button"
-              aria-current={tab === id ? 'page' : undefined}
+              aria-current={tab === id || (tab === 'places' && id === 'export') ? 'page' : undefined}
               onClick={() => selectTab(id)}
             >
               {icon}

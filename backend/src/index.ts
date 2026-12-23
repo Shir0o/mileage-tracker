@@ -12,6 +12,9 @@
  *   GET   /api/export/summary     Per-year export ledger (Cloudflare Access)
  *   GET|POST /api/places          Saved place labels (Cloudflare Access)
  *   PATCH|DELETE /api/places/:id  Edit or remove a saved place (Cloudflare Access)
+ *   GET /api/places/suggestions   Places to save, from the owner's drives (Cloudflare Access)
+ *   POST /api/places/suggestions/dismiss  Never suggest a spot again (Cloudflare Access)
+ *   GET /api/ingest/review-summary  Counts for the phone's daily reminder (bearer token)
  *   GET   /api/tempo/status       Tempo (Google Drive) sync state (Cloudflare Access)
  *   POST  /api/tempo/sync         Sync the Tempo log from Google Drive now (Cloudflare Access, owner)
  *   GET   /api/tempo/records      Tempo records overlapping ?from&to (Cloudflare Access)
@@ -38,6 +41,7 @@ import { apiError, methodNotAllowed } from './lib/http';
 import { handleExportCsv, handleExportSummary } from './routes/exportImport';
 import { handleIngestTrip } from './routes/ingest';
 import { handleCreatePlace, handleDeletePlace, handleListPlaces, handlePatchPlace } from './routes/places';
+import { handleDismissPlaceSuggestion, handleListPlaceSuggestions, handleReviewSummary } from './routes/spots';
 import {
   handleDeleteTempoRecords,
   handleListTempoRecords,
@@ -130,6 +134,17 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
     return handleIngestTrip(request, env, id);
   }
 
+  if (pathname === '/api/ingest/review-summary') {
+    if (request.method !== 'GET') {
+      return methodNotAllowed(['GET']);
+    }
+    const unauthorized = requireIngestAuth(request, env);
+    if (unauthorized !== null) {
+      return unauthorized;
+    }
+    return handleReviewSummary(env);
+  }
+
   if (pathname.startsWith('/api/ingest/')) {
     return apiError(404, 'not_found', 'Not found');
   }
@@ -212,6 +227,24 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
       return methodNotAllowed(['GET', 'POST']);
     }
     return handleListPlaces(env, auth.tenantId);
+  }
+
+  // Before the `:id` route, which would otherwise read "suggestions" as a place id.
+  if (pathname === '/api/places/suggestions' || pathname === '/api/places/suggestions/dismiss') {
+    const auth = await authenticateAccess(request, env);
+    if (auth instanceof Response) {
+      return auth;
+    }
+    if (pathname === '/api/places/suggestions') {
+      if (request.method !== 'GET') {
+        return methodNotAllowed(['GET']);
+      }
+      return handleListPlaceSuggestions(env, auth.tenantId);
+    }
+    if (request.method !== 'POST') {
+      return methodNotAllowed(['POST']);
+    }
+    return handleDismissPlaceSuggestion(request, env, auth.tenantId);
   }
 
   const placeMatch = PLACE_PATH.exec(pathname);

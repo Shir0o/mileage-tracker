@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
-import { createTrip, fetchExportSummary, listTrips, type Trip } from '../src/api';
+import { createTrip, fetchExportSummary, listPlaceSuggestions, listTrips, type Trip } from '../src/api';
 import { PRIVACY_POLICY_URL } from '../src/privacy';
 
 vi.mock('../src/api', async (importOriginal) => {
@@ -11,6 +11,8 @@ vi.mock('../src/api', async (importOriginal) => {
     ...actual,
     listTrips: vi.fn(),
     listPlaces: vi.fn().mockResolvedValue([]),
+    listPlaceSuggestions: vi.fn(),
+    dismissPlaceSuggestion: vi.fn(),
     createPlace: vi.fn(),
     updatePlace: vi.fn(),
     deletePlace: vi.fn(),
@@ -90,7 +92,7 @@ describe('App', () => {
     expect(await screen.findByRole('button', { name: 'Review, 2 to review' })).toBeInTheDocument();
   });
 
-  it('offers Review, Ledger, Addresses and Add trip tabs and shows the add screen on demand', async () => {
+  it('offers Review, Ledger and Add trip tabs and shows the add screen on demand', async () => {
     const user = userEvent.setup();
     vi.mocked(listTrips).mockResolvedValue({ trips: [], next_cursor: null });
 
@@ -100,7 +102,6 @@ describe('App', () => {
     expect(within(nav).getAllByRole('button').map((button) => button.textContent)).toEqual([
       'Review',
       'Ledger',
-      'Addresses',
       'Add trip',
     ]);
     expect(screen.getByRole('button', { name: 'Review' })).toHaveAttribute('aria-current', 'page');
@@ -110,6 +111,35 @@ describe('App', () => {
 
     expect(screen.getByRole('button', { name: 'Add trip' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('heading', { level: 1, name: 'Add a missed drive' })).toBeInTheDocument();
+  });
+
+  it('opens Places from Ledger and goes back', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listTrips).mockResolvedValue({ trips: [], next_cursor: null });
+    vi.mocked(listPlaceSuggestions).mockResolvedValue([
+      {
+        key: '33.7400,-117.8800',
+        lat: 33.74,
+        lng: -117.88,
+        radius_m: 100,
+        drive_count: 7,
+        unreviewed_count: 0,
+        last_at: '2026-12-18T18:00:00.000Z',
+        address: '500 Example Blvd, Springfield, CO 80301',
+        other_addresses: [],
+      },
+    ]);
+
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: 'Ledger' }));
+    await user.click(await screen.findByRole('button', { name: /^Places/ }));
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Places' })).toBeInTheDocument();
+    expect(await screen.findByDisplayValue('500 Example Blvd, Springfield, CO 80301')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ledger', current: 'page' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Ledger', current: false }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Ledger' })).toBeInTheDocument();
   });
 
   it('moves from the caught-up screen to the ledger or the add screen', async () => {

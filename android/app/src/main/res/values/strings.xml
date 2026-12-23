@@ -10,4 +10,9 @@
     <string name="notification_recording_title">Recording trip</string>
     <string name="notification_paused_title">Trip paused</string>
     <string name="notification_stop_action">Stop trip</string>
+
+    <string name="channel_review_reminder_name">Daily review reminder</string>
+    <string name="channel_review_reminder_description">Once a day, when drives are waiting for review.</string>
+    <string name="review_reminder_open_action">Review now</string>
+    <string name="review_reminder_tomorrow_action">Tomorrow</string>
 </resources>
