@@ -91,6 +91,7 @@ export default function ExportView({ active = true, onReviewDrives, onOpenPlaces
   const savedPlaces = usePlaces();
   const [year, setYear] = useState<number>(CURRENT_YEAR);
   const [ledger, setLedger] = useState<LedgerState>({ status: 'loading' });
+  const [summaryAttempt, setSummaryAttempt] = useState(0);
   const [downloading, setDownloading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -124,7 +125,16 @@ export default function ExportView({ active = true, onReviewDrives, onOpenPlaces
     return () => {
       cancelled = true;
     };
-  }, [active]);
+  }, [active, summaryAttempt]);
+
+  function retrySummary() {
+    if (ledger.status !== 'failed' || !active) {
+      return;
+    }
+    setSessionExpired(false);
+    setLedger({ status: 'loading' });
+    setSummaryAttempt((attempt) => attempt + 1);
+  }
 
   // The years on offer are the years that hold drives, plus the current one.
   const years =
@@ -251,7 +261,12 @@ export default function ExportView({ active = true, onReviewDrives, onOpenPlaces
             ) : null}
 
             {ledger.status === 'failed' ? (
-              <p className="ledger__note">{describeFailure('exportSummary')}</p>
+              <div className="ledger__note">
+                <p role="status">{describeFailure('exportSummary')}</p>
+                <button type="button" className="btn btn--quiet" onClick={retrySummary}>
+                  Try again
+                </button>
+              </div>
             ) : null}
 
             {summary !== null && reviewed !== undefined ? (

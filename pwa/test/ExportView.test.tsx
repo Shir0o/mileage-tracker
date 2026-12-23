@@ -209,16 +209,29 @@ describe('ExportView', () => {
     expect(onReviewDrives).toHaveBeenCalledTimes(1);
   });
 
-  it('still offers the download when the totals cannot be read', async () => {
-    vi.mocked(fetchExportSummary).mockRejectedValue(new Error('Request failed (500)'));
+  it('still offers the download when the totals cannot be read and retries them', async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchExportSummary)
+      .mockRejectedValueOnce(new Error('Request failed (500)'))
+      .mockResolvedValueOnce([makeYear()]);
 
     render(<ExportView />);
 
-    expect(
-      await screen.findByText("Couldn't load this year's totals. You can still download the CSV."),
-    ).toBeInTheDocument();
+    const message = await screen.findByText(
+      "Couldn't load this year's totals. You can still download the CSV.",
+    );
+    expect(message).toBeInTheDocument();
+    expect(message.closest('[role="status"]')).not.toBeNull();
     expect(screen.getByRole('button', { name: `Download ${CURRENT_YEAR} CSV` })).toBeEnabled();
     expect(screen.getByRole('button', { name: String(CURRENT_YEAR - 4) })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText(`Business miles in ${CURRENT_YEAR}`)).toBeInTheDocument();
+    expect(fetchExportSummary).toHaveBeenCalledTimes(2);
+    expect(
+      screen.queryByText("Couldn't load this year's totals. You can still download the CSV."),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -250,6 +263,28 @@ function reviewedTrip(overrides: Partial<Trip> = {}): Trip {
 }
 
 describe('ExportView reviewed drives (desktop)', () => {
+  it('shows an accessible alert and retries when reviewed drives fail to load', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listTrips)
+      .mockRejectedValueOnce(new Error('Request failed (500)'))
+      .mockResolvedValueOnce({ trips: [reviewedTrip()], next_cursor: null });
+
+    render(<ExportView />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent("Couldn't load your drives. Try again.");
+    expect(screen.queryByText(/request failed/i)).not.toBeInTheDocument();
+
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }));
+
+    const table = await screen.findByRole('table', {
+      name: `Reviewed drives in ${CURRENT_YEAR}`,
+    });
+    expect(within(table).getByText('Home → Westfield Depot')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(listTrips).toHaveBeenCalledTimes(2);
+  });
+
   it('lists the year\'s reviewed drives and filters by category', async () => {
     const user = userEvent.setup();
     vi.mocked(listTrips).mockResolvedValue({ trips: [reviewedTrip()], next_cursor: null });
