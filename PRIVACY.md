@@ -24,7 +24,7 @@ Mileage Tracker does not sell your personal information, does not share it for c
 
 | Category | Examples | Where it lives |
 | --- | --- | --- |
-| Precise location | Start/end coordinates, periodic GPS fixes, timestamps, distance | Encrypted local app database; uploaded to your Cloudflare Worker/D1 when a trip syncs |
+| Precise location | Start/end coordinates, periodic GPS fixes and the simplified route line made from them, timestamps, distance | Encrypted local app database; uploaded to your Cloudflare Worker/D1 when a trip syncs |
 | Addresses | Start/end street addresses from reverse geocoding or manual entry | Local database; your Worker/D1 |
 | Trip details | Vehicle label, category, purpose note, review status, timestamps | Local database; your Worker/D1 |
 | Paired device identifier | Bluetooth MAC address of a paired car head unit | Local database only; not uploaded |

@@ -1,3 +1,4 @@
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { useEffect, useRef, useState } from 'react';
 import { attemptChunkReload, clearChunkReload } from '../chunkRecovery';
 import { decodePolyline } from '../polyline';
@@ -18,12 +19,22 @@ export interface RouteMapProps {
   onHide?: () => void;
 }
 
-/** Route as [lng, lat] pairs for MapLibre. */
-export function routeCoordinates(p: RouteMapProps): Array<[number, number]> {
-  if (p.encodedPolyline) {
-    const pts = decodePolyline(p.encodedPolyline);
-    if (pts.length >= 2) return pts.map(([lat, lng]) => [lng, lat]);
-  }
+type DriveLine = Pick<
+  RouteMapProps,
+  'startLat' | 'startLng' | 'endLat' | 'endLng' | 'encodedPolyline'
+>;
+
+/** The recorded route as [lng, lat] pairs for MapLibre, or null when none was saved. */
+export function recordedRoute(encodedPolyline: string | null): Array<[number, number]> | null {
+  if (!encodedPolyline) return null;
+  const pts = decodePolyline(encodedPolyline);
+  return pts.length >= 2 ? pts.map(([lat, lng]) => [lng, lat]) : null;
+}
+
+/** What the map must fit: the recorded route, else just the known ends. */
+export function routeCoordinates(p: DriveLine): Array<[number, number]> {
+  const route = recordedRoute(p.encodedPolyline);
+  if (route) return route;
   const out: Array<[number, number]> = [];
   if (p.startLat !== null && p.startLng !== null) out.push([p.startLng, p.startLat]);
   if (p.endLat !== null && p.endLng !== null) out.push([p.endLng, p.endLat]);
@@ -42,6 +53,7 @@ export default function RouteMap(props: RouteMapProps) {
     typeof IntersectionObserver === 'undefined',
   );
   const { startLat, startLng, endLat, endLng, encodedPolyline } = props;
+  const hasRoute = recordedRoute(encodedPolyline) !== null;
 
   useEffect(() => {
     const el = boxRef.current;
@@ -71,6 +83,9 @@ export default function RouteMap(props: RouteMapProps) {
           import('maplibre-gl/dist/maplibre-gl.css'),
         ]);
         const gl = maplibre;
+        // MapLibre looks for its worker beside its own file, which the bundler
+        // does not emit; without this every map fails to load.
+        gl.setWorkerUrl(workerUrl);
         if (cancelled) return;
         clearChunkReload();
         if (!boxRef.current || coords.length === 0) return;
@@ -99,26 +114,27 @@ export default function RouteMap(props: RouteMapProps) {
         });
         map.on('load', () => {
           if (cancelled) return;
-          const isPolyline = coords.length > 2 || Boolean(encodedPolyline && coords.length >= 2);
-          map.addSource('route', {
-            type: 'geojson',
-            data: {
-              type: 'Feature',
-              properties: {},
-              geometry: { type: 'LineString', coordinates: coords },
-            },
-          });
-          map.addLayer({
-            id: 'route-line',
-            type: 'line',
-            source: 'route',
-            layout: { 'line-cap': 'round', 'line-join': 'round' },
-            paint: {
-              'line-color': ACCENT,
-              'line-width': 4.5,
-              ...(isPolyline ? {} : { 'line-dasharray': [2, 2] }),
-            },
-          });
+          // Only a recorded route gets a line: a guess must not look like one.
+          if (hasRoute) {
+            map.addSource('route', {
+              type: 'geojson',
+              data: {
+                type: 'Feature',
+                properties: {},
+                geometry: { type: 'LineString', coordinates: coords },
+              },
+            });
+            map.addLayer({
+              id: 'route-line',
+              type: 'line',
+              source: 'route',
+              layout: { 'line-cap': 'round', 'line-join': 'round' },
+              paint: {
+                'line-color': ACCENT,
+                'line-width': 4.5,
+              },
+            });
+          }
           const first = coords[0];
           const last = coords[coords.length - 1];
           const stops = [
@@ -170,10 +186,10 @@ export default function RouteMap(props: RouteMapProps) {
       mapRef.current = null;
       remove?.();
     };
-  }, [visible, startLat, startLng, endLat, endLng, encodedPolyline]);
+  }, [visible, startLat, startLng, endLat, endLng, encodedPolyline, hasRoute]);
 
   const label = [
-    'Route map',
+    hasRoute ? 'Route map' : 'Map of start and end',
     startLabel ? `from ${startLabel}` : null,
     endLabel ? `to ${endLabel}` : null,
   ]
@@ -214,6 +230,9 @@ export default function RouteMap(props: RouteMapProps) {
           </div>
         )}
       </div>
+      {hasRoute || status === 'error' ? null : (
+        <p className="route-map__note">No route saved. Showing start and end only.</p>
+      )}
       {onHide ? (
         <button type="button" className="route-map__hide" onClick={onHide}>
           Hide maps
