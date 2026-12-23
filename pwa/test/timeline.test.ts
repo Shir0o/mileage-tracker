@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { parseLatLng, parseTimeline, parseTimelineText, timelineMapsUrl, TimelineFormatError } from '../src/timeline';
+import {
+  parseLatLng,
+  parseTimeline,
+  parseTimelineText,
+  semanticLabel,
+  timelineMapsUrl,
+  TimelineFormatError,
+} from '../src/timeline';
 
 describe('parseLatLng', () => {
   it('reads the device, iOS and plain forms', () => {
@@ -66,6 +73,7 @@ describe('parseTimeline', () => {
         place_id: 'ChIJclinic',
         name: null,
         address: null,
+        semantic_type: 'UNKNOWN',
       },
     ]);
   });
@@ -137,5 +145,31 @@ describe('timelineMapsUrl', () => {
     expect(timelineMapsUrl({ lat: 33.1, lng: -117.2, place_id: 'ChIJx' })).toBe(
       'https://www.google.com/maps/search/?api=1&query=33.1%2C-117.2&query_place_id=ChIJx',
     );
+  });
+});
+
+describe('semanticLabel', () => {
+  it('reads Home and Work in every export spelling', () => {
+    expect(semanticLabel('HOME')).toBe('Home');
+    expect(semanticLabel('INFERRED_HOME')).toBe('Home');
+    expect(semanticLabel('TYPE_WORK')).toBe('Work');
+    expect(semanticLabel('Work')).toBe('Work');
+    expect(semanticLabel('UNKNOWN')).toBeNull();
+    expect(semanticLabel('SEARCHED_ADDRESS')).toBeNull();
+    expect(semanticLabel(null)).toBeNull();
+  });
+
+  it('is carried on Takeout visits', () => {
+    const parsed = parseTimeline({
+      timelineObjects: [
+        {
+          placeVisit: {
+            location: { latitudeE7: 337455000, longitudeE7: -1178677000, semanticType: 'TYPE_HOME' },
+            duration: { startTimestamp: '2026-12-10T18:25:00Z', endTimestamp: '2026-12-10T19:40:00Z' },
+          },
+        },
+      ],
+    });
+    expect(parsed.visits[0].semantic_type).toBe('TYPE_HOME');
   });
 });

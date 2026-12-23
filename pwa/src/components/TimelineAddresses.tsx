@@ -2,7 +2,13 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { SessionExpiredError, listTrips, updateTrip, type Trip, type UpdateTripPayload } from '../api';
 import { usePlaces } from '../placesContext';
 import { lookUpAll, MAX_LOOKUPS_PER_RUN } from '../reverseGeocode';
-import { parseTimelineText, timelineMapsUrl, TimelineFormatError, type ParsedTimeline } from '../timeline';
+import {
+  parseTimelineText,
+  timelineMapsUrl,
+  TimelineFormatError,
+  type ParsedTimeline,
+  type TimelineVisit,
+} from '../timeline';
 import {
   matchTimelineStops,
   proposeChanges,
@@ -13,6 +19,7 @@ import {
   type StopMatch,
 } from '../timelineMatch';
 import { formatDateTime } from './reviewFormat';
+import TimelinePlaces, { type LookupState } from './TimelinePlaces';
 import './TimelineAddresses.css';
 
 const HEADING_ID = 'timeline-heading';
@@ -93,9 +100,11 @@ export default function TimelineAddresses() {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   /** Addresses looked up so far, by `visitLookupKey`. */
   const [looked, setLooked] = useState<ReadonlyMap<string, string>>(new Map());
-  const [lookup, setLookup] = useState<{ running: boolean; done: number; total: number; failed: number } | null>(
-    null,
-  );
+  /** Place names OpenStreetMap gave in those lookups, by `visitLookupKey`. */
+  const [lookedNames, setLookedNames] = useState<ReadonlyMap<string, string>>(new Map());
+  const [lookup, setLookup] = useState<LookupState | null>(null);
+  /** Which card started the lookups, so only that one shows their progress. */
+  const [lookupScope, setLookupScope] = useState<'addresses' | 'places'>('addresses');
   /** Keys the owner has ticked; seeded with the suggested ones. */
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   /** Addresses as edited on screen, by change key. */
@@ -139,6 +148,7 @@ export default function TimelineAddresses() {
     seededRef.current = new Set();
     setLoaded(null);
     setLooked(new Map());
+    setLookedNames(new Map());
     setLookup(null);
     setSelected(new Set());
     setEdits(new Map());
@@ -175,23 +185,26 @@ export default function TimelineAddresses() {
     }
   }
 
-  async function runLookups() {
-    const points = pendingLookups;
-    if (points.length === 0) {
+  async function runLookups(points: readonly TimelineVisit[], scope: 'addresses' | 'places') {
+    if (points.length === 0 || lookup?.running) {
       return;
     }
+    setLookupScope(scope);
     const controller = new AbortController();
     abortRef.current = controller;
     const total = Math.min(points.length, MAX_LOOKUPS_PER_RUN);
     setLookup({ running: true, done: 0, total, failed: 0 });
     const result = await lookUpAll(
       points,
-      (visit, address) => {
+      (visit, address, name) => {
         if (controller.signal.aborted) {
           return;
         }
         if (address !== null) {
           setLooked((current) => new Map(current).set(visitLookupKey(visit), address));
+        }
+        if (name !== null) {
+          setLookedNames((current) => new Map(current).set(visitLookupKey(visit), name));
         }
         setLookup((current) => (current === null ? current : { ...current, done: current.done + 1 }));
       },
@@ -297,6 +310,8 @@ export default function TimelineAddresses() {
   }
 
   const busy = phase.status === 'reading' || phase.status === 'applying' || phase.status === 'undoing';
+  const addressLookup = lookupScope === 'addresses' ? lookup : null;
+  const otherLookupRunning = lookup?.running === true && lookupScope !== 'addresses';
   const matchedDrives = loaded === null ? 0 : new Set(loaded.matches.map((match) => match.trip.id)).size;
 
   return (
@@ -304,7 +319,7 @@ export default function TimelineAddresses() {
       <div className="page-head">
         <h1 id={HEADING_ID}>Check addresses</h1>
         <p className="page-head__summary">
-          Correct drive addresses with the places in your Google Maps Timeline
+          Correct drive addresses and save places you go often, from your Google Maps Timeline
         </p>
       </div>
 
@@ -340,26 +355,31 @@ export default function TimelineAddresses() {
             . {plural(matchedDrives, 'drive')} of {loaded.tripCount} in that time matched a visit.
           </p>
 
-          {pendingLookups.length > 0 || lookup?.running ? (
+          {pendingLookups.length > 0 || addressLookup?.running ? (
             <div className="timeline__lookup">
               <p>
-                {lookup?.running
-                  ? `Looking up addresses… ${lookup.done} of ${lookup.total}`
+                {addressLookup?.running
+                  ? `Looking up addresses… ${addressLookup.done} of ${addressLookup.total}`
                   : `${plural(pendingLookups.length, 'place')} still need${pendingLookups.length === 1 ? 's' : ''} a street address. The export gives only the place's location, so the address is looked up on OpenStreetMap, about one a second.`}
               </p>
-              {lookup?.running ? (
+              {addressLookup?.running ? (
                 <button type="button" className="btn btn--quiet" onClick={stopLookups}>
                   Stop
                 </button>
               ) : (
-                <button type="button" className="btn btn--quiet" disabled={busy} onClick={() => void runLookups()}>
+                <button
+                  type="button"
+                  className="btn btn--quiet"
+                  disabled={busy || otherLookupRunning}
+                  onClick={() => void runLookups(pendingLookups, 'addresses')}
+                >
                   Look up {plural(Math.min(pendingLookups.length, MAX_LOOKUPS_PER_RUN), 'address')}
                 </button>
               )}
             </div>
           ) : null}
-          {lookup !== null && !lookup.running && lookup.failed > 0 ? (
-            <p className="timeline__note">{plural(lookup.failed, 'lookup')} failed. You can try those again.</p>
+          {addressLookup !== null && !addressLookup.running && addressLookup.failed > 0 ? (
+            <p className="timeline__note">{plural(addressLookup.failed, 'lookup')} failed. You can try those again.</p>
           ) : null}
 
           {applied !== null ? (
@@ -450,6 +470,20 @@ export default function TimelineAddresses() {
             </>
           )}
         </div>
+      ) : null}
+
+      {loaded !== null ? (
+        <TimelinePlaces
+          matches={loaded.matches}
+          visits={loaded.timeline.visits}
+          looked={looked}
+          lookedNames={lookedNames}
+          lookup={lookupScope === 'places' ? lookup : null}
+          busy={busy}
+          lookupBlocked={lookup?.running === true && lookupScope !== 'places'}
+          onLookUp={(visits) => void runLookups(visits, 'places')}
+          onStopLookup={stopLookups}
+        />
       ) : null}
     </section>
   );

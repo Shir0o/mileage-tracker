@@ -1,8 +1,10 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import TimelineAddresses from '../src/components/TimelineAddresses';
-import { listTrips, updateTrip, type Trip } from '../src/api';
+import { listTrips, updateTrip, type Place, type Trip } from '../src/api';
+import { PlacesContext, type PlacesValue } from '../src/placesContext';
 
 vi.mock('../src/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/api')>();
@@ -141,5 +143,114 @@ describe('TimelineAddresses', () => {
     await user.upload(screen.getByLabelText('Choose Timeline file'), timelineFile({ hello: 'world' }));
     expect(await screen.findByRole('alert')).toHaveTextContent("doesn't look like a Google Timeline export");
     expect(listTrips).not.toHaveBeenCalled();
+  });
+});
+
+describe('TimelineAddresses place suggestions', () => {
+  const days = [10, 11, 12, 13, 14];
+  const drives: Trip[] = days.map((day) => ({
+    ...trip,
+    id: `trip-${day}`,
+    started_at: `2026-12-${day}T18:00:00.000Z`,
+    ended_at: `2026-12-${day}T18:28:00.000Z`,
+    end_address: '1200 Clinic Way, Springfield, CO 80301, USA',
+  }));
+  const clinicVisits = {
+    timelineObjects: days.map((day) => ({
+      placeVisit: {
+        location: {
+          latitudeE7: 337455000,
+          longitudeE7: -1178677000,
+          placeId: 'ChIJclinic',
+          name: 'Northgate Clinic',
+          address: '1200 Clinic Way, Springfield, CO 80301, USA',
+        },
+        duration: { startTimestamp: `2026-12-${day}T18:25:00Z`, endTimestamp: `2026-12-${day}T19:40:00Z` },
+      },
+    })),
+  };
+
+  function Harness({ create, remove }: { create: PlacesValue['create']; remove: PlacesValue['remove'] }) {
+    const [places, setPlaces] = useState<Place[]>([]);
+    const value: PlacesValue = {
+      places,
+      canEdit: true,
+      create: async (payload) => {
+        const created = await create(payload);
+        setPlaces((current) => [...current, created]);
+        return created;
+      },
+      update: () => Promise.reject(new Error('unused')),
+      remove: async (id) => {
+        await remove(id);
+        setPlaces((current) => current.filter((item) => item.id !== id));
+      },
+    };
+    return (
+      <PlacesContext.Provider value={value}>
+        <TimelineAddresses />
+      </PlacesContext.Provider>
+    );
+  }
+
+  beforeEach(() => {
+    vi.mocked(listTrips).mockReset().mockResolvedValue({ trips: drives, next_cursor: null });
+  });
+
+  it('suggests a frequent place, saves it as edited, and removes it on Undo', async () => {
+    const user = userEvent.setup();
+    const saved: Place = {
+      id: 'place-1',
+      name: 'Clinic (client)',
+      lat: CLINIC.lat,
+      lng: CLINIC.lng,
+      radius_m: 150,
+      address: '1200 Clinic Way, Springfield, CO 80301',
+      suggested_category: null,
+      created_at: '2026-12-20T00:00:00Z',
+      updated_at: '2026-12-20T00:00:00Z',
+    };
+    const create = vi.fn().mockResolvedValue(saved);
+    const remove = vi.fn().mockResolvedValue(undefined);
+    render(<Harness create={create} remove={remove} />);
+    await user.upload(screen.getByLabelText('Choose Timeline file'), timelineFile(clinicVisits));
+
+    expect(await screen.findByRole('heading', { name: 'Save places you go often' })).toBeInTheDocument();
+    expect(screen.getByText(/5 drives · 5 Timeline visits/)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Save Northgate Clinic as a place' })).toBeChecked();
+
+    const name = screen.getByLabelText('Name');
+    await user.clear(name);
+    await user.type(name, 'Clinic (client)');
+    const address = screen.getByLabelText('Address');
+    await user.clear(address);
+    await user.type(address, '1200 Clinic Way, Springfield, CO 80301');
+    await user.click(screen.getByRole('button', { name: 'Save 1 place' }));
+
+    await waitFor(() =>
+      expect(create).toHaveBeenCalledWith({
+        name: 'Clinic (client)',
+        lat: CLINIC.lat,
+        lng: CLINIC.lng,
+        address: '1200 Clinic Way, Springfield, CO 80301',
+      }),
+    );
+    expect(await screen.findByText('Saved 1 place.')).toBeInTheDocument();
+    // Saved, the place covers its own suggestion.
+    expect(screen.getByText('Every place you drive to often is saved.')).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole('button', { name: 'Undo' }).at(-1)!);
+    await waitFor(() => expect(remove).toHaveBeenCalledWith('place-1'));
+    expect(await screen.findByText('Removed 1 place again.')).toBeInTheDocument();
+  });
+
+  it('saves nothing for unticked suggestions', async () => {
+    const user = userEvent.setup();
+    const create = vi.fn();
+    render(<Harness create={create} remove={vi.fn()} />);
+    await user.upload(screen.getByLabelText('Choose Timeline file'), timelineFile(clinicVisits));
+    await user.click(await screen.findByRole('checkbox', { name: 'Save Northgate Clinic as a place' }));
+    expect(screen.getByRole('button', { name: 'Save 0 places' })).toBeDisabled();
+    expect(create).not.toHaveBeenCalled();
   });
 });

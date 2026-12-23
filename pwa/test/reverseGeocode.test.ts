@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { formatNominatim, lookUpAll, reverseGeocode } from '../src/reverseGeocode';
+import { formatNominatim, lookUpAll, nominatimName, reverseGeocode } from '../src/reverseGeocode';
 
 describe('formatNominatim', () => {
   it('builds street, town, state and ZIP', () => {
@@ -74,5 +74,34 @@ describe('lookUpAll', () => {
       { fetcher, intervalMs: 0, signal: controller.signal },
     );
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('nominatimName', () => {
+  it('takes the place name and skips road names and house numbers', () => {
+    expect(nominatimName({ name: 'Harbor Market', address: { road: 'Example Blvd' } })).toBe('Harbor Market');
+    expect(nominatimName({ name: 'Example Blvd', address: { road: 'Example Blvd' } })).toBeNull();
+    expect(nominatimName({ name: '1502', address: {} })).toBeNull();
+    expect(nominatimName({ name: '', address: { amenity: 'Springfield Public Library' } })).toBe(
+      'Springfield Public Library',
+    );
+    expect(nominatimName({})).toBeNull();
+  });
+});
+
+describe('lookUpAll names', () => {
+  it('passes the name along with the address', async () => {
+    const fetcher = vi.fn().mockResolvedValue(
+      okResponse({
+        name: 'Harbor Market',
+        address: { house_number: '500', road: 'Example Blvd', city: 'Springfield', postcode: '80301' },
+      }),
+    );
+    const seen: Array<[string | null, string | null]> = [];
+    await lookUpAll([{ lat: 1, lng: 1 }], (_point, address, name) => seen.push([address, name]), {
+      fetcher,
+      intervalMs: 0,
+    });
+    expect(seen).toEqual([['500 Example Blvd, Springfield, 80301', 'Harbor Market']]);
   });
 });

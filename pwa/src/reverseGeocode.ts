@@ -28,6 +28,10 @@ interface NominatimAddress {
   state?: string;
   amenity?: string;
   shop?: string;
+  tourism?: string;
+  leisure?: string;
+  office?: string;
+  building?: string;
 }
 
 interface NominatimResult {
@@ -56,11 +60,42 @@ export function formatNominatim(result: NominatimResult): string | null {
   return display === undefined || display === '' ? null : display;
 }
 
-export async function reverseGeocode(
+/**
+ * The place's own name, when OpenStreetMap has one ("Harbor Market", "Springfield
+ * Public Library"); null for a plain street address.
+ */
+export function nominatimName(result: NominatimResult): string | null {
+  const address = result.address ?? {};
+  const candidates = [
+    result.name,
+    address.amenity,
+    address.shop,
+    address.tourism,
+    address.leisure,
+    address.office,
+  ];
+  for (const candidate of candidates) {
+    const name = candidate?.trim();
+    // A result on a road names the road; a house number alone is no name either.
+    if (name === undefined || name === '' || name === address.road || name === address.pedestrian || /^\d+[a-z]?$/i.test(name)) {
+      continue;
+    }
+    return name;
+  }
+  return null;
+}
+
+export interface GeocodedPlace {
+  address: string | null;
+  name: string | null;
+}
+
+/** The address and, when OpenStreetMap knows one, the name at a point. */
+export async function reverseGeocodePlace(
   lat: number,
   lng: number,
   fetcher: typeof fetch = fetch,
-): Promise<string | null> {
+): Promise<GeocodedPlace> {
   const params = new URLSearchParams({
     format: 'jsonv2',
     lat: String(lat),
@@ -76,7 +111,16 @@ export async function reverseGeocode(
   if (!response.ok) {
     throw new Error(`Address lookup failed (${response.status})`);
   }
-  return formatNominatim((await response.json()) as NominatimResult);
+  const result = (await response.json()) as NominatimResult;
+  return { address: formatNominatim(result), name: nominatimName(result) };
+}
+
+export async function reverseGeocode(
+  lat: number,
+  lng: number,
+  fetcher: typeof fetch = fetch,
+): Promise<string | null> {
+  return (await reverseGeocodePlace(lat, lng, fetcher)).address;
 }
 
 const sleep = (msDelay: number) => new Promise<void>((resolve) => setTimeout(resolve, msDelay));
@@ -88,7 +132,7 @@ const sleep = (msDelay: number) => new Promise<void>((resolve) => setTimeout(res
  */
 export async function lookUpAll<T extends { lat: number; lng: number }>(
   points: readonly T[],
-  onResult: (point: T, address: string | null) => void,
+  onResult: (point: T, address: string | null, name: string | null) => void,
   options: { signal?: AbortSignal; fetcher?: typeof fetch; intervalMs?: number } = {},
 ): Promise<{ done: number; failed: number }> {
   const interval = options.intervalMs ?? LOOKUP_INTERVAL_MS;
@@ -105,7 +149,8 @@ export async function lookUpAll<T extends { lat: number; lng: number }>(
       }
     }
     try {
-      onResult(point, await reverseGeocode(point.lat, point.lng, options.fetcher));
+      const found = await reverseGeocodePlace(point.lat, point.lng, options.fetcher);
+      onResult(point, found.address, found.name);
       done += 1;
     } catch {
       failed += 1;

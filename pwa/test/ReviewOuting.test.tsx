@@ -437,6 +437,7 @@ describe('Review recent notes', () => {
     });
     renderQueue();
     await findOutingList();
+    // The first drive ends at Home, which is never offered as a note.
     expect(screen.queryByRole('group', { name: 'Recent purpose notes' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('checkbox', { name: /Northgate to Harbor Supply/ }));
@@ -447,10 +448,16 @@ describe('Review recent notes', () => {
 
     await screen.findByDisplayValue('Northgate Ave');
     const recent = screen.getByRole('group', { name: 'Recent purpose notes' });
-    // The previous drive's note is the "Same as last drive" chip, not repeated beside it.
-    expect(within(recent).getAllByRole('button')).toHaveLength(1);
+    // The previous drive's note is the "Same as last drive" chip, not repeated beside it;
+    // the other chip is the saved place this drive ends at.
+    expect(within(recent).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Harbor Supply (the place this drive ends at)',
+      'Same as last drive',
+    ]);
     await user.click(within(recent).getByRole('button', { name: 'Same as last drive' }));
     expect(screen.getByLabelText('Purpose note')).toHaveValue('Supplier run');
+    await user.click(within(recent).getByRole('button', { name: /^Harbor Supply/ }));
+    expect(screen.getByLabelText('Purpose note')).toHaveValue('Harbor Supply');
   });
 });
 

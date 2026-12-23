@@ -137,3 +137,18 @@
 .timeline__meta a {
   color: var(--accent);
 }
+
+.timeline__subhead {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.timeline__field-label {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
