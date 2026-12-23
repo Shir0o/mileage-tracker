@@ -3,8 +3,15 @@
  * CACHE_VERSION in sw-core.js (old caches are deleted on activate). */
 importScripts('/sw-core.js');
 
-const { CACHE_NAME, SHELL_URL, PRECACHE_URLS, classifyRequest, isCacheableResponse, isOldCache } =
-  self.SWCore;
+const {
+  CACHE_NAME,
+  SHELL_URL,
+  PRECACHE_URLS,
+  classifyRequest,
+  isCacheableResponse,
+  isCacheableAsset,
+  isOldCache,
+} = self.SWCore;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -59,7 +66,7 @@ async function asset(request) {
   const cached = await caches.match(request, { cacheName: CACHE_NAME });
   if (cached) return cached;
   const response = await fetch(request);
-  if (isCacheableResponse(response)) {
+  if (isCacheableAsset(response)) {
     const cache = await caches.open(CACHE_NAME);
     await cache.put(request, response.clone());
   }

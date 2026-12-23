@@ -10,7 +10,9 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.shir0o.mileagetracker.MileageTrackerApp
 import com.shir0o.mileagetracker.capture.TripGeocoder
+import com.shir0o.mileagetracker.capture.TripRoute
 import com.shir0o.mileagetracker.data.BackendConfig
 import com.shir0o.mileagetracker.data.DiagnosticEventEntity
 import com.shir0o.mileagetracker.data.LocalTripEntity
@@ -31,7 +33,8 @@ import org.json.JSONObject
 /**
  * Uploads locally buffered trips with an idempotent
  * `PUT /api/ingest/trips/:id`. The backend inserts or ignores, so retries can
- * never overwrite human-reviewed tax data.
+ * never overwrite human-reviewed tax data. Afterwards it sends the recorded
+ * route of any trip that was uploaded before the app sent routes.
  */
 class TripSyncWorker(
     appContext: Context,
@@ -57,19 +60,25 @@ class TripSyncWorker(
         } else {
             dao.pendingTrips(BULK_LIMIT)
         }
-        if (trips.isEmpty()) return@withContext Result.success()
 
         var shouldRetry = false
         for (pending in trips) {
             // The backend never overwrites an uploaded trip, so this is the
             // last chance to attach addresses. Trips finalized from a
             // checkpoint, or whose first lookup failed offline, get one here.
-            val trip = try {
+            val located = try {
                 TripGeocoder.fillMissing(app, pending)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 pending
+            }
+            val trip = try {
+                TripRoute.fillMissing(app, located)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                located
             }
             when (val outcome = upload(config, trip)) {
                 is UploadOutcome.Success -> {
@@ -120,19 +129,59 @@ class TripSyncWorker(
             }
         }
 
+        try {
+            sendMissingRoutes(app, config)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            app.diagnostics(
+                TAG,
+                "Saved routes not sent yet: ${error.message ?: error.javaClass.simpleName}",
+                DiagnosticEventEntity.LEVEL_WARN,
+            )
+        }
+
         if (shouldRetry) Result.retry() else Result.success()
     }
 
-    private fun upload(config: BackendConfig, trip: LocalTripEntity): UploadOutcome {
-        val url = "${config.backendUrl}/api/ingest/trips/${trip.id}"
-        val body = buildPayload(trip).toString().toRequestBody(JSON_MEDIA_TYPE)
-        val request = Request.Builder()
-            .url(url)
-            .put(body)
+    /**
+     * Adds routes to drives uploaded before the app sent them. A route is
+     * marked sent (by storing it on the local row) only once the backend
+     * answers 200, so an older backend or a dropped connection just means
+     * another try at the next sync. It never fails the sync itself.
+     */
+    private suspend fun sendMissingRoutes(app: MileageTrackerApp, config: BackendConfig) {
+        val dao = app.database.tripDao()
+        var sent = 0
+        for (trip in dao.syncedTripsWithoutRoute(BULK_LIMIT)) {
+            val route = TripRoute.encodedFor(app, trip.id) ?: continue
+            val body = JSONObject().put("encoded_polyline", route).toString().toRequestBody(JSON_MEDIA_TYPE)
+            val request = ingestRequest(config, "${trip.id}/route").put(body).build()
+            val code = HTTP_CLIENT.newCall(request).execute().use { it.code }
+            if (code != 200) {
+                app.diagnostics(
+                    TAG,
+                    "Route of ${trip.id} not sent: HTTP $code",
+                    DiagnosticEventEntity.LEVEL_WARN,
+                )
+                break
+            }
+            dao.updateRoute(trip.id, route)
+            sent += 1
+        }
+        if (sent > 0) app.diagnostics(TAG, "Sent the saved route of $sent earlier trip(s)")
+    }
+
+    private fun ingestRequest(config: BackendConfig, path: String): Request.Builder =
+        Request.Builder()
+            .url("${config.backendUrl}/api/ingest/trips/$path")
             .header("Authorization", "Bearer ${config.ingestToken}")
             .header("Accept", "application/json")
             .header("User-Agent", "MileageTracker-Android/1.0")
-            .build()
+
+    private fun upload(config: BackendConfig, trip: LocalTripEntity): UploadOutcome {
+        val body = buildPayload(trip).toString().toRequestBody(JSON_MEDIA_TYPE)
+        val request = ingestRequest(config, trip.id).put(body).build()
 
         return try {
             HTTP_CLIENT.newCall(request).execute().use { response ->

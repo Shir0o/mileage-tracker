@@ -221,6 +221,23 @@ abstract class TripDao {
         endAddress: String?,
     )
 
+    @Query("UPDATE local_trips SET encoded_polyline = :route WHERE id = :id")
+    abstract suspend fun updateRoute(id: String, route: String)
+
+    /** Trips uploaded before the app sent routes, whose GPS fixes are still here. */
+    @Query(
+        """
+        SELECT * FROM local_trips
+        WHERE completed = 1
+          AND sync_status = 'synced'
+          AND encoded_polyline IS NULL
+          AND (SELECT COUNT(*) FROM active_points WHERE trip_id = local_trips.id) >= 2
+        ORDER BY started_at DESC
+        LIMIT :limit
+        """,
+    )
+    abstract suspend fun syncedTripsWithoutRoute(limit: Int): List<LocalTripEntity>
+
     @Query(
         """
         UPDATE local_trips SET
