@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.22.1](https://github.com/Shir0o/mileage-tracker/compare/v0.22.0...v0.22.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* even 3-tab bar, one place with several spots, remove saved places ([#129](https://github.com/Shir0o/mileage-tracker/issues/129)) ([c2a92f5](https://github.com/Shir0o/mileage-tracker/commit/c2a92f55890f44e0498b9999317207b057acab57))
+* load route maps and save each drive's recorded route ([#130](https://github.com/Shir0o/mileage-tracker/issues/130)) ([53cad0d](https://github.com/Shir0o/mileage-tracker/commit/53cad0d1053922bcae6024b34e8024b3b9c1597d))
+
 ## [0.22.0](https://github.com/Shir0o/mileage-tracker/compare/v0.21.0...v0.22.0) (2026-12-23)
 
 
