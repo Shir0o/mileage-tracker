@@ -75,8 +75,8 @@ const WORDS: Record<string, string> = {
 
 /**
  * A comparable form of an address: lower case, no punctuation, common street
- * words shortened, and only the street line and town kept, so "815 North
- * Bristol Street, Santa Ana, CA 92703" equals "12 N Elm St, Springfield".
+ * words shortened, and only the street line and town kept, so "12 North Elm
+ * Street, Springfield, CO 80301" equals "12 N Elm St, Springfield".
  */
 export function addressKey(address: string | null | undefined): string {
   return (address ?? '')
