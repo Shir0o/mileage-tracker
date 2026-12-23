@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -15,6 +16,7 @@ import com.shir0o.mileagetracker.R
 import com.shir0o.mileagetracker.capture.CaptureUiState
 import com.shir0o.mileagetracker.capture.TripForegroundService
 import com.shir0o.mileagetracker.capture.TripState
+import com.shir0o.mileagetracker.reminder.ReviewReminderReceiver
 import com.shir0o.mileagetracker.ui.DiagnosticsActivity
 import java.util.Locale
 
@@ -22,8 +24,10 @@ object CaptureNotifications {
 
     const val CHANNEL_CAPTURE = "capture"
     const val CHANNEL_ALERTS = "capture_alerts"
+    const val CHANNEL_REVIEW_REMINDER = "review_reminder"
     const val TRIP_NOTIFICATION_ID = 4101
     const val ALERT_NOTIFICATION_ID = 4102
+    const val REVIEW_REMINDER_NOTIFICATION_ID = 4103
 
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -43,7 +47,14 @@ object CaptureNotifications {
             description = context.getString(R.string.channel_alerts_description)
             enableVibration(true)
         }
-        manager.createNotificationChannels(listOf(capture, alerts))
+        val reminder = NotificationChannel(
+            CHANNEL_REVIEW_REMINDER,
+            context.getString(R.string.channel_review_reminder_name),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = context.getString(R.string.channel_review_reminder_description)
+        }
+        manager.createNotificationChannels(listOf(capture, alerts, reminder))
     }
 
     fun tripNotification(context: Context, state: CaptureUiState): Notification {
@@ -144,6 +155,44 @@ object CaptureNotifications {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         runCatching {
             NotificationManagerCompat.from(context).notify(ALERT_NOTIFICATION_ID, builder.build())
+        }
+    }
+
+    /** The daily review reminder: opens the web app at [webAppUrl]; Tomorrow just clears it. */
+    fun postReviewReminder(context: Context, title: String, message: String, webAppUrl: String) {
+        if (ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val open = PendingIntent.getActivity(
+            context,
+            20,
+            Intent(Intent.ACTION_VIEW, Uri.parse(webAppUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val tomorrow = PendingIntent.getBroadcast(
+            context,
+            21,
+            Intent(context, ReviewReminderReceiver::class.java).setAction(ReviewReminderReceiver.ACTION_TOMORROW),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = NotificationCompat.Builder(context, CHANNEL_REVIEW_REMINDER)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .addAction(0, context.getString(R.string.review_reminder_open_action), open)
+            .addAction(0, context.getString(R.string.review_reminder_tomorrow_action), tomorrow)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+        runCatching {
+            NotificationManagerCompat.from(context).notify(REVIEW_REMINDER_NOTIFICATION_ID, builder.build())
         }
     }
 

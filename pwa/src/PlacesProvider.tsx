@@ -2,10 +2,13 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import {
   createPlace,
   deletePlace,
+  dismissPlaceSuggestion,
+  listPlaceSuggestions,
   listPlaces,
   updatePlace,
   type CreatePlacePayload,
   type Place,
+  type PlaceSuggestion,
   type UpdatePlacePayload,
 } from './api';
 import { PlacesContext, type PlacesValue } from './placesContext';
@@ -20,6 +23,9 @@ function byName(a: Place, b: Place): number {
  */
 export default function PlacesProvider({ children }: { children: ReactNode }) {
   const [places, setPlaces] = useState<Place[]>([]);
+  const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
+  /** Bumped to read the suggestions again; places changing does it too. */
+  const [suggestionsVersion, setSuggestionsVersion] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -36,11 +42,29 @@ export default function PlacesProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve()
+      .then(() => listPlaceSuggestions())
+      .then((loaded) => {
+        if (!cancelled && Array.isArray(loaded)) {
+          setSuggestions(loaded);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [suggestionsVersion]);
+
+  const refreshSuggestions = useCallback(() => setSuggestionsVersion((version) => version + 1), []);
+
   const create = useCallback(async (payload: CreatePlacePayload) => {
     const place = await createPlace(payload);
     setPlaces((current) => [...current.filter((item) => item.id !== place.id), place].sort(byName));
+    refreshSuggestions();
     return place;
-  }, []);
+  }, [refreshSuggestions]);
 
   const update = useCallback(async (id: string, payload: UpdatePlacePayload) => {
     const place = await updatePlace(id, payload);
@@ -51,11 +75,17 @@ export default function PlacesProvider({ children }: { children: ReactNode }) {
   const remove = useCallback(async (id: string) => {
     await deletePlace(id);
     setPlaces((current) => current.filter((item) => item.id !== id));
+    refreshSuggestions();
+  }, [refreshSuggestions]);
+
+  const dismiss = useCallback(async (suggestion: PlaceSuggestion) => {
+    await dismissPlaceSuggestion(suggestion.lat, suggestion.lng);
+    setSuggestions((current) => current.filter((item) => item.key !== suggestion.key));
   }, []);
 
   const value = useMemo<PlacesValue>(
-    () => ({ places, canEdit: true, create, update, remove }),
-    [places, create, update, remove],
+    () => ({ places, canEdit: true, create, update, remove, suggestions, dismiss, refreshSuggestions }),
+    [places, create, update, remove, suggestions, dismiss, refreshSuggestions],
   );
   return <PlacesContext.Provider value={value}>{children}</PlacesContext.Provider>;
 }

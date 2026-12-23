@@ -22,6 +22,7 @@ import { matchTempoRecord, type TempoMatch } from '../tempoMatch';
 import BulkReview from './BulkReview';
 import RouteMapSlot from './RouteMapSlot';
 import PlaceForm, { nameFromAddress } from './PlaceForm';
+import SavePlacePrompt from './SavePlacePrompt';
 import { TempoBox, TempoStatusCard } from './TempoPanels';
 import { useTempo } from './useTempo';
 import {
@@ -2000,6 +2001,12 @@ export default function ReviewQueue({
               {renderMiles(trip, draft)}
               {renderRoute(trip, draft, true)}
               {outing !== null ? renderOutingReturn(trip, outing) : null}
+              <SavePlacePrompt
+                key={trip.id}
+                trip={trip}
+                endAddress={draft.end_address}
+                onSessionExpired={() => setSessionExpired(true)}
+              />
             </>
           )}
           {renderPurpose(trip, draft, true)}

@@ -1,0 +1,344 @@
+/* Suggested places: the drive-card prompt, the Places screen, and its row on Ledger. */
+
+/* Drive card: "You've stopped here 38 times. Save as a Place?" */
+.spot-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-category);
+  background: var(--accent-soft);
+}
+
+.spot-prompt__title,
+.spot-prompt__done {
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.spot-prompt__fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.spot-prompt input {
+  background: var(--surface);
+}
+
+.spot-prompt__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.spot-prompt__maps {
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.spot-prompt--done {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+@media (min-width: 760px) {
+  .spot-prompt__fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 12px;
+  }
+}
+
+/* Ledger: the way into Places. */
+.places-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 68px;
+  padding: 12px 16px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-list);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.places-row:hover {
+  border-color: var(--control-border);
+}
+
+.places-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.places-row__icon {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-control);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.places-row__text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.places-row__title {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.places-row__detail {
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+
+.places-row__badge {
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.places-row__chevron {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+/* Places screen. */
+.places {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.places .page-head {
+  margin: 0;
+}
+
+.places h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.625rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.places .page-head__summary {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.places__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin: -8px 0 -4px -6px;
+  padding: 0 6px;
+  border: none;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.places__back:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.places__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.places__card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.places__card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.places__subhead {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.places__aside,
+.places__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.places__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.places__status p {
+  flex: 1 1 14rem;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+
+.places__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.places__row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 6px 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.places__check {
+  grid-row: span 3;
+  width: 22px;
+  height: 22px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+
+.places__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  font-size: 0.875rem;
+}
+
+.places__meta p {
+  margin: 0;
+}
+
+.places__count {
+  font-weight: 600;
+}
+
+.places__last {
+  color: var(--ink-2);
+}
+
+.places__meta a {
+  margin-left: auto;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.places__others {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.places__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+}
+
+.places__saved-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.places__saved-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.places__saved-name {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.places__saved-address {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+@media (min-width: 1024px) {
+  .places h1 {
+    font-size: 2rem;
+  }
+
+  .places__grid {
+    grid-template-columns: minmax(0, 1fr) 280px;
+    gap: 24px;
+  }
+
+  .places__row {
+    grid-template-columns: 28px 140px minmax(0, 1fr) minmax(0, 1.6fr);
+    gap: 14px;
+    align-items: start;
+  }
+
+  .places__check {
+    grid-row: auto;
+    margin-top: 22px;
+  }
+
+  .places__meta {
+    flex-direction: column;
+    gap: 2px;
+    padding-top: 18px;
+  }
+
+  .places__meta a {
+    margin-left: 0;
+  }
+}

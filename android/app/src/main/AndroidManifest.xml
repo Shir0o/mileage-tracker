@@ -60,6 +60,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".reminder.ReviewReminderReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".capture.BootCompletedReceiver"
             android:exported="true">
             <intent-filter>

@@ -25,6 +25,7 @@ class MileageTrackerApp : Application() {
         System.loadLibrary("sqlcipher")
         CaptureNotifications.ensureChannels(this)
         WorkScheduler.ensureWatchdog(this)
+        WorkScheduler.ensureReviewReminder(this)
         diagnostics("app", "Process started")
     }
 
