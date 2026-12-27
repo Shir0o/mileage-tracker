@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import { createTrip, fetchExportSummary, listPlaceSuggestions, listTrips, type Trip } from '../src/api';
-import { PRIVACY_POLICY_URL } from '../src/privacy';
+import { NOTICE_DISMISSED_KEY, PRIVACY_POLICY_URL } from '../src/privacy';
 
 vi.mock('../src/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/api')>();
@@ -55,6 +55,7 @@ function makeTrip(overrides: Partial<Trip> = {}): Trip {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  localStorage.clear();
   vi.mocked(fetchExportSummary).mockResolvedValue([]);
 });
 
@@ -207,6 +208,31 @@ describe('App', () => {
     await user.click(within(review).getByRole('button', { name: 'Skip' }));
     expect(within(review).getByLabelText('Purpose note')).toHaveValue('Parking permit run');
   });
+
+  it('shows the Notice at Collection on first use and remembers dismissal', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listTrips).mockResolvedValue({ trips: [], next_cursor: null });
+
+    const { unmount } = render(<App />);
+
+    const notice = screen.getByRole('region', { name: 'Notice at Collection' });
+    expect(notice).toHaveTextContent(
+      'Mileage Tracker collects the street addresses, category, purpose note, mileage, and vehicle you enter here',
+    );
+    const link = within(notice).getByRole('link', { name: 'Read the privacy policy' });
+    expect(link).toHaveAttribute('href', PRIVACY_POLICY_URL);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));
+
+    await user.click(within(notice).getByRole('button', { name: 'Got it' }));
+    expect(screen.queryByRole('region', { name: 'Notice at Collection' })).not.toBeInTheDocument();
+    expect(localStorage.getItem(NOTICE_DISMISSED_KEY)).toBe('1');
+
+    unmount();
+    render(<App />);
+    expect(screen.queryByRole('region', { name: 'Notice at Collection' })).not.toBeInTheDocument();
+  });
+
   it('links to the published privacy policy from every tab', async () => {
     const user = userEvent.setup();
     vi.mocked(listTrips).mockResolvedValue({ trips: [], next_cursor: null });

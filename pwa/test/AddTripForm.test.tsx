@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AddTripForm from '../src/components/AddTripForm';
 import { SessionExpiredError, createTrip, type Place, type Trip } from '../src/api';
+import { NOTICE_DISMISSED_KEY, PRIVACY_POLICY_URL } from '../src/privacy';
 import { PlacesContext } from '../src/placesContext';
 
 vi.mock('../src/api', async (importOriginal) => {
@@ -12,6 +13,7 @@ vi.mock('../src/api', async (importOriginal) => {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  localStorage.clear();
 });
 
 function setup(
@@ -76,6 +78,19 @@ describe('AddTripForm', () => {
     expect(screen.getByLabelText('Vehicle')).toHaveValue('Blue Subaru');
     expect(screen.getByRole('button', { name: 'Add to review queue' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /cancel adding/i })).not.toBeInTheDocument();
+  });
+
+  it('shows the Notice at Collection alongside the form even after first-use dismissal', () => {
+    localStorage.setItem(NOTICE_DISMISSED_KEY, '1');
+    setup();
+
+    const notice = screen.getByRole('region', { name: 'Notice at Collection' });
+    expect(notice).toHaveTextContent('Mileage Tracker collects the street addresses');
+    expect(within(notice).getByRole('link', { name: 'Read the privacy policy' })).toHaveAttribute(
+      'href',
+      PRIVACY_POLICY_URL,
+    );
+    expect(within(notice).queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument();
   });
 
   it('toggles category tiles via aria-pressed', async () => {

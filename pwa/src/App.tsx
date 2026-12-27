@@ -5,7 +5,8 @@ import ExportView from './components/ExportView';
 import AddTripScreen from './components/AddTripScreen';
 import PlacesScreen from './components/PlacesScreen';
 import PlacesProvider from './PlacesProvider';
-import { PRIVACY_POLICY_URL } from './privacy';
+import NoticeAtCollection from './components/NoticeAtCollection';
+import { dismissNotice, isNoticeDismissed, PRIVACY_POLICY_URL } from './privacy';
 
 type Tab = 'trips' | 'export' | 'add';
 /** Places opens from Ledger and isn't a tab of its own. */
@@ -68,6 +69,8 @@ export default function App() {
 
 function AppShell() {
   const [tab, setTab] = useState<View>('trips');
+  /** Show the first-use Notice at Collection until the owner dismisses it. */
+  const [noticeVisible, setNoticeVisible] = useState(() => !isNoticeDismissed());
   /**
    * The add screen mounts on first visit: its form reads the default vehicle
    * once, and by then the queue has usually reported the newest drive's.
@@ -98,6 +101,16 @@ function AppShell() {
   return (
     <div className="app">
       <main className="app-main">
+        {/* On the Add trip tab the form carries its own inline notice. */}
+        {noticeVisible && tab !== 'add' ? (
+          <NoticeAtCollection
+            className="notice-at-collection--first-use"
+            onDismiss={() => {
+              dismissNotice();
+              setNoticeVisible(false);
+            }}
+          />
+        ) : null}
         {/* All views stay mounted so switching tabs never discards typed drafts. */}
         <div className="app-view app-view--review" hidden={tab !== 'trips'}>
           <ReviewQueue
