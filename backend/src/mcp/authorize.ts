@@ -104,7 +104,7 @@ ${
     ? '<p class="warn"><strong>This sends access to an app on your computer.</strong> Continue only if you just started connecting from it.</p>'
     : ''
 }
-<p>It will be able to list and total your trips, add trips, change categories, notes, addresses and review status, and delete trips.</p>
+<p>It will be able to list and total your trips, add trips, change categories, notes, addresses and review status, and delete trips. It will also be able to list, create, and update your saved places (names, addresses, coordinates, radii, and categories).</p>
 <form method="post">
   <input type="hidden" name="handle" value="${escape(handle)}">
   <div class="actions">

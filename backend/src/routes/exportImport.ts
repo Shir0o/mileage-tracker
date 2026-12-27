@@ -247,7 +247,8 @@ function csvCell(value: string | number | null): string {
   if (value === null) {
     return '';
   }
-  const text = typeof value === 'number' ? String(value) : value;
+  const text =
+    typeof value === 'number' ? String(value) : /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   if (/[",\r\n]/.test(text)) {
     return `"${text.replace(/"/g, '""')}"`;
   }
