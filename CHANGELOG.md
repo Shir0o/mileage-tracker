@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/Shir0o/mileage-tracker/compare/v0.22.4...v0.23.0) (2026-12-27)
+
+
+### Features
+
+* **privacy:** add Notice at Collection to PWA trip form (closes [#134](https://github.com/Shir0o/mileage-tracker/issues/134)) ([#139](https://github.com/Shir0o/mileage-tracker/issues/139)) ([fc93ba6](https://github.com/Shir0o/mileage-tracker/commit/fc93ba6c51ae84bdf15d8b20734865f8f47ddaac))
+
 ## [0.22.4](https://github.com/Shir0o/mileage-tracker/compare/v0.22.3...v0.22.4) (2026-12-27)
 
 
