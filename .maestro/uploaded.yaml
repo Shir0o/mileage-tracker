@@ -1,0 +1,23 @@
+# After the drive syncs, the app says so, also after a restart.
+appId: com.shir0o.mileagetracker
+---
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "Step [78] of 9"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: "Step 7 of 9"
+    commands:
+      - scrollUntilVisible:
+          element: "Skip for now"
+          direction: DOWN
+      - tapOn: "Skip for now"
+- scrollUntilVisible:
+    element: "Skip for now"
+    direction: DOWN
+- tapOn: "Skip for now"
+- extendedWaitUntil:
+    visible: "Every drive is uploaded"
+    timeout: 60000
