@@ -1,0 +1,37 @@
+# Get through setup and save the sync server that core-check.sh started.
+appId: com.shir0o.mileagetracker
+---
+- launchApp
+# core-check.sh gave the app every permission, so only the last steps are left:
+# pairing a car, and sometimes the one about pausing unused apps.
+- extendedWaitUntil:
+    visible: "Step [78] of 9"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: "Step 7 of 9"
+    commands:
+      - scrollUntilVisible:
+          element: "Skip for now"
+          direction: DOWN
+      - tapOn: "Skip for now"
+- scrollUntilVisible:
+    element: "Skip for now"
+    direction: DOWN
+- tapOn: "Skip for now"
+- scrollUntilVisible:
+    element: "Worker address"
+    direction: DOWN
+- tapOn: "Worker address"
+- inputText: "https://10.0.2.2:8787"
+- hideKeyboard
+- tapOn: "Ingest token"
+- inputText: "core-check-token"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Save"
+    direction: DOWN
+- tapOn: "Save"
+- extendedWaitUntil:
+    visible: "Every drive is uploaded"
+    timeout: 20000
