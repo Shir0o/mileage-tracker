@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AddTripForm from '../src/components/AddTripForm';
@@ -95,14 +95,89 @@ describe('AddTripForm', () => {
     expect(personal).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('shows a validation message when required fields are missing', async () => {
+  it('leaves untouched required fields valid until submit', () => {
+    const { container } = setup();
+    for (const name of ['Date', 'Set off', 'Miles', 'Vehicle']) {
+      const field = screen.getByLabelText(name);
+      expect(field).not.toHaveAttribute('aria-invalid');
+      expect(field).not.toHaveAttribute('required');
+      expect(field).toHaveAttribute('aria-required', 'true');
+    }
+    expect(container.querySelector('[aria-invalid="true"]')).toBeNull();
+    expect(container.querySelector(':invalid')).toBeNull();
+  });
+
+  it('reports the missing Set off time when Date is already filled', async () => {
     const user = userEvent.setup();
     setup();
+    const date = screen.getByLabelText('Date');
+    const setOff = screen.getByLabelText('Set off');
+    expect((date as HTMLInputElement).value).not.toBe('');
+
     await user.click(screen.getByRole('button', { name: 'Add to review queue' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Add the date and the time you set off.',
-    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter the time you set off.');
+    expect(setOff).toHaveAttribute('aria-invalid', 'true');
+    expect(setOff).toHaveFocus();
+    expect(date).not.toHaveAttribute('aria-invalid');
     expect(createTrip).not.toHaveBeenCalled();
+
+    await user.type(setOff, '09:30');
+    expect(setOff).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('marks every invalid field and focuses the first in Date, Set off, Miles, Vehicle order', async () => {
+    const user = userEvent.setup();
+    setup({ defaultVehicle: '', knownVehicles: [] });
+    const date = screen.getByLabelText('Date');
+    const setOff = screen.getByLabelText('Set off');
+    const miles = screen.getByLabelText('Miles');
+    const vehicle = screen.getByLabelText('Vehicle');
+
+    await user.click(screen.getByRole('button', { name: 'Add to review queue' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter the time you set off.');
+    expect(setOff).toHaveAttribute('aria-invalid', 'true');
+    expect(miles).toHaveAttribute('aria-invalid', 'true');
+    expect(vehicle).toHaveAttribute('aria-invalid', 'true');
+    expect(date).not.toHaveAttribute('aria-invalid');
+    expect(setOff).toHaveFocus();
+
+    await user.type(setOff, '09:30');
+    expect(setOff).not.toHaveAttribute('aria-invalid');
+    expect(miles).toHaveAttribute('aria-invalid', 'true');
+    await user.type(miles, '0');
+    expect(miles).not.toHaveAttribute('aria-invalid');
+
+    await user.click(screen.getByRole('button', { name: 'Add to review queue' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter miles greater than 0.');
+    expect(miles).toHaveAttribute('aria-invalid', 'true');
+    expect(miles).toHaveFocus();
+
+    await user.clear(miles);
+    await user.type(miles, '5');
+    await user.click(screen.getByRole('button', { name: 'Add to review queue' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter the vehicle you drove.');
+    expect(vehicle).toHaveAttribute('aria-invalid', 'true');
+    expect(vehicle).toHaveFocus();
+    expect(createTrip).not.toHaveBeenCalled();
+  });
+
+  it('reports a missing Date first and clears the marker when Date is edited', async () => {
+    const user = userEvent.setup();
+    setup();
+    const date = screen.getByLabelText('Date');
+    fireEvent.change(date, { target: { value: '' } });
+    await user.click(screen.getByRole('button', { name: 'Add to review queue' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter the date of the drive.');
+    expect(date).toHaveAttribute('aria-invalid', 'true');
+    expect(date).toHaveFocus();
+
+    fireEvent.change(date, { target: { value: '2026-12-20' } });
+    expect(date).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('offers a placeholder example for the free-text Vehicle field', () => {
+    setup({ defaultVehicle: '', knownVehicles: [] });
+    expect(screen.getByLabelText('Vehicle')).toHaveAttribute('placeholder', 'e.g. Honda Civic');
   });
 
   it('submits, calls onCreated and resets the form', async () => {
