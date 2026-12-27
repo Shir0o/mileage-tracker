@@ -1,0 +1,53 @@
+/* CCPA/CPRA Notice at Collection: first-use banner and Add trip form note. */
+.notice-at-collection {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-list);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+
+.notice-at-collection--first-use {
+  margin-bottom: 16px;
+}
+
+.notice-at-collection__title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.notice-at-collection__body {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.notice-at-collection__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 4px;
+}
+
+.notice-at-collection__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+.notice-at-collection__dismiss {
+  min-height: 44px;
+  padding: 0 14px;
+  border-color: var(--control-border);
+  background: var(--surface);
+}

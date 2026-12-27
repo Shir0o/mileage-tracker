@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import policy from '../../PRIVACY.md?raw';
 import worksheet from '../../docs/play-data-safety.md?raw';
-import { PRIVACY_POLICY_URL } from '../src/privacy';
+import { NOTICE_AT_COLLECTION, PRIVACY_POLICY_URL } from '../src/privacy';
 
 describe('privacy compliance artifacts', () => {
   it('points the app at the public canonical policy URL', () => {
@@ -38,5 +38,21 @@ describe('privacy compliance artifacts', () => {
     expect(worksheet).toMatch(/Google Play services/i);
     expect(worksheet).toMatch(/Encrypted in transit/i);
     expect(worksheet).toMatch(/Deletion/i);
+  });
+
+  it('publishes a concise PWA Notice at Collection for the Add trip form', () => {
+    for (const phrase of [
+      'street addresses',
+      'category',
+      'purpose note',
+      'mileage',
+      'vehicle',
+      'Cloudflare',
+      'Worker',
+      'D1',
+    ]) {
+      expect(NOTICE_AT_COLLECTION).toContain(phrase);
+    }
+    expect(NOTICE_AT_COLLECTION).toMatch(/no analytics or advertising/i);
   });
 });

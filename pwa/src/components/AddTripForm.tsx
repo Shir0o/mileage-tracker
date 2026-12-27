@@ -3,6 +3,7 @@ import './AddTripForm.css';
 import { labelFor } from '../places';
 import { usePlaces } from '../placesContext';
 import { OTHER_VEHICLE, normalizeVehicle, vehicleChoices } from '../vehicles';
+import NoticeAtCollection from './NoticeAtCollection';
 import {
   prefillFromTrip,
   suggestTrips,
@@ -278,6 +279,7 @@ export default function AddTripForm({
       className={pastTrips.length > 0 ? 'add-trip add-trip--with-suggestions' : 'add-trip'}
       onSubmit={(event) => void handleSubmit(event)}
     >
+      <NoticeAtCollection />
       <div
         className={
           pastTrips.length > 0
