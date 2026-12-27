@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import './AddTripForm.css';
 import { labelFor } from '../places';
 import { usePlaces } from '../placesContext';
@@ -61,6 +61,8 @@ interface FormState {
   purpose_note: string;
 }
 
+type FieldName = 'date' | 'start_time' | 'end_time' | 'miles' | 'vehicle';
+
 function todayLocal(): string {
   const now = new Date();
   const pad = (value: number) => String(value).padStart(2, '0');
@@ -116,38 +118,87 @@ export default function AddTripForm({
   const typing = !hasOptions || selectValue === OTHER_VEHICLE;
   const vehicle = typing ? otherText : selectValue;
   const [problem, setProblem] = useState<string | null>(null);
+  const [invalidFields, setInvalidFields] = useState<FieldName[]>([]);
   const [saving, setSaving] = useState(false);
   const [suggestionQuery, setSuggestionQuery] = useState('');
   const suggestions = suggestTrips(pastTrips, suggestionQuery, places);
   const categoryId = useId();
   const problemId = useId();
+  const fieldRefs = useRef<Partial<Record<FieldName, HTMLElement | null>>>({});
+
+  function isInvalid(field: FieldName): boolean {
+    return invalidFields.includes(field);
+  }
+
+  function clearInvalid(field: FieldName) {
+    setInvalidFields((current) =>
+      current.includes(field) ? current.filter((name) => name !== field) : current,
+    );
+  }
 
   function update(patch: Partial<FormState>) {
     setForm((current) => ({ ...current, ...patch }));
+    if ('date' in patch) clearInvalid('date');
+    if ('start_time' in patch) clearInvalid('start_time');
+    if ('end_time' in patch) clearInvalid('end_time');
+    if ('miles' in patch) clearInvalid('miles');
+  }
+
+  function ariaInvalid(invalid: boolean): 'true' | undefined {
+    return invalid ? 'true' : undefined;
   }
 
   function validate():
-    | { message: string }
+    | { message: string; fields: FieldName[] }
     | { started_at: string; ended_at: string; miles: number } {
-    const startedAt = toInstant(form.date, form.start_time);
-    if (startedAt === null) {
-      return { message: 'Add the date and the time you set off.' };
+    const errors: Array<{ field: FieldName; message: string }> = [];
+    const addError = (field: FieldName, message: string) => {
+      if (!errors.some((error) => error.field === field)) {
+        errors.push({ field, message });
+      }
+    };
+
+    if (form.date.trim() === '') {
+      addError('date', 'Enter the date of the drive.');
     }
+    if (form.start_time.trim() === '') {
+      addError('start_time', 'Enter the time you set off.');
+    }
+    const startedAt = toInstant(form.date, form.start_time);
+    if (form.date.trim() !== '' && form.start_time.trim() !== '' && startedAt === null) {
+      addError('start_time', 'Enter the time you set off.');
+    }
+
     // Without an end time, record the drive as starting and ending together.
-    let endedAt = form.end_time === '' ? startedAt : toInstant(form.date, form.end_time);
-    if (endedAt === null) {
-      return { message: 'The end time is not a valid time.' };
+    let endedAt: string | null = startedAt;
+    if (form.end_time.trim() !== '') {
+      endedAt = toInstant(form.date, form.end_time);
+      if (endedAt === null) {
+        addError('end_time', 'The end time is not a valid time.');
+      }
+    }
+
+    const miles = Number.parseFloat(form.miles);
+    if (form.miles.trim() === '' || !Number.isFinite(miles) || miles <= 0) {
+      addError('miles', 'Enter miles greater than 0.');
+    }
+    if (vehicle.trim() === '') {
+      addError('vehicle', 'Enter the vehicle you drove.');
+    }
+
+    if (errors.length > 0) {
+      return {
+        message: errors[0].message,
+        fields: errors.map((error) => error.field),
+      };
+    }
+    if (startedAt === null || endedAt === null) {
+      // Defensive: the checks above catch every way either instant can be missing.
+      return { message: 'Enter the time you set off.', fields: ['start_time'] };
     }
     if (Date.parse(endedAt) < Date.parse(startedAt)) {
       // A drive past midnight ends the next day.
       endedAt = new Date(Date.parse(endedAt) + 24 * 60 * 60 * 1000).toISOString();
-    }
-    const miles = Number.parseFloat(form.miles);
-    if (!Number.isFinite(miles) || miles < 0) {
-      return { message: 'Add the distance in miles.' };
-    }
-    if (vehicle.trim() === '') {
-      return { message: 'Add the vehicle you drove.' };
     }
     return { started_at: startedAt, ended_at: endedAt, miles };
   }
@@ -179,6 +230,7 @@ export default function AddTripForm({
       setOtherText(prefill.vehicle_name);
     }
     setProblem(null);
+    setInvalidFields([]);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -186,11 +238,14 @@ export default function AddTripForm({
     const checked = validate();
     if ('message' in checked) {
       setProblem(checked.message);
+      setInvalidFields(checked.fields);
+      fieldRefs.current[checked.fields[0]]?.focus();
       return;
     }
 
     setSaving(true);
     setProblem(null);
+    setInvalidFields([]);
     try {
       const trip = await createTrip({
         vehicle_name: vehicle.trim(),
@@ -278,7 +333,11 @@ export default function AddTripForm({
             <span className="field__label">Date</span>
             <input
               type="date"
-              required
+              aria-required="true"
+              aria-invalid={ariaInvalid(isInvalid('date'))}
+              ref={(element) => {
+                fieldRefs.current.date = element;
+              }}
               value={form.date}
               onChange={(event) => update({ date: event.target.value })}
             />
@@ -287,7 +346,11 @@ export default function AddTripForm({
             <span className="field__label">Set off</span>
             <input
               type="time"
-              required
+              aria-required="true"
+              aria-invalid={ariaInvalid(isInvalid('start_time'))}
+              ref={(element) => {
+                fieldRefs.current.start_time = element;
+              }}
               value={form.start_time}
               onChange={(event) => update({ start_time: event.target.value })}
             />
@@ -296,6 +359,10 @@ export default function AddTripForm({
             <span className="field__label">Arrived (optional)</span>
             <input
               type="time"
+              aria-invalid={ariaInvalid(isInvalid('end_time'))}
+              ref={(element) => {
+                fieldRefs.current.end_time = element;
+              }}
               value={form.end_time}
               onChange={(event) => update({ end_time: event.target.value })}
             />
@@ -328,7 +395,7 @@ export default function AddTripForm({
               />
             </label>
             <label className="field">
-              <span className="field__label visually-hidden">To</span>
+              <span className="field__label">To</span>
               <input
                 type="text"
                 autoComplete="street-address"
@@ -348,7 +415,11 @@ export default function AddTripForm({
               inputMode="decimal"
               min="0"
               step="0.1"
-              required
+              aria-required="true"
+              aria-invalid={ariaInvalid(isInvalid('miles'))}
+              ref={(element) => {
+                fieldRefs.current.miles = element;
+              }}
               placeholder="0.0"
               className="add-trip__miles"
               value={form.miles}
@@ -358,7 +429,18 @@ export default function AddTripForm({
           <label className="field">
             <span className="field__label">Vehicle</span>
             {hasOptions ? (
-              <select required value={selectValue} onChange={(event) => setPicked(event.target.value)}>
+              <select
+                aria-required="true"
+                aria-invalid={ariaInvalid(isInvalid('vehicle') && !typing)}
+                ref={(element) => {
+                  fieldRefs.current.vehicle = element;
+                }}
+                value={selectValue}
+                onChange={(event) => {
+                  setPicked(event.target.value);
+                  clearInvalid('vehicle');
+                }}
+              >
                 {selectValue === '' ? <option value="">Choose a vehicle</option> : null}
                 {choices.options.map((name) => (
                   <option key={name} value={name}>
@@ -370,9 +452,17 @@ export default function AddTripForm({
             ) : (
               <input
                 type="text"
-                required
+                aria-required="true"
+                aria-invalid={ariaInvalid(isInvalid('vehicle'))}
+                ref={(element) => {
+                  fieldRefs.current.vehicle = element;
+                }}
+                placeholder="e.g. Honda Civic"
                 value={otherText}
-                onChange={(event) => setOtherText(event.target.value)}
+                onChange={(event) => {
+                  setOtherText(event.target.value);
+                  clearInvalid('vehicle');
+                }}
               />
             )}
           </label>
@@ -381,9 +471,17 @@ export default function AddTripForm({
               <span className="field__label">Other vehicle</span>
               <input
                 type="text"
-                required
+                aria-required="true"
+                aria-invalid={ariaInvalid(isInvalid('vehicle'))}
+                ref={(element) => {
+                  fieldRefs.current.vehicle = element;
+                }}
+                placeholder="e.g. Honda Civic"
                 value={otherText}
-                onChange={(event) => setOtherText(event.target.value)}
+                onChange={(event) => {
+                  setOtherText(event.target.value);
+                  clearInvalid('vehicle');
+                }}
               />
             </label>
           ) : null}
