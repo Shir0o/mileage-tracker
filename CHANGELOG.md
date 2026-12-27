@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.4](https://github.com/Shir0o/mileage-tracker/compare/v0.22.3...v0.22.4) (2026-12-27)
+
+
+### Bug Fixes
+
+* **ui:** improve AddTripForm validation, focus, and field cues ([#137](https://github.com/Shir0o/mileage-tracker/issues/137)) ([ad1dc76](https://github.com/Shir0o/mileage-tracker/commit/ad1dc76cb25c46a2f9764f9b36303781927bf36b))
+
 ## [0.22.3](https://github.com/Shir0o/mileage-tracker/compare/v0.22.2...v0.22.3) (2026-12-27)
 
 
