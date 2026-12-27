@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.3](https://github.com/Shir0o/mileage-tracker/compare/v0.22.2...v0.22.3) (2026-12-27)
+
+
+### Bug Fixes
+
+* **privacy:** disclose MCP saved places and neutralize CSV formulas ([#135](https://github.com/Shir0o/mileage-tracker/issues/135)) ([0aea826](https://github.com/Shir0o/mileage-tracker/commit/0aea826b18dc3a5157e63b41fa7cf10424d77c25))
+
 ## [0.22.2](https://github.com/Shir0o/mileage-tracker/compare/v0.22.1...v0.22.2) (2026-12-23)
 
 
