@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.1](https://github.com/Shir0o/mileage-tracker/compare/v0.23.0...v0.23.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **privacy:** add worker and PWA security headers, pin Maestro ([#142](https://github.com/Shir0o/mileage-tracker/issues/142)) ([687e629](https://github.com/Shir0o/mileage-tracker/commit/687e629c42ce78ff46549cc64158a551b1483b09))
+
 ## [0.23.0](https://github.com/Shir0o/mileage-tracker/compare/v0.22.4...v0.23.0) (2026-12-27)
 
 
