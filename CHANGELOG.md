@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.2](https://github.com/Shir0o/mileage-tracker/compare/v0.23.1...v0.23.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* **privacy:** delete raw GPS fixes after route upload and abandonment ([#145](https://github.com/Shir0o/mileage-tracker/issues/145)) ([0e9876f](https://github.com/Shir0o/mileage-tracker/commit/0e9876fd8d675320dea741d43633123c4107a083))
+
 ## [0.23.1](https://github.com/Shir0o/mileage-tracker/compare/v0.23.0...v0.23.1) (2026-12-28)
 
 
