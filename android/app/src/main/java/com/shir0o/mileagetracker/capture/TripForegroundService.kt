@@ -284,6 +284,7 @@ class TripForegroundService : Service() {
 
         val dao = app.database.tripDao()
         if (!trip.hasCoordinates) {
+            app.database.activePointDao().deleteForTrip(trip.tripId)
             dao.markAbandoned(trip.tripId, "No valid GPS fixes were captured")
             app.diagnostics(
                 TAG,
