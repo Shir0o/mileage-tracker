@@ -10,7 +10,7 @@ Use these answers in Play Console → **App content → Data safety** and keep t
 
 | Play category | Collected | Shared | Purposes | Required? | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Location → Precise location | Yes | Yes — Google Play services (geocoding) | App functionality | Yes | Start/end GPS coordinates and periodic fixes are stored in the user's own Worker/D1 backend. Android's `Geocoder` sends start/end coordinates to Google's network geocoding service on devices with Google Play services. Encrypted in transit. |
+| Location → Precise location | Yes | Yes — Google Play services (geocoding) | App functionality | Yes | Start/end GPS coordinates and the simplified route line built from periodic fixes are stored in the user's own Worker/D1 backend; raw periodic fixes are deleted from the phone once the route is uploaded or the trip is abandoned. Android's `Geocoder` sends start/end coordinates to Google's network geocoding service on devices with Google Play services. Encrypted in transit. |
 | Location → Approximate location | No | No | — | — | The app requests fine location; fixes coarser than the 35 m accuracy filter are discarded before storage or upload. |
 | Personal info → Address | Yes | No | App functionality | Yes | Reverse-geocoded or manually entered start/end addresses, stored in the user's Worker/D1 backend. |
 | Personal info → Other info | Yes | No | App functionality | Yes | Vehicle labels, trip categories, and purpose notes, stored in the user's Worker/D1 backend. |
