@@ -24,7 +24,7 @@ Mileage Tracker does not sell your personal information, does not share it for c
 
 | Category | Examples | Where it lives |
 | --- | --- | --- |
-| Precise location | Start/end coordinates, periodic GPS fixes and the simplified route line made from them, timestamps, distance | Encrypted local app database; uploaded to your Cloudflare Worker/D1 when a trip syncs |
+| Precise location | Start/end coordinates, periodic GPS fixes and the simplified route line made from them, timestamps, distance | Encrypted local app database; raw GPS fixes are deleted locally once the route line is uploaded or the trip is abandoned; the trip row and route line sync to your Cloudflare Worker/D1 |
 | Addresses | Start/end street addresses from reverse geocoding or manual entry | Local database; your Worker/D1 |
 | Trip details | Vehicle label, category, purpose note, review status, timestamps | Local database; your Worker/D1 |
 | Paired device identifier | Bluetooth MAC address of a paired car head unit | Local database only; not uploaded |
@@ -60,7 +60,7 @@ No method of transmission or storage is perfectly secure, but the software is de
 
 ## Retention
 
-- **On your phone:** finalized trip rows remain in the encrypted local database after sync until you clear the app's storage or uninstall the app. Diagnostic events are pruned to the newest 200 rows. Paired vehicles remain until you remove them in Diagnostics. Backend configuration remains until you clear it in Diagnostics.
+- **On your phone:** finalized trip rows (including each trip's simplified route line) remain in the encrypted local database after sync until you clear the app's storage or uninstall the app. Raw periodic GPS fixes are deleted once the trip's route line is confirmed uploaded, or when an unfinished trip is abandoned. Diagnostic events are pruned to the newest 200 rows. Paired vehicles remain until you remove them in Diagnostics. Backend configuration remains until you clear it in Diagnostics.
 - **In your backend:** trip rows stay in your Cloudflare D1 database until you delete a trip in the PWA (or issue a `DELETE /api/trips/:id` request) or delete/clear the database. Cloudflare may retain database backups or Time Travel snapshots according to Cloudflare's terms and configuration.
 - **In your browser:** the PWA caches only app-shell files; clear site data in your browser to remove them.
 - **Tempo records:** each sync replaces the stored copy with the current contents of the Tempo CSV, so a record you delete in Tempo disappears at the next sync. Stored records stay in D1 after you turn the sync off until you remove them with **Remove Tempo data** on the Tempo log card (or a `DELETE /api/tempo/records` request), which clears `tempo_records` and resets `tempo_sync`.

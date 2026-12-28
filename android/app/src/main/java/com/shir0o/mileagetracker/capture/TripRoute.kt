@@ -13,6 +13,14 @@ object TripRoute {
                 .map { RouteEncoder.RoutePoint(it.latitude, it.longitude) },
         )
 
+    /**
+     * True when the raw GPS fixes behind [trip] are no longer needed: the
+     * simplified route line is already stored, or fewer than two fixes exist
+     * so no route can ever be drawn from them.
+     */
+    fun rawFixesSettled(trip: LocalTripEntity, pointCount: Int): Boolean =
+        trip.encodedPolyline != null || pointCount < 2
+
     /** Stores the route on [trip] before its first upload and returns the updated row. */
     suspend fun fillMissing(app: MileageTrackerApp, trip: LocalTripEntity): LocalTripEntity {
         if (trip.encodedPolyline != null) return trip

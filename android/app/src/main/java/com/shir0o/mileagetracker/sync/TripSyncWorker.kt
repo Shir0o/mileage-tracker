@@ -83,6 +83,7 @@ class TripSyncWorker(
             when (val outcome = upload(config, trip)) {
                 is UploadOutcome.Success -> {
                     dao.markSynced(trip.id, System.currentTimeMillis())
+                    discardRawFixes(app, trip)
                     app.diagnostics(
                         TAG,
                         "Uploaded trip ${trip.id} (${trip.distanceMiles} mi)",
@@ -167,9 +168,22 @@ class TripSyncWorker(
                 break
             }
             dao.updateRoute(trip.id, route)
+            // The route line now stands in for the raw fixes the server received.
+            app.database.activePointDao().deleteForTrip(trip.id)
             sent += 1
         }
         if (sent > 0) app.diagnostics(TAG, "Sent the saved route of $sent earlier trip(s)")
+    }
+
+    /**
+     * Drops raw GPS fixes once the uploaded trip has its route line, or once
+     * there are too few fixes for a route ever to be drawn. When encoding
+     * failed with enough fixes, they stay for [sendMissingRoutes] to retry.
+     */
+    private suspend fun discardRawFixes(app: MileageTrackerApp, trip: LocalTripEntity) {
+        val pointDao = app.database.activePointDao()
+        if (!TripRoute.rawFixesSettled(trip, pointDao.countForTrip(trip.id))) return
+        pointDao.deleteForTrip(trip.id)
     }
 
     private fun ingestRequest(config: BackendConfig, path: String): Request.Builder =

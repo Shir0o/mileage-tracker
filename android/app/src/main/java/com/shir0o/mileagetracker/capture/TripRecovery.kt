@@ -47,6 +47,7 @@ object TripRecovery {
         val tripDao = app.database.tripDao()
         val points = pointDao.pointsForTrip(trip.id)
         if (points.isEmpty()) {
+            pointDao.deleteForTrip(trip.id)
             tripDao.markAbandoned(trip.id, "No GPS checkpoint survived; trip discarded")
             app.diagnostics(
                 TAG,
