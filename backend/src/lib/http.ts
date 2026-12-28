@@ -8,10 +8,25 @@ export interface ApiErrorBody {
   };
 }
 
+export function setBaselineSecurityHeaders(headers: Headers): void {
+  headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('Referrer-Policy', 'no-referrer');
+  headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  headers.set('Cache-Control', 'no-store');
+}
+
+export function setHtmlSecurityHeaders(headers: Headers): void {
+  headers.set(
+    'Content-Security-Policy',
+    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  );
+  headers.set('X-Frame-Options', 'DENY');
+}
+
 export function json(data: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
   headers.set('Content-Type', 'application/json; charset=utf-8');
-  headers.set('Cache-Control', 'no-store');
+  setBaselineSecurityHeaders(headers);
   return new Response(JSON.stringify(data), { ...init, headers });
 }
 

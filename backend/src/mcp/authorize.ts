@@ -7,7 +7,12 @@
 
 import type { ConsentDescription } from '@cloudflare/workers-oauth-provider';
 import { requireAccessAuth } from '../auth';
-import { apiError, methodNotAllowed } from '../lib/http';
+import {
+  apiError,
+  methodNotAllowed,
+  setBaselineSecurityHeaders,
+  setHtmlSecurityHeaders,
+} from '../lib/http';
 import type { Env } from '../types';
 
 export const MCP_READ_SCOPE = 'mileage:read';
@@ -72,7 +77,8 @@ const escape = (value: string): string => value.replace(/[&<>"']/g, (char) => `&
 
 function htmlResponse(html: string, headers: Headers, status = 200): Response {
   headers.set('Content-Type', 'text/html; charset=utf-8');
-  headers.set('Cache-Control', 'no-store');
+  setBaselineSecurityHeaders(headers);
+  setHtmlSecurityHeaders(headers);
   return new Response(html, { status, headers });
 }
 
