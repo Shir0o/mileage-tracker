@@ -18,6 +18,16 @@ function hasComment(record: TempoRecord): boolean {
   return (record.comment ?? '').trim() !== '';
 }
 
+/** A drive's bounds in ms, or null without a readable start. A drive without an end time lasts one minute. */
+export function tripSpan(trip: TempoTripWindow): { start: number; end: number } | null {
+  const start = Date.parse(trip.started_at);
+  if (!Number.isFinite(start)) {
+    return null;
+  }
+  const end = trip.ended_at === null ? Number.NaN : Date.parse(trip.ended_at);
+  return { start, end: Number.isFinite(end) && end > start ? end : start + MINUTE_MS };
+}
+
 /**
  * The Tempo record that best explains a drive, or null.
  *
@@ -30,12 +40,11 @@ export function matchTempoRecord(
   trip: TempoTripWindow,
   records: readonly TempoRecord[],
 ): TempoMatch | null {
-  const start = Date.parse(trip.started_at);
-  if (!Number.isFinite(start)) {
+  const span = tripSpan(trip);
+  if (span === null) {
     return null;
   }
-  const parsedEnd = trip.ended_at === null ? Number.NaN : Date.parse(trip.ended_at);
-  const end = Number.isFinite(parsedEnd) && parsedEnd > start ? parsedEnd : start + MINUTE_MS;
+  const { start, end } = span;
   const duration = end - start;
 
   let best: { record: TempoRecord; coverage: TempoCoverage; overlap: number; distance: number } | null =

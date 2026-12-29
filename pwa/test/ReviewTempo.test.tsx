@@ -83,6 +83,114 @@ beforeEach(() => {
   });
 });
 
+function entry(activity: string, start: string, end: string, comment: string | null = null) {
+  return {
+    activity,
+    started_at: `2026-11-24T${start}:00.000Z`,
+    ended_at: `2026-11-24T${end}:00.000Z`,
+    comment,
+    categories: null,
+  };
+}
+
+describe('Review Tempo entries around the drive', () => {
+  /** Two home-to-lunch-to-home drives that ran back to back, so they form an outing. */
+  const THERE = makeTrip({ id: 'there', end_address: 'Cafe' });
+  const BACK = makeTrip({
+    id: 'back',
+    started_at: '2026-11-24T10:00:00.000Z',
+    ended_at: '2026-11-24T10:30:00.000Z',
+    start_lat: THERE.end_lat,
+    start_lng: THERE.end_lng,
+    end_lat: THERE.start_lat,
+    end_lng: THERE.start_lng,
+    start_address: 'Cafe',
+    end_address: 'Home',
+  });
+
+  beforeEach(() => {
+    vi.mocked(listTrips).mockResolvedValue({ trips: [makeTrip()], next_cursor: null });
+    vi.mocked(fetchTempoStatus).mockResolvedValue(STATUS);
+  });
+
+  async function rows() {
+    const box = await screen.findByRole('region', { name: 'From your Tempo log' });
+    return within(box)
+      .getAllByRole('listitem')
+      .map((item) => item.querySelector('.tempo-box__when')?.textContent + ': ' + item.querySelector('.tempo-box__meta')?.textContent?.split(' · ')[0]);
+  }
+
+  it('shows the entries before and after when the drive itself has no note', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listTempoRecords).mockResolvedValue([
+      entry('Coding', '07:00', '08:14'),
+      entry('Commute', '08:14', '08:46'),
+      entry('Lunch', '08:46', '09:50', 'with Robin Example'),
+    ]);
+    render(<ReviewQueue />);
+
+    expect(await rows()).toEqual(['Before: Coding', 'After: Lunch']);
+    expect(screen.queryByRole('button', { name: 'Not this drive' })).not.toBeInTheDocument();
+    // Nothing is written until the owner taps.
+    expect(screen.getByLabelText('Purpose note')).toHaveValue('');
+
+    await user.click(screen.getByRole('button', { name: 'Use “with Robin Example” as purpose note' }));
+    expect(screen.getByLabelText('Purpose note')).toHaveValue('with Robin Example');
+    expect(screen.getByRole('button', { name: '“with Robin Example” is the purpose note' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Use “Coding” as purpose note' }));
+    expect(screen.getByLabelText('Purpose note')).toHaveValue('Coding');
+    // The category is never set from Tempo.
+    expect(screen.getByText(/No category yet/)).toBeInTheDocument();
+  });
+
+  it("puts the drive's own note between its neighbors, and hides all of it on request", async () => {
+    const user = userEvent.setup();
+    vi.mocked(listTempoRecords).mockResolvedValue([
+      entry('Coding', '07:00', '08:00'),
+      RECORD,
+      entry('Meeting', '09:00', '10:00'),
+    ]);
+    render(<ReviewQueue />);
+
+    expect(await rows()).toEqual(['Before: Coding', 'This drive: Commute', 'After: Meeting']);
+    expect(screen.getByText('Covers the whole drive')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Not this drive' }));
+    expect(screen.queryByText('From your Tempo log')).not.toBeInTheDocument();
+  });
+
+  it('reads around every ticked drive of an outing', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listTrips).mockResolvedValue({ trips: [BACK, THERE], next_cursor: null });
+    vi.mocked(listTempoRecords).mockResolvedValue([
+      entry('Coding', '07:00', '08:14'),
+      entry('Commute', '08:14', '08:46'),
+      entry('Lunch', '08:46', '09:58', 'with Robin Example'),
+      entry('Commute', '09:58', '10:31'),
+      entry('Nap', '10:31', '11:00'),
+    ]);
+    render(<ReviewQueue />);
+
+    expect(await rows()).toEqual(['Before: Coding', 'Between: Lunch', 'After: Nap']);
+
+    // Unticked down to the drive back, only its own neighbors are left.
+    await user.click(screen.getAllByRole('checkbox').find((box) => !(box as HTMLInputElement).disabled)!);
+    expect(await rows()).toEqual(['Before: Lunch', 'After: Nap']);
+  });
+
+  it('shows no box when nothing was logged near the drive', async () => {
+    vi.mocked(listTempoRecords).mockResolvedValue([entry('Commute', '08:14', '08:46')]);
+    render(<ReviewQueue />);
+
+    expect(await screen.findByDisplayValue('Home')).toBeInTheDocument();
+    await waitFor(() => expect(listTempoRecords).toHaveBeenCalled());
+    expect(screen.queryByText('From your Tempo log')).not.toBeInTheDocument();
+  });
+});
+
 describe('Review Tempo match', () => {
   it('shows the Tempo comment and fills the purpose note on request', async () => {
     const user = userEvent.setup();

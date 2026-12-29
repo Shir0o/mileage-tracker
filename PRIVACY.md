@@ -1,7 +1,7 @@
 # Mileage Tracker Privacy Policy
 
 **Effective date:** December 19, 2026
-**Last updated:** December 23, 2026
+**Last updated:** December 29, 2026
 
 Mileage Tracker is a personal, self-hosted tax mileage tracker made of an Android capture app, a web PWA, and a Cloudflare Worker + D1 backend that you deploy under your own Cloudflare account. The repository maintainer does not operate the backend that receives your trips and does not receive your trip data. This policy explains what the software handles, why, where it goes, and the choices you have.
 
@@ -46,7 +46,7 @@ The PWA runs in your browser behind Cloudflare Access. It does not store trip da
 - Show diagnostics and health warnings when capture, permissions, or sync need attention.
 - Suggest places to save from the spots your own drives start or end at often, and, if you leave the daily reminder on, remind you on your phone when drives wait for review.
 - Operate the optional MCP endpoint if you connect an AI client and approve access.
-- If the owner connects Google Drive, read the owner's Tempo log every six hours (or on demand) so a drive's purpose note can be suggested from the comment the owner wrote for the same time (for example, a "Commute" entry).
+- If the owner connects Google Drive, read the owner's Tempo log every six hours (or on demand) so a drive's purpose note can be suggested from what the owner logged for the same time (for example, a "Commute" entry) and just before and after it.
 
 ## Storage and Security
 

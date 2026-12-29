@@ -1187,14 +1187,6 @@
   background: var(--bg);
 }
 
-.review .tempo-box__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 10px;
-}
-
 .review .tempo-box__title {
   display: flex;
   align-items: center;
@@ -1209,7 +1201,80 @@
   color: var(--muted);
 }
 
+.review .tempo-box__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* When it was, what it was, and what to do with it: one line per entry. */
+.review .tempo-box__row {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  min-height: 44px;
+}
+
+.review .tempo-box__row + .tempo-box__row {
+  border-top: 1px solid var(--hairline);
+}
+
+.review .tempo-box__when {
+  align-self: start;
+  padding-top: 12px;
+  color: var(--ink-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 19px;
+}
+
+.review .tempo-box__entry {
+  align-self: start;
+  padding: 12px 0;
+}
+
+/* No Use at the end of the drive's own row: its actions sit underneath. */
+.review .tempo-box__entry--own {
+  grid-column: 2 / -1;
+}
+
+.review .tempo-box__activity {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* The text actions on the route ("Edit") speak the same way. */
+.review .tempo-box__use {
+  min-width: 44px;
+  min-height: 44px;
+  margin-right: -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.review .tempo-box__use:hover {
+  background: var(--accent-soft);
+}
+
+.review .tempo-box__use[aria-disabled='true'] {
+  background: transparent;
+  color: var(--muted);
+  cursor: default;
+}
+
 .review .tempo-box__pill {
+  display: inline-block;
+  margin-top: 6px;
   padding: 2px 10px;
   border-radius: var(--radius-pill);
   background: var(--hairline);
@@ -1237,6 +1302,8 @@
 }
 
 .review .tempo-box__actions {
+  grid-column: 1 / -1;
+  padding-bottom: 12px;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
