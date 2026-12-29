@@ -11,6 +11,8 @@ import {
 } from '../api';
 
 const HOUR_MS = 3_600_000;
+/** Reaches the entries before and after a drive, even when its own entry runs long. */
+const PAD_MS = 12 * HOUR_MS;
 const DAY_MS = 86_400_000;
 /** The records endpoint accepts at most 62 days; stay under it. */
 const CHUNK_MS = 60 * DAY_MS;
@@ -38,7 +40,7 @@ interface TripSpan {
   ended_at: string | null;
 }
 
-/** Fetch windows (ISO bounds) covering every drive plus an hour either side. */
+/** Fetch windows (ISO bounds) covering every drive plus 12 hours either side. */
 export function tempoWindows(trips: readonly TripSpan[]): Array<[string, string]> {
   let min = Number.POSITIVE_INFINITY;
   let max = Number.NEGATIVE_INFINITY;
@@ -55,8 +57,8 @@ export function tempoWindows(trips: readonly TripSpan[]): Array<[string, string]
   if (!Number.isFinite(min) || !Number.isFinite(max)) {
     return [];
   }
-  const from = min - HOUR_MS;
-  const to = max + HOUR_MS;
+  const from = min - PAD_MS;
+  const to = max + PAD_MS;
   const windows: Array<[string, string]> = [];
   for (let cursor = from; cursor < to; cursor += CHUNK_MS) {
     const upper = Math.min(cursor + CHUNK_MS, to);

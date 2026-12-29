@@ -69,10 +69,10 @@ describe('matchTempoRecord', () => {
 });
 
 describe('tempoWindows', () => {
-  it('pads by an hour and splits wide spans into chunks of at most 60 days', () => {
+  it('pads by 12 hours and splits wide spans into chunks of at most 60 days', () => {
     expect(tempoWindows([])).toEqual([]);
     const one = tempoWindows([trip]);
-    expect(one).toEqual([['2026-11-24T07:15:00.000Z', '2026-11-24T09:45:00.000Z']]);
+    expect(one).toEqual([['2026-11-23T20:15:00.000Z', '2026-11-24T20:45:00.000Z']]);
     const wide = tempoWindows([
       { started_at: '2026-01-01T00:00:00.000Z', ended_at: '2026-01-01T00:30:00.000Z' },
       { started_at: '2026-06-01T00:00:00.000Z', ended_at: '2026-06-01T00:30:00.000Z' },

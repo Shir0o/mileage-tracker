@@ -28,6 +28,7 @@ import { haversineMeters, labelFor, shortAddress, type TripStop } from '../place
 import { addressKey } from '../placeSpots';
 import { usePlaces } from '../placesContext';
 import { matchTempoRecord, type TempoMatch } from '../tempoMatch';
+import { tempoAround, tempoEntries } from '../tempoNeighbors';
 import BulkReview from './BulkReview';
 import RouteMapSlot from './RouteMapSlot';
 import PlaceForm, { nameFromAddress } from './PlaceForm';
@@ -695,6 +696,7 @@ export default function ReviewQueue({
     }
     return matches;
   }, [trips, tempo.records]);
+  const tempoLog = useMemo(() => tempoEntries(tempo.records), [tempo.records]);
   const currentIndex = current === null ? -1 : pending.indexOf(current);
   const leftAfterCurrent = pending.length - currentIndex - 1;
 
@@ -2025,6 +2027,15 @@ export default function ReviewQueue({
     const outing = outings.get(trip.id) ?? null;
     const ticked = tickedIds(trip);
     const multi = ticked.length >= 2;
+    // The note goes on every ticked drive, so the log is read around all of them.
+    const around =
+      tempoDismissed[trip.id] === undefined
+        ? tempoAround(
+            multi && outing !== null ? outing.trips.filter((item) => ticked.includes(item.id)) : [trip],
+            tempoLog,
+            tempoMatches[trip.id] ?? null,
+          )
+        : null;
     const lastReceipt =
       lastSettledId !== null && settled[lastSettledId] !== undefined
         ? (trips.find((item) => item.id === lastSettledId) ?? null)
@@ -2071,11 +2082,12 @@ export default function ReviewQueue({
               {`No category yet. Choose one to confirm ${multi ? 'these drives' : 'this drive'}.`}
             </p>
           ) : null}
-          {tempoMatches[trip.id] !== undefined && tempoDismissed[trip.id] === undefined ? (
+          {around !== null && (around.match !== null || around.neighbors.length > 0) ? (
             <TempoBox
-              match={tempoMatches[trip.id]}
+              match={around.match}
+              neighbors={around.neighbors}
               note={draft.purpose_note}
-              onUse={(comment) => updateDraft(trip, { purpose_note: comment })}
+              onUse={(text) => updateDraft(trip, { purpose_note: text })}
               onDismiss={() => setTempoDismissed((existing) => ({ ...existing, [trip.id]: true }))}
             />
           ) : null}
