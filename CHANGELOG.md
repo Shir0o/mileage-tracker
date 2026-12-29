@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.24.0](https://github.com/Shir0o/mileage-tracker/compare/v0.23.2...v0.24.0) (2026-12-29)
+
+
+### Features
+
+* **pwa:** show Tempo entries before and after each drive in Review ([#149](https://github.com/Shir0o/mileage-tracker/issues/149)) ([e8265a2](https://github.com/Shir0o/mileage-tracker/commit/e8265a21a8e8cef7f0f1a973231fb817833f7e6a))
+
+
+### Bug Fixes
+
+* **web:** avoid duplicate-place 409s and release pointer focus ([#147](https://github.com/Shir0o/mileage-tracker/issues/147)) ([e1b1da4](https://github.com/Shir0o/mileage-tracker/commit/e1b1da4eeaf6c8454b02fb6daa586fc74cc5ea6d))
+
 ## [0.23.2](https://github.com/Shir0o/mileage-tracker/compare/v0.23.1...v0.23.2) (2026-12-28)
 
 
