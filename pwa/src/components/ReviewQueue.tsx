@@ -1,5 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react';
+import {
+  ApiError,
   SessionExpiredError,
   batchUpdateTrips,
   deleteTrip,
@@ -17,6 +25,7 @@ import {
 } from '../api';
 import { MAX_OUTING_JUMP_METERS, groupOutings, homeAnchors, type HomeAnchor, type Outing } from '../outings';
 import { haversineMeters, labelFor, shortAddress, type TripStop } from '../places';
+import { addressKey } from '../placeSpots';
 import { usePlaces } from '../placesContext';
 import { matchTempoRecord, type TempoMatch } from '../tempoMatch';
 import { tempoAround, tempoEntries } from '../tempoNeighbors';
@@ -801,6 +810,8 @@ export default function ReviewQueue({
     } catch (err) {
       if (err instanceof SessionExpiredError) {
         setSessionExpired(true);
+      } else if (err instanceof ApiError && err.code === 'duplicate_address' && err.detail !== null) {
+        setPlaceError(err.detail);
       } else {
         setPlaceError("Couldn't save the place. Try again.");
       }
@@ -1431,6 +1442,15 @@ export default function ReviewQueue({
     const address = (stop === 'start' ? draft.start_address : draft.end_address).trim();
     const editing = placeEditor?.tripId === trip.id && placeEditor.stop === stop;
     const formId = `${domId(trip.id)}-place-${stop}`;
+    // A spot can sit outside every saved spot's radius but still have the
+    // same address as a saved place. Offer to add it there instead of
+    // trying to create a duplicate place (which the API refuses with 409).
+    const sameAddressPlace =
+      place === null && address !== ''
+        ? savedPlaces.places.find(
+            (candidate) => candidate.address !== null && addressKey(candidate.address) === addressKey(address),
+          ) ?? null
+        : null;
 
     return (
       <div className="route__stop" key={stop}>
@@ -1438,17 +1458,41 @@ export default function ReviewQueue({
           <span className="route__stop-tag">{tag}</span>
           {place !== null ? <span className="place-pill">Saved place</span> : null}
           {savedPlaces.canEdit && !editing ? (
-            <button
-              type="button"
-              className="route__stop-btn"
-              aria-controls={formId}
-              onClick={() => openPlaceEditor(trip, stop)}
-            >
-              {place !== null ? 'Edit place' : 'Save as place'}
-              <span className="visually-hidden">
-                {place !== null ? ` (${place.name})` : ` (${tag.toLowerCase()}${address !== '' ? `: ${address}` : ''})`}
-              </span>
-            </button>
+            sameAddressPlace !== null ? (
+              <button
+                type="button"
+                className="route__stop-btn"
+                disabled={placeBusy}
+                onClick={() => {
+                  void runPlaceChange(
+                    async () => {
+                      await savedPlaces.addPin(sameAddressPlace.id, {
+                        lat: coords.lat,
+                        lng: coords.lng,
+                      });
+                    },
+                    `Spot added to ${sameAddressPlace.name}.`,
+                  );
+                }}
+              >
+                {`Add spot to ${sameAddressPlace.name}`}
+                <span className="visually-hidden">
+                  {` (${tag.toLowerCase()}${address !== '' ? `: ${address}` : ''})`}
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="route__stop-btn"
+                aria-controls={formId}
+                onClick={() => openPlaceEditor(trip, stop)}
+              >
+                {place !== null ? 'Edit place' : 'Save as place'}
+                <span className="visually-hidden">
+                  {place !== null ? ` (${place.name})` : ` (${tag.toLowerCase()}${address !== '' ? `: ${address}` : ''})`}
+                </span>
+              </button>
+            )
           ) : null}
         </div>
         {editing ? (
@@ -2482,10 +2526,22 @@ export default function ReviewQueue({
 
   const showStrip = ready && isQueue && !selectMode && (current !== null || (queueClear && settledTrips.length > 0));
 
+  // A mouse/touch click leaves focus on the button. Then the next Enter
+  // activates that button again (for example a category tile or hint) instead
+  // of confirming the open drive. Pointer clicks don't need to keep focus;
+  // keyboard activations (detail === 0) still do.
+  function releasePointerFocus(event: ReactMouseEvent<HTMLElement>) {
+    if (event.detail === 0) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const control = target?.closest('button, a, summary, [role="button"]');
+    if (control instanceof HTMLElement) control.blur();
+  }
+
   return (
     <section
       className={`review${isQueue && !selectMode ? ' review--queue' : ' review--list'}`}
       aria-labelledby={HEADING_ID}
+      onClickCapture={releasePointerFocus}
     >
       <header className="review-head">
         <div className="review-head__title">

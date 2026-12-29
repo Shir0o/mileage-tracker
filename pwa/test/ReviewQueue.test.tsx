@@ -1101,6 +1101,26 @@ describe('ReviewQueue', () => {
       expect(updateTrip).not.toHaveBeenCalled();
     });
 
+    it('lets Enter confirm after a pointer click on a category tile', async () => {
+      const user = userEvent.setup();
+      const first = makeTrip({ id: 'trip-1' });
+      vi.mocked(listTrips).mockResolvedValue({ trips: [first], next_cursor: null });
+      vi.mocked(updateTrip).mockResolvedValue({ ...first, category: 'business', review_status: 'reviewed' });
+
+      render(<ReviewQueue />);
+      await screen.findByDisplayValue('Home');
+
+      await user.click(screen.getByRole('button', { name: 'Business' }));
+      expect(screen.getByRole('button', { name: 'Business' })).toHaveAttribute('aria-pressed', 'true');
+      await user.keyboard('{Enter}');
+
+      await waitFor(() => expect(updateTrip).toHaveBeenCalledTimes(1));
+      expect(updateTrip).toHaveBeenCalledWith(
+        'trip-1',
+        expect.objectContaining({ category: 'business', review_status: 'reviewed' }),
+      );
+    });
+
     it('does nothing under All, with modifier keys, or once the tab is inactive', async () => {
       const user = userEvent.setup();
       mockFilters([makeTrip()], [makeTrip()]);
