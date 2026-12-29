@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ReviewQueue from '../src/components/ReviewQueue';
 import PlacesProvider from '../src/PlacesProvider';
 import {
+  addPlacePin,
   createPlace,
   deletePlace,
   listPlaces,
@@ -27,6 +28,7 @@ vi.mock('../src/api', async (importOriginal) => {
     createPlace: vi.fn(),
     updatePlace: vi.fn(),
     deletePlace: vi.fn(),
+    addPlacePin: vi.fn(),
   };
 });
 
@@ -102,6 +104,25 @@ describe('Review saved places', () => {
     );
     expect(screen.getByText('Saved place')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Edit place/ })).toBeInTheDocument();
+  });
+
+  it('adds a spot to the saved place with the same address instead of a duplicate', async () => {
+    const user = userEvent.setup();
+    const place = makePlace({ name: 'MCC', address: '1200 N Hubbell Way, Anaheim, CA' });
+    const trip = makeTrip({
+      start_lat: 45,
+      start_lng: -122,
+      start_address: '1200 N Hubbell Way, Anaheim, CA',
+    });
+    vi.mocked(listTrips).mockResolvedValue({ trips: [trip], next_cursor: null });
+    vi.mocked(listPlaces).mockResolvedValue([place]);
+    vi.mocked(addPlacePin).mockResolvedValue(place);
+    renderQueue();
+
+    await user.click(await screen.findByRole('button', { name: /Add spot to MCC/ }));
+
+    await waitFor(() => expect(addPlacePin).toHaveBeenCalledWith('place-1', { lat: 45, lng: -122 }));
+    expect(createPlace).not.toHaveBeenCalled();
   });
 
   it('saves a stop as a place with its coordinates and relabels the card', async () => {
