@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.1](https://github.com/Shir0o/mileage-tracker/compare/v0.24.0...v0.24.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **ui:** align AddTripForm desktop grid with inline notice ([#154](https://github.com/Shir0o/mileage-tracker/issues/154)) ([8285d75](https://github.com/Shir0o/mileage-tracker/commit/8285d757fd3aa24576fdc44f05ea5e46abb8caff))
+
 ## [0.24.0](https://github.com/Shir0o/mileage-tracker/compare/v0.23.2...v0.24.0) (2026-12-29)
 
 
