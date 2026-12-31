@@ -163,26 +163,28 @@
     min-height: 0;
   }
 
+  .add-trip > .notice-at-collection,
   .add-trip > .add-trip__card,
   .add-trip > .add-trip__prompt {
     grid-column: 1 / -1;
   }
 
+  /* Row order: notice, card, prompt, tiles+submit, alert. */
   .add-trip > .category-tiles {
     grid-column: 1;
-    grid-row: 3;
+    grid-row: 4;
   }
 
   .add-trip > .add-trip__submit {
     grid-column: 2;
-    grid-row: 3;
+    grid-row: 4;
     height: auto;
     margin-top: 0;
   }
 
   .add-trip > .card-alert {
     grid-column: 1 / -1;
-    grid-row: 4;
+    grid-row: 5;
     margin: 0;
   }
 
