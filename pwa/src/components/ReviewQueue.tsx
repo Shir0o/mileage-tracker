@@ -2368,7 +2368,7 @@ export default function ReviewQueue({
                 }
               }
               const chain = names.join(' → ');
-              const title = `${formatDay(trip.started_at)} · outing of ${outing.ids.length}`;
+              const title = `${formatDay(trip.started_at, undefined, { year: false })} · outing of ${outing.ids.length}`;
               return (
                 <li key={row.key}>
                   <button
@@ -2422,7 +2422,7 @@ export default function ReviewQueue({
                   <span className="review-rail__dot" aria-hidden="true" />
                   <span className="review-rail__text">
                     <span className="review-rail__when">
-                      {`${formatDay(trip.started_at)} · ${formatTime(trip.started_at)}`}
+                      {`${formatDay(trip.started_at, undefined, { year: false })} · ${formatTime(trip.started_at)}`}
                     </span>
                     <span
                       className="review-rail__route"

@@ -1117,8 +1117,11 @@
   }
 
   .review .review-rail__when {
+    overflow: hidden;
     font-size: 0.875rem;
     font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .review .review-rail__route {
