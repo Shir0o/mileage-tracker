@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.2](https://github.com/Shir0o/mileage-tracker/compare/v0.24.1...v0.24.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* **privacy:** add PWA CSP header and disclose derived tenant ID ([#156](https://github.com/Shir0o/mileage-tracker/issues/156)) ([9fb6194](https://github.com/Shir0o/mileage-tracker/commit/9fb61944c9614247ea30c09b0bc345ee6163974a))
+
 ## [0.24.1](https://github.com/Shir0o/mileage-tracker/compare/v0.24.0...v0.24.1) (2026-12-31)
 
 
