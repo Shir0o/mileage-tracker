@@ -279,7 +279,7 @@ export default function AddTripForm({
       className={pastTrips.length > 0 ? 'add-trip add-trip--with-suggestions' : 'add-trip'}
       onSubmit={(event) => void handleSubmit(event)}
     >
-      <NoticeAtCollection />
+      <NoticeAtCollection compact />
       <div
         className={
           pastTrips.length > 0

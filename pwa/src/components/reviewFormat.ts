@@ -64,8 +64,15 @@ export function localDayKey(date: Date): string {
   return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 }
 
-/** "Today", "Yesterday", or a short weekday date; the year appears only when it differs. */
-export function formatDay(value: string, now: Date = new Date()): string {
+/**
+ * "Today", "Yesterday", or a short weekday date; the year appears only when it
+ * differs, unless `year: false` (compact lists such as the Up next rail).
+ */
+export function formatDay(
+  value: string,
+  now: Date = new Date(),
+  { year = true }: { year?: boolean } = {},
+): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
     return value;
@@ -78,7 +85,7 @@ export function formatDay(value: string, now: Date = new Date()): string {
   if (localDayKey(date) === localDayKey(yesterday)) {
     return 'Yesterday';
   }
-  return date.getFullYear() === now.getFullYear()
+  return !year || date.getFullYear() === now.getFullYear()
     ? dayFormatter.format(date)
     : dayWithYearFormatter.format(date);
 }

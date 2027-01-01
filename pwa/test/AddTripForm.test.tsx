@@ -93,6 +93,17 @@ describe('AddTripForm', () => {
     expect(within(notice).queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument();
   });
 
+  it('keeps the Add trip notice to one line until it is opened', async () => {
+    const user = userEvent.setup();
+    setup();
+
+    const notice = screen.getByRole('region', { name: 'Notice at Collection' });
+    const body = within(notice).getByText(/Mileage Tracker collects the street addresses/);
+    expect(body).not.toBeVisible();
+    await user.click(within(notice).getByText('What this form collects'));
+    expect(body).toBeVisible();
+  });
+
   it('toggles category tiles via aria-pressed', async () => {
     const user = userEvent.setup();
     setup();
