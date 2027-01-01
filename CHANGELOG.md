@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.3](https://github.com/Shir0o/mileage-tracker/compare/v0.24.2...v0.24.3) (2027-01-01)
+
+
+### Bug Fixes
+
+* **ui:** compact Add trip notice and drop year in Up next rail ([#158](https://github.com/Shir0o/mileage-tracker/issues/158)) ([4fa4b66](https://github.com/Shir0o/mileage-tracker/commit/4fa4b66eb531b7268b683c269d6730c87e00ed55))
+
 ## [0.24.2](https://github.com/Shir0o/mileage-tracker/compare/v0.24.1...v0.24.2) (2027-01-01)
 
 
