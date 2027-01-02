@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/Shir0o/mileage-tracker/compare/v0.25.0...v0.26.0) (2027-01-02)
+
+
+### Features
+
+* read Tempo activity time through the connector (closes [#160](https://github.com/Shir0o/mileage-tracker/issues/160)) ([#164](https://github.com/Shir0o/mileage-tracker/issues/164)) ([5ce6d7b](https://github.com/Shir0o/mileage-tracker/commit/5ce6d7b2a70e0546023c72c91cd7106f3adf91ad))
+
 ## [0.25.0](https://github.com/Shir0o/mileage-tracker/compare/v0.24.3...v0.25.0) (2027-01-02)
 
 
