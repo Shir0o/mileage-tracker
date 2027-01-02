@@ -252,7 +252,7 @@ export async function summarizeActivityTime(env: Env, args: ActivityTimeArgs): P
       const day = days[index] as DayBoundary;
       if (day.start >= clipEnd) break;
       const start = Math.max(clipStart, day.start);
-      const end = Math.min(clipEnd, day.end);
+      const end = clipEnd;
       if (end <= start) continue;
       const period =
         args.group_by === 'day'
@@ -264,6 +264,7 @@ export async function summarizeActivityTime(env: Env, args: ActivityTimeArgs): P
       const firstPortion = !countedPeriods.has(period);
       countedPeriods.add(period);
       accumulate(byPeriod, period, row.activity, start, end, firstPortion);
+      break;
     }
   }
 
