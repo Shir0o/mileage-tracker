@@ -204,6 +204,7 @@ The Worker serves a read-write remote MCP server at `/mcp` with these tools:
 - **`list_places`** — the owner's saved places with pin, radius, address and category hint.
 - **`create_place`** / **`update_place`** — save, rename, move, resize or re-address a place. The pin comes from `lat`/`lng` or from where a trip started or ended (`from_trip_id` + `from_stop`).
 - **`summarize_mileage`** — trips and miles split by category (business, commuting, personal, unassigned), grouped by `total`, `year`, `month` or `vehicle`, for a `year` or `from`/`to` range; `reviewed_only` matches the tax export.
+- **`summarize_activity_time`** — time logged per Tempo activity, grouped by local `day`, `week` (starting Monday) or `total`, for a `from`/`to` range in `YYYY-MM-DD` (at most 400 days) with optional case-insensitive `activities` names. Returns minutes, record counts and, for days, the earliest start and latest end in local time. Never returns comments or categories.
 - **`create_trip`** — add a missed drive as a manual, unreviewed trip.
 - **`update_trip`** — classify, annotate, change the distance/addresses, or mark a trip reviewed.
 - **`delete_trip`** — remove a trip when the owner explicitly asks.
@@ -240,7 +241,7 @@ If a column is detected wrongly, name it: `--map distance="Business Miles"`. Use
 
 ## Google Drive OAuth: Tempo Sync (and the Phase 2 Backup)
 
-If you track time with the Tempo app, the Worker can read its log so the review screen can show what you logged before, during and after a drive and offer it as the purpose note. Tempo keeps `tempo_records_automatic.csv` in a `Time track` folder at the root of your Google Drive and updates it in place. A Cron Trigger (`0 */6 * * *`, every 6 hours) and `POST /api/tempo/sync` download that one file, convert its local times to UTC using `TEMPO_TIME_ZONE`, and compare it with the owner's `tempo_records` rows in D1. Only records that are new, edited (comment or categories) or gone from the file are written, so an unchanged log costs no record writes and the sync stays far below D1's free limit of 100,000 rows written a day. Without the three `GDRIVE_*` secrets the Cron skips quietly and the API reports `configured: false`.
+If you track time with the Tempo app, the Worker can read its log so the review screen can show what you logged before, during and after a drive and offer it as the purpose note. Tempo keeps `tempo_records_automatic.csv` in a `Time track` folder at the root of your Google Drive and updates it in place. A Cron Trigger (`0 */6 * * *`, every 6 hours) and `POST /api/tempo/sync` download that one file, convert its local times to UTC using `TEMPO_TIME_ZONE`, and compare it with the owner's `tempo_records` rows in D1. Only records that are new, edited (comment or categories) or gone from the file are written, so an unchanged log costs no record writes and the sync stays far below D1's free limit of 100,000 rows written a day. Without the three `GDRIVE_*` secrets the Cron skips quietly and the API reports `configured: false`. The stored records also back the read-only `summarize_activity_time` MCP tool, which returns activity names, times and totals only — never comments or categories.
 
 The Worker uses a personal Google OAuth 2.0 refresh token for your own account (no service account):
 

@@ -16,7 +16,9 @@ const SERVER_INFO = { name: 'mileage-tracker', title: 'Mileage Tracker', version
 const INSTRUCTIONS =
   'Read and manage a personal tax mileage log. Use summarize_mileage for totals ' +
   '(business, commuting, personal miles by year, month or vehicle) and list_trips for ' +
-  'individual drives. Use create_trip for a missed drive, update_trip to classify, ' +
+  'individual drives. Use summarize_activity_time for time logged per Tempo activity by local ' +
+  'day or week (totals, record counts and times only, never comments or categories). Use ' +
+  'create_trip for a missed drive, update_trip to classify, ' +
   'annotate or mark a trip reviewed, and delete_trip only when the owner asks to remove ' +
   'a trip. Only reviewed trips go into the tax export.';
 
