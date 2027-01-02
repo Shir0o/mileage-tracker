@@ -64,6 +64,8 @@
   //   INGEST_TOKEN          Bearer token embedded in the Android capture app.
   //   OWNER_EMAIL           The one identity allowed through Cloudflare Access.
   //                         Unset = every Access-protected route returns 403.
+  //   TENANT_HASH_KEY       HMAC key for non-owner tenant ids. Unset = non-owner
+  //                         Access requests return 503 (the owner still works).
   //   CF_ACCESS_TEAM_DOMAIN Cloudflare Access team domain
   //                         (`<team>.cloudflareaccess.com`).
   //

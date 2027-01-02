@@ -10,6 +10,9 @@ ALLOW_DEV_AUTH_BYPASS=true
 OWNER_EMAIL=you@example.com
 CF_ACCESS_TEAM_DOMAIN=your-team.cloudflareaccess.com
 
+# Required for non-owner Access sign-ins; the owner tenant still works without it.
+# TENANT_HASH_KEY=replace-with-a-long-random-secret
+
 # Optional: read the Tempo log (Time track/tempo_records_automatic.csv) from
 # Google Drive. Needs a refresh token with the drive.readonly scope; see README.
 # GDRIVE_CLIENT_ID=

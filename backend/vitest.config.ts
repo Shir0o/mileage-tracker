@@ -29,6 +29,7 @@ export default defineConfig(async () => {
             CF_ACCESS_TEAM_DOMAIN: 'mileage-test.cloudflareaccess.com',
             CF_ACCESS_AUD: 'test-access-audience',
             OWNER_EMAIL: 'driver@example.com',
+            TENANT_HASH_KEY: 'test-tenant-hash-key',
             ALLOW_DEV_AUTH_BYPASS: 'false',
             // Fake Google credentials; tests stub every outbound fetch.
             GDRIVE_CLIENT_ID: 'test-client-id',

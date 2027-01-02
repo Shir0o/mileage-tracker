@@ -111,6 +111,7 @@ npm run db:migrate:local
 cd backend
 npx wrangler secret put INGEST_TOKEN          # Scoped Bearer token for Android PUT /api/ingest/trips/:id
 npx wrangler secret put OWNER_EMAIL           # The one email allowed through Cloudflare Access
+npx wrangler secret put TENANT_HASH_KEY      # HMAC key for non-owner tenant ids
 npx wrangler secret put CF_ACCESS_TEAM_DOMAIN # Zero Trust team domain, e.g. your-team.cloudflareaccess.com
 
 # Optional: Tempo sync from Google Drive (see "Google Drive OAuth" below)
@@ -122,10 +123,12 @@ npx wrangler secret put CF_ACCESS_TEAM_DOMAIN # Zero Trust team domain, e.g. you
 # npx wrangler secret put ORS_API_KEY
 ```
 
-`OWNER_EMAIL` and `CF_ACCESS_TEAM_DOMAIN` identify the owner, so they live in secrets
-rather than in the public `wrangler.jsonc`. Set both **before** deploying: without
-`OWNER_EMAIL` every Access-protected route returns `403`, and without
-`CF_ACCESS_TEAM_DOMAIN` they return `503`. The Worker never logs either value.
+`OWNER_EMAIL`, `TENANT_HASH_KEY`, and `CF_ACCESS_TEAM_DOMAIN` protect account
+boundaries, so they live in secrets rather than in the public `wrangler.jsonc`. Set
+all three **before** deploying: without `OWNER_EMAIL` every Access-protected route
+returns `403`, without `TENANT_HASH_KEY` non-owner sign-ins return `503` (the owner
+still works), and without `CF_ACCESS_TEAM_DOMAIN` requests return `503`. The Worker
+never logs these values.
 
 ### 3. Build PWA & Deploy Worker
 
@@ -168,7 +171,7 @@ Configure Cloudflare Zero Trust Access (Free Tier) on your Worker custom domain 
 4. Add **Bypass** policies for `/api/ingest/*`, `/mcp`, `/token`, `/register`, `/.well-known/*`, and the PWA install assets (`/manifest.webmanifest`, `/sw.js`, `/sw-core.js`, `/icon.svg`, `/icon-192.png`, `/icon-512.png`, `/icon-maskable.svg`, `/icon-maskable-512.png`, `/apple-touch-icon.png`). Put these path-specific policies ahead of the catch-all Allow policy. Keep `/` itself protected so the app shell and API still require Access.
 5. Copy the application's **Application Audience (AUD) Tag** into `CF_ACCESS_AUD` in `backend/wrangler.jsonc`, store your team domain with `npx wrangler secret put CF_ACCESS_TEAM_DOMAIN` and the email your Allow policy admits with `npx wrangler secret put OWNER_EMAIL`, then redeploy.
 
-The Worker independently verifies `Cf-Access-Jwt-Assertion` (RS256 signature against cached JWKS from `https://<team-domain>/cdn-cgi/access/certs`, plus `aud`, `iss`, `exp`, and `nbf`). When a JWT is missing or invalid, `/api/*` returns `401` JSON instead of serving data. The verified email selects the tenant: the configured `OWNER_EMAIL` maps to the existing `owner` tenant, and every other email maps to a SHA-256-derived tenant id (the raw email is not stored in D1). A missing or unset `OWNER_EMAIL` still fails closed. The MCP consent page keeps the owner-only check.
+The Worker independently verifies `Cf-Access-Jwt-Assertion` (RS256 signature against cached JWKS from `https://<team-domain>/cdn-cgi/access/certs`, plus `aud`, `iss`, `exp`, and `nbf`). When a JWT is missing or invalid, `/api/*` returns `401` JSON instead of serving data. The verified email selects the tenant: the configured `OWNER_EMAIL` maps to the existing `owner` tenant, and every other email maps to a keyed HMAC-SHA-256 tenant id derived with `TENANT_HASH_KEY` (existing unsalted SHA-256 tenant rows are migrated on first sign-in; the raw email is not stored in D1). A missing or unset `OWNER_EMAIL` or `TENANT_HASH_KEY` fails closed. The MCP consent page keeps the owner-only check.
 
 ---
 
