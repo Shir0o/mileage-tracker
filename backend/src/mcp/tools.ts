@@ -9,6 +9,7 @@ import { normalizeInstant } from '../lib/query';
 import { categorySchema, formatZodIssues, reviewStatusSchema } from '../lib/schemas';
 import { handleCreatePlace, handlePatchPlace, MAX_PLACES, withPins, type PlaceRow } from '../routes/places';
 import { handleCreateTrip, handleDeleteTrip, handlePatchTrip } from '../routes/trips';
+import { ActivityTimeError, summarizeActivityTime } from '../tempo/activityTime';
 import { OWNER_TENANT_ID, type Env, type TripRow } from '../types';
 
 export interface ToolDefinition {
@@ -169,6 +170,32 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     annotations: READ_ONLY_ANNOTATIONS,
   },
   {
+    name: 'summarize_activity_time',
+    title: 'Summarize activity time',
+    description:
+      'Total time logged per activity in the Tempo time log, grouped by local calendar day, ' +
+      'week starting Monday, or as a single total. Answers questions like "how long did I ' +
+      'sleep each night last week?". Minutes are totals only, with record counts; for day ' +
+      'grouping each activity also shows its first start and last end in local time. ' +
+      'Comments and categories are never returned.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        from: { type: 'string', description: 'First local day to include (YYYY-MM-DD in the Tempo time zone).' },
+        to: { type: 'string', description: 'Last local day to include (YYYY-MM-DD in the Tempo time zone).' },
+        group_by: { type: 'string', enum: ['day', 'week', 'total'], default: 'day' },
+        activities: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Only these activity names, ignoring case.',
+        },
+      },
+      required: ['from', 'to'],
+      additionalProperties: false,
+    },
+    annotations: READ_ONLY_ANNOTATIONS,
+  },
+  {
     name: 'create_trip',
     title: 'Create trip',
     description:
@@ -247,6 +274,15 @@ const summarizeArgs = z
     from: dateBound.optional(),
     to: dateBound.optional(),
     reviewed_only: z.boolean().default(false),
+  })
+  .strict();
+
+const activityTimeArgs = z
+  .object({
+    from: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/),
+    to: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/),
+    group_by: z.enum(['day', 'week', 'total']).default('day'),
+    activities: z.array(z.string().trim().min(1).max(200)).optional(),
   })
   .strict();
 
@@ -351,6 +387,18 @@ export async function callTool(env: Env, name: string, rawArgs: unknown): Promis
       return toolError(`Invalid arguments: ${JSON.stringify(formatZodIssues(parsed.error))}`);
     }
     return summarizeMileage(env, parsed.data);
+  }
+  if (name === 'summarize_activity_time') {
+    const parsed = activityTimeArgs.safeParse(args);
+    if (!parsed.success) {
+      return toolError(`Invalid arguments: ${JSON.stringify(formatZodIssues(parsed.error))}`);
+    }
+    try {
+      return toolOk({ ...(await summarizeActivityTime(env, parsed.data)) });
+    } catch (error) {
+      if (error instanceof ActivityTimeError) return toolError(error.message);
+      throw error;
+    }
   }
   if (name === 'create_trip') {
     const parsed = createTripArgs.safeParse(args);

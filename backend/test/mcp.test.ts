@@ -2,6 +2,9 @@ import { env, SELF } from 'cloudflare:test';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { resetAccessJwksCache } from '../src/auth';
+import { ACTIVITY_TIME_SQL } from '../src/tempo/activityTime';
+import { wallTimeToUtcIso } from '../src/tempo/zonedTime';
+import { OWNER_TENANT_ID } from '../src/types';
 import {
   BASE_URL,
   base64UrlEncode,
@@ -34,6 +37,8 @@ afterAll(() => {
 
 beforeEach(async () => {
   await env.DB.exec('DELETE FROM trips');
+  await env.DB.exec('DELETE FROM tempo_records');
+  await env.DB.exec('DELETE FROM tempo_sync');
   resetAccessJwksCache();
 });
 
@@ -191,13 +196,16 @@ describe('MCP tools', () => {
       'create_place',
       'update_place',
       'summarize_mileage',
+      'summarize_activity_time',
       'create_trip',
       'update_trip',
       'delete_trip',
     ]);
     expect(
       list.tools
-        .filter((tool) => ['list_trips', 'list_places', 'summarize_mileage'].includes(tool.name))
+        .filter((tool) =>
+          ['list_trips', 'list_places', 'summarize_mileage', 'summarize_activity_time'].includes(tool.name),
+        )
         .every((tool) => tool.annotations.readOnlyHint === true),
     ).toBe(true);
     expect(list.tools.find((tool) => tool.name === 'delete_trip')?.annotations.destructiveHint).toBe(true);
@@ -360,5 +368,395 @@ describe('MCP tools', () => {
       body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
     });
     expect(response.status).toBe(202);
+  });
+});
+
+const TEMPO_ZONE = 'America/Los_Angeles';
+
+async function seedTempoRecord(record: {
+  activity: string;
+  started_at: string;
+  ended_at: string;
+  comment?: string | null;
+  categories?: string | null;
+  owner_id?: string;
+}): Promise<void> {
+  await env.DB.prepare(
+    `INSERT INTO tempo_records (owner_id, activity, started_at, ended_at, comment, categories)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(
+      record.owner_id ?? OWNER_TENANT_ID,
+      record.activity,
+      record.started_at,
+      record.ended_at,
+      record.comment ?? null,
+      record.categories ?? null,
+    )
+    .run();
+}
+
+async function seedTempoStatus(
+  recordCount: number,
+  options: { syncedAt?: string; lastError?: string | null } = {},
+): Promise<void> {
+  const syncedAt = options.syncedAt ?? '2027-01-12T08:00:00.000Z';
+  await env.DB.prepare(
+    `INSERT INTO tempo_sync (owner_id, synced_at, record_count, latest_ended_at, last_error, last_attempt_at)
+     VALUES (?, ?, ?, NULL, ?, ?)
+     ON CONFLICT (owner_id) DO UPDATE SET
+       synced_at = excluded.synced_at,
+       record_count = excluded.record_count,
+       last_error = excluded.last_error,
+       last_attempt_at = excluded.last_attempt_at`,
+  )
+    .bind(OWNER_TENANT_ID, syncedAt, recordCount, options.lastError ?? null, syncedAt)
+    .run();
+}
+
+/** Converts a local wall-clock time in the Tempo zone to a UTC ISO instant. */
+function localTime(wallTime: string): string {
+  const iso = wallTimeToUtcIso(wallTime, TEMPO_ZONE);
+  expect(iso).not.toBeNull();
+  return iso as string;
+}
+
+interface ActivityTimeResult {
+  isError?: boolean;
+  content: { text: string }[];
+  structuredContent?: {
+    time_zone: string;
+    synced_at: string | null;
+    last_error: string | null;
+    periods: {
+      period: string;
+      activities: {
+        activity: string;
+        minutes: number;
+        records: number;
+        first_start?: string;
+        last_end?: string;
+      }[];
+    }[];
+  };
+}
+
+async function callActivityTime(token: string, args: Record<string, unknown>): Promise<ActivityTimeResult> {
+  return (
+    await rpc(token, 'tools/call', { name: 'summarize_activity_time', arguments: args })
+  ).result as ActivityTimeResult;
+}
+
+describe('summarize_activity_time', () => {
+  it('counts a record crossing local midnight on each day', async () => {
+    await seedTempoRecord({
+      activity: 'Sleep',
+      started_at: localTime('2027-01-10 23:30:00'),
+      ended_at: localTime('2027-01-11 00:30:00'),
+    });
+    await seedTempoStatus(1);
+    const token = await connect();
+
+    const result = await callActivityTime(token, { from: '2027-01-10', to: '2027-01-11' });
+
+    expect(result.isError).toBeUndefined();
+    expect(result.structuredContent?.time_zone).toBe(TEMPO_ZONE);
+    expect(result.structuredContent?.synced_at).toBe('2027-01-12T08:00:00.000Z');
+    expect(result.structuredContent?.last_error).toBeNull();
+    expect(result.structuredContent?.periods).toEqual([
+      {
+        period: '2027-01-10',
+        activities: [
+          { activity: 'Sleep', minutes: 30, records: 1, first_start: '23:30', last_end: '00:00' },
+        ],
+      },
+      {
+        period: '2027-01-11',
+        activities: [
+          { activity: 'Sleep', minutes: 30, records: 1, first_start: '00:00', last_end: '00:30' },
+        ],
+      },
+    ]);
+  });
+
+  it('uses local days in the Tempo time zone, not UTC days', async () => {
+    // 17:00 on 31 March in Los Angeles is already 1 April in UTC.
+    await seedTempoRecord({
+      activity: 'Work',
+      started_at: localTime('2027-03-31 17:00:00'),
+      ended_at: localTime('2027-03-31 18:00:00'),
+    });
+    await seedTempoStatus(1);
+    const token = await connect();
+
+    const march = await callActivityTime(token, { from: '2027-03-31', to: '2027-03-31' });
+    expect(march.structuredContent?.periods).toEqual([
+      {
+        period: '2027-03-31',
+        activities: [
+          { activity: 'Work', minutes: 60, records: 1, first_start: '17:00', last_end: '18:00' },
+        ],
+      },
+    ]);
+
+    const april = await callActivityTime(token, { from: '2027-04-01', to: '2027-04-01' });
+    expect(april.structuredContent?.periods).toEqual([]);
+  });
+
+  it('handles the 23-hour and 25-hour days when the clocks change', async () => {
+    await seedTempoRecord({
+      activity: 'Sleep',
+      started_at: localTime('2027-03-14 00:00:00'),
+      ended_at: localTime('2027-03-15 00:00:00'),
+    });
+    await seedTempoRecord({
+      activity: 'Sleep',
+      started_at: localTime('2027-11-07 00:00:00'),
+      ended_at: localTime('2027-11-08 00:00:00'),
+    });
+    await seedTempoStatus(2);
+    const token = await connect();
+
+    const spring = await callActivityTime(token, { from: '2027-03-14', to: '2027-03-14' });
+    expect(spring.structuredContent?.periods[0]?.activities[0]).toMatchObject({ minutes: 1380, records: 1 });
+
+    const fall = await callActivityTime(token, { from: '2027-11-07', to: '2027-11-07' });
+    expect(fall.structuredContent?.periods[0]?.activities[0]).toMatchObject({ minutes: 1500, records: 1 });
+  });
+
+  it('adds milliseconds before rounding once at the end', async () => {
+    for (const start of ['09:00:00', '10:00:00', '11:00:00']) {
+      const end = start.replace('00:00', '20:40');
+      await seedTempoRecord({
+        activity: 'Work',
+        started_at: localTime(`2027-01-12 ${start}`),
+        ended_at: localTime(`2027-01-12 ${end}`),
+      });
+    }
+    await seedTempoStatus(3);
+    const token = await connect();
+
+    const result = await callActivityTime(token, { from: '2027-01-12', to: '2027-01-12' });
+
+    expect(result.structuredContent?.periods[0]?.activities).toEqual([
+      { activity: 'Work', minutes: 62, records: 3, first_start: '09:00', last_end: '11:20' },
+    ]);
+  });
+
+  it('groups weeks starting on Monday, with Sunday in the week before', async () => {
+    await seedTempoRecord({
+      activity: 'Work',
+      started_at: localTime('2027-01-03 10:00:00'), // Sunday
+      ended_at: localTime('2027-01-03 10:30:00'),
+    });
+    await seedTempoRecord({
+      activity: 'Work',
+      started_at: localTime('2027-01-04 10:00:00'), // Monday
+      ended_at: localTime('2027-01-04 11:00:00'),
+    });
+    await seedTempoStatus(2);
+    const token = await connect();
+
+    const weeks = await callActivityTime(token, {
+      from: '2026-12-28',
+      to: '2027-01-10',
+      group_by: 'week',
+    });
+    expect(weeks.structuredContent?.periods).toEqual([
+      { period: '2026-12-28', activities: [{ activity: 'Work', minutes: 30, records: 1 }] },
+      { period: '2027-01-04', activities: [{ activity: 'Work', minutes: 60, records: 1 }] },
+    ]);
+
+    const total = await callActivityTime(token, {
+      from: '2026-12-28',
+      to: '2027-01-10',
+      group_by: 'total',
+    });
+    expect(total.structuredContent?.periods).toEqual([
+      { period: 'total', activities: [{ activity: 'Work', minutes: 90, records: 2 }] },
+    ]);
+  });
+
+  it('filters activities ignoring case and ignores unknown names', async () => {
+    await seedTempoRecord({
+      activity: 'Commute',
+      started_at: localTime('2027-01-13 08:00:00'),
+      ended_at: localTime('2027-01-13 08:30:00'),
+    });
+    await seedTempoRecord({
+      activity: 'Reading',
+      started_at: localTime('2027-01-13 21:00:00'),
+      ended_at: localTime('2027-01-13 21:45:00'),
+    });
+    await seedTempoStatus(2);
+    const token = await connect();
+
+    const filtered = await callActivityTime(token, {
+      from: '2027-01-13',
+      to: '2027-01-13',
+      activities: ['cOmMuTe'],
+    });
+    expect(filtered.structuredContent?.periods).toEqual([
+      {
+        period: '2027-01-13',
+        activities: [
+          { activity: 'Commute', minutes: 30, records: 1, first_start: '08:00', last_end: '08:30' },
+        ],
+      },
+    ]);
+
+    const unknown = await callActivityTime(token, {
+      from: '2027-01-13',
+      to: '2027-01-13',
+      activities: ['Nothing Here'],
+    });
+    expect(unknown.isError).toBeUndefined();
+    expect(unknown.structuredContent?.periods).toEqual([]);
+  });
+
+  it('reports first_start and last_end in local time per day', async () => {
+    for (const [activity, start, end] of [
+      ['A', '07:15:00', '08:00:00'],
+      ['B', '18:30:00', '22:45:00'],
+      ['A', '12:00:00', '12:30:00'],
+    ] as const) {
+      await seedTempoRecord({
+        activity,
+        started_at: localTime(`2027-01-15 ${start}`),
+        ended_at: localTime(`2027-01-15 ${end}`),
+      });
+    }
+    await seedTempoStatus(3);
+    const token = await connect();
+
+    const result = await callActivityTime(token, { from: '2027-01-15', to: '2027-01-15' });
+    const activities = result.structuredContent?.periods[0]?.activities ?? [];
+    expect(activities.find((entry) => entry.activity === 'A')).toEqual({
+      activity: 'A',
+      minutes: 75,
+      records: 2,
+      first_start: '07:15',
+      last_end: '12:30',
+    });
+    expect(activities.find((entry) => entry.activity === 'B')).toEqual({
+      activity: 'B',
+      minutes: 255,
+      records: 1,
+      first_start: '18:30',
+      last_end: '22:45',
+    });
+  });
+
+  it('never returns comments or categories', async () => {
+    await seedTempoRecord({
+      activity: 'Health',
+      started_at: localTime('2027-01-16 09:00:00'),
+      ended_at: localTime('2027-01-16 09:30:00'),
+      comment: 'Dentist appointment for Sam',
+      categories: 'Medical,Private',
+    });
+    await seedTempoStatus(1);
+    const token = await connect();
+
+    const result = await callActivityTime(token, { from: '2027-01-16', to: '2027-01-16' });
+    const raw = JSON.stringify(result);
+
+    expect(result.isError).toBeUndefined();
+    expect(raw).not.toContain('Dentist');
+    expect(raw).not.toContain('Medical');
+    expect(raw).not.toContain('Private');
+    expect(raw).not.toContain('comment');
+    expect(raw).not.toContain('categories');
+  });
+
+  it('never counts records from another owner_id', async () => {
+    await seedTempoRecord({
+      activity: 'Commute',
+      started_at: localTime('2027-01-17 08:00:00'),
+      ended_at: localTime('2027-01-17 08:30:00'),
+    });
+    await seedTempoRecord({
+      activity: 'Commute',
+      started_at: localTime('2027-01-17 09:00:00'),
+      ended_at: localTime('2027-01-17 11:00:00'),
+      owner_id: 'user:someone-else',
+    });
+    await seedTempoStatus(1);
+    const token = await connect();
+
+    const result = await callActivityTime(token, { from: '2027-01-17', to: '2027-01-17' });
+
+    expect(result.structuredContent?.periods).toEqual([
+      {
+        period: '2027-01-17',
+        activities: [
+          { activity: 'Commute', minutes: 30, records: 1, first_start: '08:00', last_end: '08:30' },
+        ],
+      },
+    ]);
+  });
+
+  it('rejects bad ranges, malformed dates and spans over 400 days', async () => {
+    await seedTempoStatus(1);
+    const token = await connect();
+
+    const reversed = await callActivityTime(token, { from: '2027-01-10', to: '2027-01-09' });
+    expect(reversed.isError).toBe(true);
+
+    const impossible = await callActivityTime(token, { from: '2027-02-30', to: '2027-03-01' });
+    expect(impossible.isError).toBe(true);
+
+    const malformed = await callActivityTime(token, { from: 'not-a-date', to: '2027-03-01' });
+    expect(malformed.isError).toBe(true);
+
+    const tooLong = await callActivityTime(token, { from: '2027-01-01', to: '2028-02-05' });
+    expect(tooLong.isError).toBe(true);
+
+    const atLimit = await callActivityTime(token, { from: '2027-01-01', to: '2028-02-04' });
+    expect(atLimit.isError).toBeUndefined();
+  });
+
+  it('returns a tool error when the Tempo sync has no records yet', async () => {
+    const token = await connect();
+
+    const result = await callActivityTime(token, { from: '2027-01-01', to: '2027-01-02' });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('Tempo sync has no records yet');
+  });
+
+  it('clips records at the range edges', async () => {
+    await seedTempoRecord({
+      activity: 'Sleep',
+      started_at: localTime('2027-01-09 23:00:00'),
+      ended_at: localTime('2027-01-12 01:00:00'),
+    });
+    await seedTempoStatus(1);
+    const token = await connect();
+
+    const result = await callActivityTime(token, { from: '2027-01-10', to: '2027-01-11' });
+
+    expect(result.structuredContent?.periods).toEqual([
+      expect.objectContaining({
+        period: '2027-01-10',
+        activities: [expect.objectContaining({ activity: 'Sleep', minutes: 1440, records: 1 })],
+      }),
+      expect.objectContaining({
+        period: '2027-01-11',
+        activities: [expect.objectContaining({ activity: 'Sleep', minutes: 1440, records: 1 })],
+      }),
+    ]);
+  });
+
+  it('uses the tempo records owner/started index with no table scan', async () => {
+    const plan = await env.DB.prepare(`EXPLAIN QUERY PLAN ${ACTIVITY_TIME_SQL}`)
+      .bind(OWNER_TENANT_ID, '2027-01-01T00:00:00.000Z', '2027-02-01T00:00:00.000Z')
+      .all<{ detail: string }>();
+    const details = (plan.results ?? []).map((row) => row.detail);
+
+    expect(details.join('\n')).toMatch(
+      /idx_tempo_records_owner_started_at|sqlite_autoindex_tempo_records_1|PRIMARY KEY/,
+    );
+    expect(details.some((detail) => detail.includes('SCAN tempo_records'))).toBe(false);
   });
 });
