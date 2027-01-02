@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.0](https://github.com/Shir0o/mileage-tracker/compare/v0.24.3...v0.25.0) (2027-01-02)
+
+
+### Features
+
+* **privacy:** derive non-owner tenant ids with keyed HMAC (closes [#161](https://github.com/Shir0o/mileage-tracker/issues/161)) ([#162](https://github.com/Shir0o/mileage-tracker/issues/162)) ([f6a90a1](https://github.com/Shir0o/mileage-tracker/commit/f6a90a1757a4859cf69fae0c9a84bb92762c3d05))
+
 ## [0.24.3](https://github.com/Shir0o/mileage-tracker/compare/v0.24.2...v0.24.3) (2027-01-01)
 
 
