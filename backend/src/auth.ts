@@ -6,9 +6,10 @@
  *  - `/api/*` and the Phase 3 `/authorize` endpoint are behind Cloudflare Access.
  *    The Worker independently verifies the `Cf-Access-Jwt-Assertion` header
  *    (RS256 signature against cached JWKS, plus `iss`, `aud`, `exp`, `nbf`),
- *    then requires the token's `email` claim to match the `OWNER_EMAIL` secret.
- *    The owner check fails closed: with no `OWNER_EMAIL` set, every
- *    Access-protected request is refused.
+ *    then derives the tenant from the token's `email` claim: `OWNER_EMAIL`
+ *    keeps the `owner` tenant, and other verified emails get an isolated
+ *    keyed-HMAC tenant id. The owner check fails closed: with no `OWNER_EMAIL`
+ *    set, every Access-protected request is refused.
  */
 
 import { apiError } from './lib/http';
@@ -123,8 +124,10 @@ export interface AccessIdentity {
  * Verifies the Cloudflare Access JWT and returns the identity that owns data
  * for this request. The configured owner keeps the legacy `owner` tenant so
  * existing trips remain visible; every other verified email gets an isolated
- * tenant derived from a SHA-256 hash of the normalized email (no raw email is
- * stored in D1). Cloudflare Access policy decides who may sign in.
+ * tenant derived from a keyed HMAC-SHA-256 of the normalized email (no raw
+ * email is stored in D1). Existing rows under the legacy unsalted SHA-256
+ * tenant id are moved to the keyed id on first use. Cloudflare Access policy
+ * decides who may sign in.
  */
 export async function authenticateAccess(
   request: Request,
@@ -184,9 +187,80 @@ async function resolveAccessIdentity(
     return { email, tenantId: 'owner', isOwner: true };
   }
 
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email));
-  const hex = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-  return { email, tenantId: `user:${hex}`, isOwner: false };
+  const tenantKey = env.TENANT_HASH_KEY;
+  if (tenantKey === undefined || tenantKey.trim().length === 0) {
+    console.error(
+      'TENANT_HASH_KEY secret is not set: refusing non-owner Cloudflare Access requests. ' +
+        'Set it with `wrangler secret put TENANT_HASH_KEY`.',
+    );
+    return apiError(503, 'server_misconfigured', 'This Worker has no tenant hash key configured');
+  }
+
+  const tenantId = `user:${await hmacSha256Hex(tenantKey, email)}`;
+  const legacyTenantId = `user:${await sha256Hex(email)}`;
+  await migrateLegacyTenantRows(env, legacyTenantId, tenantId);
+  return { email, tenantId, isOwner: false };
+}
+
+const TENANT_SCOPED_TABLES = [
+  'trips',
+  'places',
+  'place_pins',
+  'dismissed_spots',
+  'tempo_records',
+  'tempo_sync',
+] as const;
+
+function bytesToHex(bytes: Uint8Array): string {
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return bytesToHex(new Uint8Array(digest));
+}
+
+async function hmacSha256Hex(key: string, value: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const cryptoKey = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(key),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const signature = await crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(value));
+  return bytesToHex(new Uint8Array(signature));
+}
+
+/**
+ * One-time cutover helper: moves rows stored under the legacy unsalted
+ * SHA-256 tenant id to the keyed HMAC tenant id so existing accounts keep
+ * their data after TENANT_HASH_KEY is introduced.
+ */
+async function migrateLegacyTenantRows(
+  env: Env,
+  legacyTenantId: string,
+  tenantId: string,
+): Promise<void> {
+  if (legacyTenantId === tenantId) {
+    return;
+  }
+
+  const legacyChecks = await env.DB.batch(
+    TENANT_SCOPED_TABLES.map((table) =>
+      env.DB.prepare(`SELECT 1 FROM ${table} WHERE owner_id = ? LIMIT 1`).bind(legacyTenantId),
+    ),
+  );
+  if (!legacyChecks.some((result) => (result.results?.length ?? 0) > 0)) {
+    return;
+  }
+
+  await env.DB.batch(
+    TENANT_SCOPED_TABLES.map((table) =>
+      env.DB.prepare(`UPDATE ${table} SET owner_id = ? WHERE owner_id = ?`).bind(tenantId, legacyTenantId),
+    ),
+  );
 }
 
 export type AccessVerification =

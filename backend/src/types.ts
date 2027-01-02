@@ -29,6 +29,12 @@ export interface Env {
    * every Access-protected request gets 403.
    */
   OWNER_EMAIL?: string;
+  /**
+   * Secret: key for the HMAC-SHA-256 tenant ids derived from non-owner
+   * Cloudflare Access emails. Required for non-owner sign-ins; when unset or
+   * blank those requests fail closed with 503.
+   */
+  TENANT_HASH_KEY?: string;
   /** Secret: scoped bearer token used by the Android capture app. */
   INGEST_TOKEN?: string;
   /** Secret: Google OAuth client id used for the Drive refresh token. */
